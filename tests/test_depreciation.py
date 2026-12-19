@@ -218,3 +218,60 @@ def test_linear_requires_useful_life() -> None:
                 in_service_date=date(2026, 1, 1),
             )
         )
+
+
+def test_degressive_uses_book_value_after_extraordinary_depreciation() -> None:
+    """40 % Sonder-AfA im Zugangsjahr: Folgejahr vom geminderten Buchwert."""
+    params = AssetParams(
+        method="degressive",
+        acquisition_cost=Decimal("2000.00"),
+        in_service_date=date(2026, 7, 1),
+        useful_life_months=120,
+        degressive_rate=Decimal("30"),
+        extraordinary_per_year={2026: Decimal("800.00")},
+    )
+    rows = compute_schedule(params)
+
+    # Zugangsjahr: 6/12 × 30 % von den vollen AK, Sonder-AfA zusätzlich.
+    assert rows[0].depreciation == Decimal("300.00")
+    assert rows[0].extraordinary == Decimal("800.00")
+    assert rows[0].book_value_end == Decimal("900.00")
+    assert rows[0].cumulative == Decimal("1100.00")
+    # Folgejahr: 30 % von 900,00 statt 30 % von 1.700,00.
+    assert rows[1].book_value_start == Decimal("900.00")
+    assert rows[1].depreciation == Decimal("270.00")
+    assert rows[1].extraordinary == Decimal("0.00")
+    assert rows[-1].book_value_end == Decimal("0.00")
+    assert sum(r.depreciation + r.extraordinary for r in rows) == Decimal("2000.00")
+
+
+def test_linear_keeps_annual_amount_and_ends_at_floor_after_extraordinary() -> None:
+    rows = compute_schedule(
+        AssetParams(
+            method="linear",
+            acquisition_cost=Decimal("5000.00"),
+            in_service_date=date(2026, 1, 1),
+            useful_life_months=60,
+            extraordinary_per_year={2026: Decimal("2000.00")},
+        )
+    )
+    assert [r.depreciation for r in rows] == [Decimal("1000.00")] * 3
+    assert rows[0].book_value_end == Decimal("2000.00")
+    assert rows[-1].year == 2028
+    assert rows[-1].book_value_end == Decimal("0.00")
+
+
+def test_extraordinary_never_pushes_book_value_below_floor() -> None:
+    rows = compute_schedule(
+        AssetParams(
+            method="degressive",
+            acquisition_cost=Decimal("1000.00"),
+            in_service_date=date(2026, 1, 1),
+            useful_life_months=60,
+            degressive_rate=Decimal("30"),
+            keep_memo_value=True,
+            extraordinary_per_year={2026: Decimal("900.00")},
+        )
+    )
+    assert rows[0].depreciation == Decimal("99.00")
+    assert rows[-1].book_value_end == Decimal("1.00")

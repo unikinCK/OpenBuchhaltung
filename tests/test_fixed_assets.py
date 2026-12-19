@@ -1125,3 +1125,49 @@ def test_post_depreciation_is_atomic_with_journal_entry(session: Session, monkey
     )
     assert entry.amount == Decimal("2400.00")
     assert len(session.execute(select(JournalEntry.id)).all()) == 1
+
+
+def test_degressive_posting_respects_booked_extraordinary_depreciation(
+    session: Session,
+) -> None:
+    company, _, _ = _seed(session)
+    asset = create_fixed_asset(
+        session=session,
+        payload=FixedAssetInput(
+            company_id=company.id,
+            asset_number="A-DEG",
+            name="Prüfstand",
+            acquisition_date=date(2026, 7, 1),
+            acquisition_cost=Decimal("2000.00"),
+            method="degressive",
+            useful_life_months=120,
+            degressive_rate=Decimal("30"),
+            asset_account_code="0400",
+            depreciation_account_code="4830",
+            changed_by="pytest",
+        ),
+    )
+    record_impairment(
+        session=session,
+        fixed_asset_id=asset.id,
+        fiscal_year=2026,
+        amount=Decimal("800.00"),
+        changed_by="pytest",
+        note="Sonderabschreibung § 7g Abs. 5 EStG",
+    )
+    first = post_depreciation(
+        session=session, fixed_asset_id=asset.id, fiscal_year=2026, changed_by="pytest"
+    )
+    second = post_depreciation(
+        session=session, fixed_asset_id=asset.id, fiscal_year=2027, changed_by="pytest"
+    )
+
+    assert first.amount == Decimal("300.00")
+    assert first.book_value_after == Decimal("900.00")
+    assert second.amount == Decimal("270.00")
+
+    # Plan und gebuchter Buchwert stimmen überein.
+    rows = depreciation_schedule(asset)
+    assert rows[0].extraordinary == Decimal("800.00")
+    assert rows[1].book_value_end == Decimal("630.00")
+    assert current_book_value(session=session, asset=asset) == Decimal("630.00")

@@ -14,7 +14,7 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
 from app.services.audit_log import log_audit_event
 from app.services.controlling import ControllingError, validate_controlling_assignment
@@ -78,8 +78,26 @@ def _resolve_account(
     return account
 
 
+def _extraordinary_per_year(asset: FixedAsset) -> dict[int, Decimal]:
+    """Gebuchte Sonder-/außerplanmäßige Abschreibungen je Wirtschaftsjahr."""
+    session = object_session(asset)
+    if session is None or asset.id is None:
+        return {}
+    rows = session.execute(
+        select(DepreciationEntry.fiscal_year, func.sum(DepreciationEntry.amount))
+        .where(
+            DepreciationEntry.fixed_asset_id == asset.id,
+            DepreciationEntry.kind == "ausserplanmaessig",
+        )
+        .group_by(DepreciationEntry.fiscal_year)
+    )
+    return {year: Decimal(amount).quantize(CENT) for year, amount in rows}
+
+
 def _asset_params(
-    asset: FixedAsset, units_per_year: dict[int, Decimal] | None = None
+    asset: FixedAsset,
+    units_per_year: dict[int, Decimal] | None = None,
+    extraordinary_per_year: dict[int, Decimal] | None = None,
 ) -> afa.AssetParams:
     return afa.AssetParams(
         method=asset.method,
@@ -91,6 +109,7 @@ def _asset_params(
         keep_memo_value=asset.keep_memo_value,
         total_units=asset.total_units,
         units_per_year=units_per_year or {},
+        extraordinary_per_year=extraordinary_per_year or {},
     )
 
 
@@ -451,7 +470,10 @@ def current_book_value(*, session: Session, asset: FixedAsset) -> Decimal:
 def depreciation_schedule(
     asset: FixedAsset, units_per_year: dict[int, Decimal] | None = None
 ) -> list[afa.ScheduleRow]:
-    return afa.compute_schedule(_asset_params(asset, units_per_year))
+    """Abschreibungsplan einschließlich bereits gebuchter Zusatzabschreibungen."""
+    return afa.compute_schedule(
+        _asset_params(asset, units_per_year, _extraordinary_per_year(asset))
+    )
 
 
 def _planned_amount_for_year(
@@ -467,7 +489,7 @@ def _planned_amount_for_year(
             return Decimal("0.00"), ""
         return rows[0].depreciation, rows[0].note
 
-    for row in afa.compute_schedule(_asset_params(asset)):
+    for row in depreciation_schedule(asset):
         if row.year == fiscal_year:
             return row.depreciation, row.note
     return Decimal("0.00"), ""

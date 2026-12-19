@@ -8,6 +8,14 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Abschreibungsplan mit Sonder- und außerplanmäßiger AfA
+- **Behoben:** Der Abschreibungsplan und die planmäßige AfA ließen gebuchte Sonder- und außerplanmäßige
+  Abschreibungen außer Acht. Bei degressiver AfA wurde der Prozentsatz deshalb ab dem Folgejahr auf einen zu hohen
+  Buchwert angewendet. Er wirkt jetzt auf den tatsächlichen Restbuchwert (§ 7 Abs. 2 EStG).
+- **Geändert:** Der Plan zeigt die gebuchte Zusatzabschreibung je Jahr (UI-Spalte „Sonder-/außerpl. AfA“, Feld
+  `extraordinary` in `GET /fixed-assets/<id>/schedule` und MCP `get_depreciation_schedule`). Bei linearer AfA bleibt
+  der Jahresbetrag unverändert, der Plan endet mit Erreichen der Untergrenze.
+
 ### Lohnsteuer nach amtlichem PAP und Lohnsteuer-Anmeldung
 - **Neu:** Lohnsteuer, Solidaritätszuschlag und Kirchensteuer für laufenden Monatslohn nach dem amtlichen
   Programmablaufplan (PAP) 2026 des BMF. `tools/pap_codegen.py` erzeugt das Rechenmodul aus dem veröffentlichten

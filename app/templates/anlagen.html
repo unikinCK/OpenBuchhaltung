@@ -192,6 +192,7 @@
               <th class="num">Monate</th>
               <th class="num">Buchwert Anfang</th>
               <th class="num">AfA</th>
+              <th class="num" title="Gebuchte Sonder- und außerplanmäßige Abschreibung">Sonder-/außerpl. AfA</th>
               <th class="num">Buchwert Ende</th>
               <th>Hinweis</th>
             </tr>
@@ -203,6 +204,7 @@
                 <td class="num">{{ row.months if row.months else "–" }}</td>
                 <td class="num">{{ row.book_value_start | betrag }}</td>
                 <td class="num">{{ row.depreciation | betrag }}</td>
+                <td class="num">{% if row.extraordinary %}{{ row.extraordinary | betrag }}{% else %}–{% endif %}</td>
                 <td class="num">{{ row.book_value_end | betrag }}</td>
                 <td class="muted">{{ row.note }}</td>
               </tr>
