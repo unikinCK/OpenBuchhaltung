@@ -27,6 +27,13 @@ Unterstützte Verfahren:
 * ``manuell``      – Kein automatischer Plan; Abschreibung wird ausschließlich
                      als außerplanmäßige/manuelle Buchung erfasst.
 
+Bereits gebuchte Sonder- und außerplanmäßige Abschreibungen
+(``extraordinary_per_year``) mindern bei linearer und degressiver AfA den
+Buchwertverlauf ab dem Jahr ihrer Buchung. Der degressive Satz wirkt ab dem
+Folgejahr auf den geminderten Buchwert (§ 7 Abs. 2 Satz 2 EStG); die lineare AfA
+bleibt bei der Bemessung nach den Anschaffungskosten und endet, sobald die
+Untergrenze erreicht ist.
+
 Restwert (``residual_value``) bzw. Erinnerungswert (``keep_memo_value`` = 1,00 €)
 bilden die Untergrenze des Buchwerts.
 """
@@ -84,6 +91,9 @@ class ScheduleRow:
     book_value_end: Decimal
     cumulative: Decimal
     note: str = ""
+    # Gebuchte Sonder-/außerplanmäßige Abschreibung des Jahres (zusätzlich zu
+    # ``depreciation``; in ``book_value_end`` und ``cumulative`` enthalten).
+    extraordinary: Decimal = Decimal("0.00")
 
 
 @dataclass(slots=True)
@@ -100,6 +110,9 @@ class AssetParams:
     total_units: Decimal | None = None  # Gesamtleistung für Leistungs-AfA
     # Leistung je Wirtschaftsjahr {Jahr: Menge}; nur für ``leistung`` nötig.
     units_per_year: dict[int, Decimal] = field(default_factory=dict)
+    # Gebuchte Sonder-/außerplanmäßige Abschreibungen {Jahr: Betrag}; wirkt bei
+    # ``linear`` und ``degressive``.
+    extraordinary_per_year: dict[int, Decimal] = field(default_factory=dict)
 
 
 def floor_value(params: AssetParams) -> Decimal:
@@ -164,6 +177,16 @@ def _require_useful_life(params: AssetParams) -> int:
     return params.useful_life_months
 
 
+def _opening_book_value(params: AssetParams) -> Decimal:
+    """Anschaffungskosten abzüglich Zusatzabschreibungen vor der Inbetriebnahme."""
+    first_year = params.in_service_date.year
+    early = sum(
+        (amount for year, amount in params.extraordinary_per_year.items() if year < first_year),
+        Decimal("0.00"),
+    )
+    return params.acquisition_cost - early
+
+
 def _schedule_linear(params: AssetParams) -> list[ScheduleRow]:
     useful_life = _require_useful_life(params)
     floor = floor_value(params)
@@ -173,31 +196,35 @@ def _schedule_linear(params: AssetParams) -> list[ScheduleRow]:
 
     monthly = base / Decimal(useful_life)
     rows: list[ScheduleRow] = []
-    book_value = params.acquisition_cost
-    cumulative = Decimal("0.00")
+    book_value = _opening_book_value(params)
+    cumulative = params.acquisition_cost - book_value
     remaining_months = useful_life
     year = params.in_service_date.year
     month_cursor = params.in_service_date.month
 
-    while remaining_months > 0:
+    while remaining_months > 0 and book_value > floor:
         months_this_year = min(remaining_months, 12 - month_cursor + 1)
+        extraordinary = params.extraordinary_per_year.get(year, Decimal("0.00"))
+        available = max(book_value - extraordinary - floor, Decimal("0.00"))
         remaining_months -= months_this_year
         if remaining_months == 0:
-            depreciation = book_value - floor  # Rundungsrest ins letzte Jahr
+            depreciation = available  # Rundungsrest ins letzte Jahr
         else:
             depreciation = _q(monthly * Decimal(months_this_year))
-        depreciation = min(depreciation, book_value - floor)
+        depreciation = min(depreciation, available)
 
-        book_value -= depreciation
-        cumulative += depreciation
+        opening = book_value
+        book_value -= depreciation + extraordinary
+        cumulative += depreciation + extraordinary
         rows.append(
             ScheduleRow(
                 year=year,
                 months=months_this_year,
-                book_value_start=book_value + depreciation,
+                book_value_start=opening,
                 depreciation=depreciation,
                 book_value_end=book_value,
                 cumulative=cumulative,
+                extraordinary=extraordinary,
             )
         )
         year += 1
@@ -215,8 +242,8 @@ def _schedule_degressive(params: AssetParams) -> list[ScheduleRow]:
 
     rate = params.degressive_rate / Decimal("100")
     rows: list[ScheduleRow] = []
-    book_value = params.acquisition_cost
-    cumulative = Decimal("0.00")
+    book_value = _opening_book_value(params)
+    cumulative = params.acquisition_cost - book_value
     remaining_months = useful_life
     year = params.in_service_date.year
     month_cursor = params.in_service_date.month
@@ -226,6 +253,8 @@ def _schedule_degressive(params: AssetParams) -> list[ScheduleRow]:
         months_this_year = min(remaining_months, 12 - month_cursor + 1)
         remaining_life = remaining_months
         remaining_months -= months_this_year
+        extraordinary = params.extraordinary_per_year.get(year, Decimal("0.00"))
+        available = max(book_value - extraordinary - floor, Decimal("0.00"))
 
         degressive_amount = _q(
             book_value * rate * Decimal(months_this_year) / Decimal(12)
@@ -244,19 +273,21 @@ def _schedule_degressive(params: AssetParams) -> list[ScheduleRow]:
             note = "degressiv"
 
         if remaining_months == 0:
-            depreciation = book_value - floor  # letztes Jahr glatt auf den Floor
-        depreciation = min(depreciation, book_value - floor)
+            depreciation = available  # letztes Jahr glatt auf den Floor
+        depreciation = min(depreciation, available)
 
-        book_value -= depreciation
-        cumulative += depreciation
+        opening = book_value
+        book_value -= depreciation + extraordinary
+        cumulative += depreciation + extraordinary
         rows.append(
             ScheduleRow(
                 year=year,
                 months=months_this_year,
-                book_value_start=book_value + depreciation,
+                book_value_start=opening,
                 depreciation=depreciation,
                 book_value_end=book_value,
                 cumulative=cumulative,
+                extraordinary=extraordinary,
                 note=note,
             )
         )

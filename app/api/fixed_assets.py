@@ -167,6 +167,7 @@ def fixed_asset_schedule_via_api(asset_id: int):
                             "months": row.months,
                             "book_value_start": str(row.book_value_start),
                             "depreciation": str(row.depreciation),
+                            "extraordinary": str(row.extraordinary),
                             "book_value_end": str(row.book_value_end),
                             "cumulative": str(row.cumulative),
                             "note": row.note,
