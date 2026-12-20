@@ -3155,8 +3155,9 @@ oder in die DATEV-Bezeichnung umbenennen, sonst Saldo umbuchen und deaktivieren.
 
 Die Nummern der Vorlage und der Wissensdateien (`data/wissen`) prüft
 `tests/test_skr03_kontonummern.py` gegen eine reine Nummernliste ohne
-DATEV-Bezeichnungen. Sie entsteht mit `tools/datev_kontonummern.py` aus dem bei DATEV
-veröffentlichten PDF und ist bei einem neuen Kontenrahmen neu zu erzeugen.
+DATEV-Bezeichnungen, für den SKR04 ebenso `tests/test_skr04_kontonummern.py`. Die
+Listen entstehen mit `tools/datev_kontonummern.py` aus den bei DATEV veröffentlichten
+PDFs und sind bei einem neuen Kontenrahmen neu zu erzeugen.
 
 #### Für beide Richtungen
 

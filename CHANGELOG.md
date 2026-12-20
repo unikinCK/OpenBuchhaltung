@@ -8,6 +8,19 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### SKR04-Kontonummern in Obis Wissensbasis nach DATEV 2026
+- **Behoben:** Die SKR04-Wissensdateien nannten reservierte, nicht vergebene oder anders belegte Nummern. Sie folgen
+  jetzt dem DATEV-Kontenrahmen SKR04 2026 (Art.-Nr. 11175), u. a. 3035 (Gewerbesteuerrückstellung), 1486
+  (Verrechnungskonto EÜR), 2001/2011 (Kapital des Einzelunternehmers), 2150 (Privatsteuern), 2200–2350 (Sonderausgaben,
+  Spenden, Grundstücke), 3510 (Verbindlichkeiten gegenüber Gesellschaftern), 4960 (periodenfremde Erträge), 4800/4810
+  (Bestandsveränderungen fertige/unfertige Erzeugnisse), 6672–6680 (Reisekosten des Unternehmers) und 7603/7604/7641
+  (Steuern für Vorjahre).
+- **Behoben:** Falsche SKR04-Hälften in Zahlenpaaren SKR03/SKR04: 1810/2150 (Privatsteuern), 2735/4930 (Auflösung von
+  Rückstellungen), 4145/6060 (Betriebsveranstaltungen) und 4149/6069 (pauschale Steuer auf sonstige Bezüge).
+- **Geändert:** `tools/datev_kontonummern.py` erkennt auch Konten, vor denen im PDF-Text ein Spaltenrest steht (im SKR03
+  zusätzlich 0819 und 2375). Tests prüfen Vorlage und Wissensdateien jetzt auch gegen die SKR04-Nummernliste.
+  Vorlagen, Konten und Buchungen bleiben unverändert.
+
 ### SKR03-Kontonummern nach DATEV 2026
 - **Behoben:** `data/kontenrahmen/skr03.csv` enthielt reservierte, nicht vergebene oder anders belegte Nummern.
   Neue Importe legen jetzt die Konten des DATEV-Kontenrahmens SKR03 2026 (Art.-Nr. 11174) an: 0300 statt 2000
