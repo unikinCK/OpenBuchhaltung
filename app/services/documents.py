@@ -7,11 +7,13 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from domain.models import Document, DocumentCategory
+from app.services.audit_log import log_audit_event
+from domain.models import Document, DocumentCategory, DocumentSignature
 
 # Magic Bytes je erlaubtem MIME-Type: Dateien, deren Inhalt nicht zum Typ passt
 # (z. B. durch zu aggressive Client-Komprimierung zerstoerte Uploads), werden
@@ -57,8 +59,10 @@ class DocumentFileMetadata:
 
 # Erfassungswege eines Belegs (``Document.capture_source``). Über die API wählbar sind
 # nur ``API_CAPTURE_SOURCES``; ``web`` und ``einvoice`` setzt die Weboberfläche selbst,
-# ``sales_invoice`` das Ausstellen einer Ausgangsrechnung.
+# ``sales_invoice`` das Ausstellen einer Ausgangsrechnung, ``signature`` das unterschriebene
+# PDF aus Documenso.
 CAPTURE_SOURCE_SALES_INVOICE = "sales_invoice"
+CAPTURE_SOURCE_SIGNATURE = "signature"
 CAPTURE_SOURCE_LABELS = {
     "web": "Weboberfläche",
     "api": "API",
@@ -66,6 +70,7 @@ CAPTURE_SOURCE_LABELS = {
     "mobile_scan": "iOS-Scan",
     "mobile_share": "iOS-Teilen",
     CAPTURE_SOURCE_SALES_INVOICE: "Ausgangsrechnung",
+    CAPTURE_SOURCE_SIGNATURE: "Unterschrieben",
 }
 API_CAPTURE_SOURCES = ("api", "mobile_scan", "mobile_share")
 MOBILE_CAPTURE_SOURCES = ("mobile_scan", "mobile_share")
@@ -73,6 +78,11 @@ MOBILE_CAPTURE_SOURCES = ("mobile_scan", "mobile_share")
 SALES_INVOICE_DOCUMENT_LOCKED = (
     "Dieser Beleg gehört zu einer ausgestellten Ausgangsrechnung und ist unveränderlich; "
     "korrigiert wird per Storno."
+)
+# Offene Unterschriftsanforderungen: Solange eine läuft, bleibt die versandte Fassung aktuell.
+OPEN_SIGNATURE_STATUSES = ("sending", "draft", "pending")
+DOCUMENT_OUT_FOR_SIGNATURE = (
+    "Dieser Beleg ist zur Unterschrift versandt. Bitte die Anforderung zuerst zurückziehen."
 )
 # Toleranz für Uhrabweichungen des Geräts beim Aufnahmezeitpunkt.
 CAPTURED_AT_FUTURE_TOLERANCE = timedelta(minutes=10)
@@ -159,6 +169,94 @@ def document_file_metadata(content: bytes) -> DocumentFileMetadata:
         file_sha256=hashlib.sha256(content).hexdigest(),
         file_size_bytes=len(content),
     )
+
+
+class DocumentReplaceError(ValueError):
+    """Der Beleg darf nicht durch eine neue Version ersetzt werden."""
+
+
+def open_document_signature(session: Session, document_id: int) -> DocumentSignature | None:
+    return session.scalar(
+        select(DocumentSignature)
+        .where(
+            DocumentSignature.document_id == document_id,
+            DocumentSignature.status.in_(OPEN_SIGNATURE_STATUSES),
+        )
+        .limit(1)
+    )
+
+
+def replace_document_version(
+    *,
+    session: Session,
+    previous: Document,
+    content: bytes,
+    file_name: str,
+    mime_type: str,
+    capture_source: str,
+    changed_by: str,
+    upload_dir: str | Path,
+    audit_extra: dict[str, object] | None = None,
+) -> Document:
+    """Legt ``content`` als neue Version des Belegs ab; die bisherige bleibt erhalten. Ohne Commit.
+
+    Sperrt die bisherige Version vor dem ersten Audit-Eintrag, damit nicht zwei Vorgänge
+    gleichzeitig eine Nachfolgeversion anlegen.
+    """
+    session.refresh(previous, with_for_update=True)
+    if not previous.is_current:
+        raise DocumentReplaceError("Nur die aktuelle Belegversion kann ersetzt werden.")
+    if previous.capture_source == CAPTURE_SOURCE_SALES_INVOICE:
+        raise DocumentReplaceError(SALES_INVOICE_DOCUMENT_LOCKED)
+    if open_document_signature(session, previous.id) is not None:
+        raise DocumentReplaceError(DOCUMENT_OUT_FOR_SIGNATURE)
+
+    company_dir = Path(upload_dir) / str(previous.tenant_id) / str(previous.company_id)
+    company_dir.mkdir(parents=True, exist_ok=True)
+    target_path = company_dir / f"{uuid4().hex}_{file_name}"
+    target_path.write_bytes(content)
+    metadata = document_file_metadata(content)
+
+    replacement = Document(
+        tenant_id=previous.tenant_id,
+        company_id=previous.company_id,
+        journal_entry_id=previous.journal_entry_id,
+        category_id=previous.category_id,
+        file_name=file_name,
+        storage_key=str(target_path),
+        mime_type=mime_type,
+        file_sha256=metadata.file_sha256,
+        file_size_bytes=metadata.file_size_bytes,
+        version_number=previous.version_number + 1,
+        replaces_document_id=previous.id,
+        document_date=previous.document_date,
+        capture_source=capture_source,
+    )
+    previous.is_current = False
+    previous.replaced_at = datetime.now(timezone.utc)
+    session.add(replacement)
+    session.flush()
+    log_audit_event(
+        session=session,
+        tenant_id=previous.tenant_id,
+        company_id=previous.company_id,
+        entity_type="document",
+        entity_id=str(previous.id),
+        action="replaced",
+        changed_by=changed_by,
+        payload={
+            "replacement_document_id": replacement.id,
+            "previous_file_sha256": previous.file_sha256,
+            "replacement_file_sha256": replacement.file_sha256,
+            "previous_version_number": previous.version_number,
+            "replacement_version_number": replacement.version_number,
+            "document_date": (
+                replacement.document_date.isoformat() if replacement.document_date else None
+            ),
+            **(audit_extra or {}),
+        },
+    )
+    return replacement
 
 
 def verify_document_file(document: Document) -> dict[str, object]:

@@ -95,6 +95,7 @@
                   <td>
                     <a href="{{ url_for('main.download_document', document_id=document.id) }}" title="Herunterladen">📎 {{ document.file_name }}</a>
                     {% if not document.is_current %}<span class="badge">ersetzt</span>{% endif %}
+                    {% if document.id in open_signatures %}<a class="badge badge-info" href="{{ url_for('main.document_signature_page', document_id=document.id) }}">zur Unterschrift</a>{% endif %}
                     <br /><span class="muted small" title="SHA-256 {{ document.file_sha256 }}">v{{ document.version_number }} · {{ document.file_sha256[:12] }}</span>
                   </td>
                   <td>
@@ -154,6 +155,12 @@
                             <button type="submit" class="secondary">Ersetzen</button>
                           </form>
                           <p class="hint">Die bisherige Version bleibt unverändert erhalten (GoBD).</p>
+                        </div>
+                      {% endif %}
+                      {% if document_signing_enabled and document.is_current and document.mime_type == 'application/pdf' and document.capture_source != 'sales_invoice' %}
+                        <div class="panel-section">
+                          <h4>Unterschrift</h4>
+                          <a class="button-secondary" href="{{ url_for('main.document_signature_page', document_id=document.id) }}">{% if document.id in open_signatures %}Stand der Unterschrift{% else %}Zur Unterschrift senden …{% endif %}</a>
                         </div>
                       {% endif %}
                     </div>

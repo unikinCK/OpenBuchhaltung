@@ -1,0 +1,65 @@
+# Overlay: Documenso (Open Source, AGPL-3.0) für elektronische Unterschriften (ADR-014).
+#
+# Documenso läuft als eigener Dienst mit eigener Datenbank. OpenBuchhaltung spricht nur über
+# HTTP mit ihm (REST-API und Webhook). Unterzeichner öffnen Documenso im Browser – die Adresse
+# DOCUMENSO_PUBLIC_URL muss deshalb für sie erreichbar sein, per HTTPS über einen Reverse-Proxy,
+# der an 127.0.0.1:DOCUMENSO_PORT weiterleitet.
+#
+# Einrichtung: README, Abschnitt „Belege unterschreiben lassen (Documenso)“.
+#   COMPOSE_FILE=docker-compose.production.yml:docker-compose.documenso.yml
+#   docker compose up -d --no-deps documenso-db documenso
+services:
+  documenso-db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: documenso
+      POSTGRES_USER: documenso
+      POSTGRES_PASSWORD: ${DOCUMENSO_DB_PASSWORD:?DOCUMENSO_DB_PASSWORD must be set}
+    volumes:
+      - documenso_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documenso -d documenso"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  documenso:
+    # Feste Version: Migrationen der Documenso-Datenbank laufen beim Start, ein Rückweg auf eine
+    # ältere Version ist nicht vorgesehen. Vor einem Wechsel documenso-db sichern.
+    image: documenso/documenso:${DOCUMENSO_VERSION:-v2.23.1}
+    restart: unless-stopped
+    depends_on:
+      documenso-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DOCUMENSO_PORT:-3300}:3000"
+    environment:
+      NEXTAUTH_SECRET: ${DOCUMENSO_NEXTAUTH_SECRET:?DOCUMENSO_NEXTAUTH_SECRET must be set}
+      NEXT_PRIVATE_ENCRYPTION_KEY: ${DOCUMENSO_ENCRYPTION_KEY:?DOCUMENSO_ENCRYPTION_KEY must be set}
+      NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY: ${DOCUMENSO_ENCRYPTION_SECONDARY_KEY:?DOCUMENSO_ENCRYPTION_SECONDARY_KEY must be set}
+      NEXT_PUBLIC_WEBAPP_URL: ${DOCUMENSO_PUBLIC_URL:?DOCUMENSO_PUBLIC_URL must be set}
+      NEXT_PRIVATE_INTERNAL_WEBAPP_URL: http://localhost:3000
+      NEXT_PRIVATE_DATABASE_URL: postgresql://documenso:${DOCUMENSO_DB_PASSWORD}@documenso-db:5432/documenso
+      NEXT_PRIVATE_DIRECT_DATABASE_URL: postgresql://documenso:${DOCUMENSO_DB_PASSWORD}@documenso-db:5432/documenso
+      # Zum Anlegen des ersten Kontos kurz auf false stellen.
+      NEXT_PUBLIC_DISABLE_SIGNUP: ${DOCUMENSO_DISABLE_SIGNUP:-true}
+      DOCUMENSO_DISABLE_TELEMETRY: "true"
+      # Webhooks an private Adressen blockt Documenso; erlaubt ist nur die App in diesem Netz.
+      NEXT_PRIVATE_WEBHOOK_SSRF_BYPASS_HOSTS: app
+      NEXT_PRIVATE_SMTP_TRANSPORT: smtp-auth
+      NEXT_PRIVATE_SMTP_HOST: ${DOCUMENSO_SMTP_HOST:?DOCUMENSO_SMTP_HOST must be set}
+      NEXT_PRIVATE_SMTP_PORT: ${DOCUMENSO_SMTP_PORT:-587}
+      NEXT_PRIVATE_SMTP_USERNAME: ${DOCUMENSO_SMTP_USERNAME:-}
+      NEXT_PRIVATE_SMTP_PASSWORD: ${DOCUMENSO_SMTP_PASSWORD:-}
+      NEXT_PRIVATE_SMTP_FROM_NAME: ${DOCUMENSO_SMTP_FROM_NAME:-OpenBuchhaltung}
+      NEXT_PRIVATE_SMTP_FROM_ADDRESS: ${DOCUMENSO_SMTP_FROM_ADDRESS:?DOCUMENSO_SMTP_FROM_ADDRESS must be set}
+      # Zertifikat, mit dem Documenso das fertige PDF versiegelt (PKCS#12 mit Passwort).
+      NEXT_PRIVATE_SIGNING_TRANSPORT: local
+      NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: /opt/documenso/cert.p12
+      NEXT_PRIVATE_SIGNING_PASSPHRASE: ${DOCUMENSO_CERT_PASSPHRASE:?DOCUMENSO_CERT_PASSPHRASE must be set}
+    volumes:
+      - ${DOCUMENSO_CERT_FILE:-./secrets/documenso/cert.p12}:/opt/documenso/cert.p12:ro
+
+volumes:
+  documenso_db:

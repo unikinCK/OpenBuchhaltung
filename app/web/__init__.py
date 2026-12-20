@@ -18,6 +18,7 @@ from app.web import (  # noqa: F401
     consolidation,
     controlling,
     dashboard,
+    document_signatures,
     documents,
     dunning,
     einvoice,

@@ -3246,3 +3246,63 @@ class PaymentAdvice(Base):
     partner: Mapped[BusinessPartner | None] = relationship()
     bank_transaction: Mapped[BankTransaction | None] = relationship()
     journal_entry: Mapped[JournalEntry | None] = relationship()
+
+
+class DocumentSignature(Base):
+    """Unterschriftsanforderung zu einem Beleg über Documenso (ADR-014).
+
+    ``document_id`` ist die versandte Fassung, ``signed_document_id`` das unterschriebene PDF,
+    das nach Abschluss als neue Belegversion abgelegt wird. ``recipients`` hält je Unterzeichner
+    Name, E-Mail, Reihenfolge und Stand; die persönlichen Signaturlinks werden nie gespeichert.
+
+    ``status``: ``sending`` (wird übergeben), ``draft`` (Entwurf in Documenso, Felder werden dort
+    platziert), ``pending`` (versandt), ``completed``, ``rejected``, ``cancelled``, ``failed``.
+    """
+
+    __tablename__ = "document_signature"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('sending', 'draft', 'pending', 'completed', 'rejected', "
+            "'cancelled', 'failed')",
+            name="ck_document_signature_status",
+        ),
+        CheckConstraint(
+            "placement IN ('signature_page', 'draft')", name="ck_document_signature_placement"
+        ),
+        UniqueConstraint("external_id", name="uq_document_signature_external_id"),
+        Index("ix_document_signature_company", "company_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("document.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    signed_document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("document.id", ondelete="RESTRICT"), index=True
+    )
+    # Eigene Kennung beim Dienst; der Webhook findet darüber die Anforderung wieder.
+    external_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    envelope_id: Mapped[str | None] = mapped_column(String(100))
+    editor_url: Mapped[str | None] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="sending")
+    placement: Mapped[str] = mapped_column(String(20), nullable=False, default="signature_page")
+    sequential: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    message: Mapped[str | None] = mapped_column(Text)
+    recipients: Mapped[list] = mapped_column(JSON, nullable=False)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    document: Mapped[Document] = relationship(foreign_keys=[document_id])
+    signed_document: Mapped[Document | None] = relationship(foreign_keys=[signed_document_id])
