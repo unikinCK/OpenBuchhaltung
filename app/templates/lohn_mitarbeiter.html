@@ -51,7 +51,7 @@
             <option value="0" {% if not employee.main_employment %}selected{% endif %}>Nebenarbeitgeber</option>
           </select>
         </label>
-        <label>Bruttogehalt <input name="gross_monthly_salary" inputmode="decimal" value="{{ employee.gross_monthly_salary }}" required /></label>
+        <label>Bruttogehalt (0 = ohne Gehalt) <input name="gross_monthly_salary" inputmode="decimal" value="{{ employee.gross_monthly_salary }}" required /></label>
       </div>
 
       <h2>Lohnsteuer und Sozialversicherung</h2>

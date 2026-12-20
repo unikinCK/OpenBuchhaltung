@@ -47,7 +47,7 @@ class PayrollEmployeeInput:
     first_name: str
     last_name: str
     employment_start: date
-    gross_monthly_salary: Decimal
+    gross_monthly_salary: Decimal | None
     wage_expense_account_id: int | None = None
     wage_expense_account_code: str | None = None
     employer_social_security_expense_account_id: int | None = None
@@ -156,9 +156,7 @@ def create_payroll_employee(
         raise PayrollError("Personalnummer ist Pflicht.")
     if not payload.first_name.strip() or not payload.last_name.strip():
         raise PayrollError("Vor- und Nachname sind Pflicht.")
-    gross_salary = _money(payload.gross_monthly_salary)
-    if gross_salary <= Decimal("0.00"):
-        raise PayrollError("Bruttogehalt muss positiv sein.")
+    gross_salary = _gross_salary(payload.gross_monthly_salary)
     if payload.employment_end and payload.employment_end < payload.employment_start:
         raise PayrollError("Austrittsdatum darf nicht vor Eintritt liegen.")
     if payload.status not in {"active", "inactive"}:
@@ -317,8 +315,6 @@ def update_payroll_employee(
 
     if not (employee.first_name or "").strip() or not (employee.last_name or "").strip():
         raise PayrollError("Vor- und Nachname sind Pflicht.")
-    if employee.gross_monthly_salary <= Decimal("0.00"):
-        raise PayrollError("Bruttogehalt muss positiv sein.")
     if employee.employment_end and employee.employment_end < employee.employment_start:
         raise PayrollError("Austrittsdatum darf nicht vor Eintritt liegen.")
     employee.tax_factor = _tax_factor(employee.tax_factor, employee.tax_class)
@@ -513,7 +509,7 @@ def _normalized_employee_value(
     }:
         return bool(value)
     if field == "gross_monthly_salary":
-        return _money(Decimal(value))  # type: ignore[arg-type]
+        return _gross_salary(value)  # type: ignore[arg-type]
     if field.endswith("_rate") and field != "health_insurance_additional_rate":
         return _rate(Decimal(value))  # type: ignore[arg-type]
     if field == "tax_calculation":
@@ -562,7 +558,7 @@ def create_payroll_run(*, session: Session, payload: PayrollRunInput) -> Payroll
         employee_ids=payload.employee_ids,
     )
     if not employees:
-        raise PayrollError("Keine aktiven Mitarbeiter für den Lohnlauf gefunden.")
+        raise PayrollError("Keine aktiven Mitarbeiter mit Gehalt für den Lohnlauf gefunden.")
 
     run = PayrollRun(
         tenant_id=company.tenant_id,
@@ -823,6 +819,8 @@ def _payroll_employees_for_run(
             PayrollEmployee.company_id == company_id,
             PayrollEmployee.status == "active",
             PayrollEmployee.employment_start <= payment_date,
+            # Ohne Gehalt (z. B. Gesellschafter-Geschäftsführer) gibt es nichts abzurechnen.
+            PayrollEmployee.gross_monthly_salary > 0,
         )
         .order_by(PayrollEmployee.last_name, PayrollEmployee.first_name)
     )
@@ -936,6 +934,16 @@ def period_end_date(period_label: str) -> date:
 
 def _money(value: Decimal) -> Decimal:
     return Decimal(value).quantize(MONEY, rounding=ROUND_HALF_UP)
+
+
+def _gross_salary(value: Decimal | None) -> Decimal:
+    """Monatsbrutto; 0 € ist erlaubt, eine fehlende Angabe aber nicht."""
+    if value is None:
+        raise PayrollError("Bruttogehalt ist Pflicht (0 für Mitarbeiter ohne Gehalt).")
+    salary = _money(value)
+    if salary < Decimal("0.00"):
+        raise PayrollError("Bruttogehalt darf nicht negativ sein.")
+    return salary
 
 
 def _rate(value: Decimal) -> Decimal:

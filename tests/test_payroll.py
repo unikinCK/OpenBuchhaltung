@@ -16,6 +16,7 @@ from app.auth import hash_password
 from app.services.audit_export import build_audit_export_package
 from app.services.payroll import (
     PayrollEmployeeInput,
+    PayrollError,
     PayrollRunInput,
     create_payroll_employee,
     create_payroll_run,
@@ -452,3 +453,92 @@ def test_post_payroll_run_is_atomic(monkeypatch) -> None:
         posted = post_payroll_run(session=session, payroll_run_id=run.id, changed_by="pytest")
         assert posted.status == "posted"
         assert len(session.execute(select(JournalEntry.id)).all()) == 1
+
+
+def test_employee_without_salary_is_skipped_in_payroll_runs() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        company, _ = _seed(session)
+        unpaid_input = _employee_input(company)
+        unpaid_input.employee_number = "GF-001"
+        unpaid_input.gross_monthly_salary = Decimal("0")
+        unpaid = create_payroll_employee(session=session, payload=unpaid_input)
+        assert unpaid.gross_monthly_salary == Decimal("0.00")
+
+        run_input = PayrollRunInput(
+            company_id=company.id, period_label="2026-05", payment_date=date(2026, 5, 31)
+        )
+        with pytest.raises(PayrollError, match="mit Gehalt"):
+            create_payroll_run(session=session, payload=run_input)
+        run_input.employee_ids = [unpaid.id]
+        with pytest.raises(PayrollError, match="mit Gehalt"):
+            create_payroll_run(session=session, payload=run_input)
+
+        paid = create_payroll_employee(session=session, payload=_employee_input(company))
+        run_input.employee_ids = None
+        run = create_payroll_run(session=session, payload=run_input)
+        assert [line.employee_id for line in run.lines] == [paid.id]
+
+
+@pytest.mark.parametrize("salary", [None, Decimal("-1")])
+def test_employee_salary_missing_or_negative_is_rejected(salary: Decimal | None) -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        company, _ = _seed(session)
+        payload = _employee_input(company)
+        payload.gross_monthly_salary = salary
+        with pytest.raises(PayrollError, match="Bruttogehalt"):
+            create_payroll_employee(session=session, payload=payload)
+
+
+def test_payroll_api_and_ui_distinguish_zero_from_missing_salary(tmp_path: Path) -> None:
+    app, company_id, account_ids = _create_test_app(tmp_path)
+    client = app.test_client()
+    body = {
+        "company_id": company_id,
+        "employee_number": "GF-001",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "employment_start": "2021-01-01",
+        "wage_expense_account_code": "4120",
+        "employer_social_security_expense_account_code": "4130",
+        "payroll_liability_account_code": "1740",
+        "wage_tax_liability_account_code": "1741",
+        "social_security_liability_account_code": "1742",
+    }
+    for salary in ({}, {"gross_monthly_salary": ""}, {"gross_monthly_salary": None}):
+        response = client.post("/api/v1/payroll/employees", json=body | salary)
+        assert response.status_code == 422
+        assert "Bruttogehalt ist Pflicht" in response.get_data(as_text=True)
+
+    created = client.post("/api/v1/payroll/employees", json=body | {"gross_monthly_salary": 0})
+    assert created.status_code == 201
+    assert created.get_json()["gross_monthly_salary"] == "0.00"
+    url = f"/api/v1/payroll/employees/{created.get_json()['id']}"
+    assert client.patch(url, json={"gross_monthly_salary": ""}).status_code == 422
+    assert client.patch(url, json={"gross_monthly_salary": "-1"}).status_code == 422
+    assert client.patch(url, json={"gross_monthly_salary": "0"}).status_code == 200
+
+    client.post("/auth/login", data={"username": "admin", "password": "admin123"})
+    form = {
+        "company_id": str(company_id),
+        "employee_number": "GF-002",
+        "first_name": "Grace",
+        "last_name": "Hopper",
+        "employment_start": "2021-01-01",
+        "wage_expense_account_id": str(account_ids["4120"]),
+        "employer_social_security_expense_account_id": str(account_ids["4130"]),
+        "payroll_liability_account_id": str(account_ids["1740"]),
+        "wage_tax_liability_account_id": str(account_ids["1741"]),
+        "social_security_liability_account_id": str(account_ids["1742"]),
+    }
+    page = client.post(
+        "/lohn/mitarbeiter", data=form | {"gross_monthly_salary": ""}, follow_redirects=True
+    )
+    assert "Bruttogehalt ist Pflicht" in page.get_data(as_text=True)
+    page = client.post(
+        "/lohn/mitarbeiter", data=form | {"gross_monthly_salary": "0"}, follow_redirects=True
+    )
+    assert "GF-002 wurde angelegt" in page.get_data(as_text=True)

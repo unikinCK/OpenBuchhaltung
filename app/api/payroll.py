@@ -228,7 +228,9 @@ def create_payroll_employee_via_api():
             federal_state=payload.get("federal_state"),
             main_employment=bool(payload.get("main_employment", True)),
             social_security_number=payload.get("social_security_number"),
-            gross_monthly_salary=decimal_from_payload(payload.get("gross_monthly_salary")),
+            gross_monthly_salary=_payload_value(
+                "gross_monthly_salary", payload.get("gross_monthly_salary")
+            ),
             wage_tax_rate=decimal_from_payload(payload.get("wage_tax_rate")),
             church_tax_rate=decimal_from_payload(payload.get("church_tax_rate")),
             solidarity_surcharge_rate=decimal_from_payload(
