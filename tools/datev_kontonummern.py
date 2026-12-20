@@ -1,17 +1,21 @@
 """Schreibt die vergebenen Kontonummern eines DATEV-Kontenrahmens in eine Textdatei.
 
 Die Liste enthält nur Nummern, keine Bezeichnungen: Der Text des DATEV-Kontenrahmens
-ist urheberrechtlich geschützt. ``tests/test_skr03_kontonummern.py`` prüft damit, dass
-``data/kontenrahmen/skr03.csv`` und die Wissensdateien unter ``data/wissen`` keine
-reservierten oder nicht vergebenen SKR03-Nummern nennen.
+ist urheberrechtlich geschützt. ``tests/test_skr03_kontonummern.py`` und
+``tests/test_skr04_kontonummern.py`` prüfen damit, dass die Vorlagen unter
+``data/kontenrahmen`` und die Wissensdateien unter ``data/wissen`` keine reservierten
+oder nicht vergebenen Nummern nennen.
 
 Nicht enthalten sind reservierte Konten (Funktion R) und Bereiche ohne Einzelkonten
-(5000–6999 sowie „zur freien Verfügung“).
+(SKR03 5000–6999, SKR04 8000–8999 sowie „zur freien Verfügung“).
 
-Aufruf mit dem PDF „Gültig für …“ (SKR03 Art.-Nr. 11174, frei auf datev.de):
+Aufruf mit den PDFs „Gültig für …“ (SKR03 Art.-Nr. 11174, SKR04 Art.-Nr. 11175, frei auf
+datev.de):
 
     python tools/datev_kontonummern.py "11174 SKR03 BilrUg.pdf" \\
         tests/fixtures/skr03_kontonummern.txt --titel "SKR03 2026 (Art.-Nr. 11174)"
+    python tools/datev_kontonummern.py "11175 SKR04 BilrUg.pdf" \\
+        tests/fixtures/skr04_kontonummern.txt --titel "SKR04 2026 (Art.-Nr. 11175)"
 """
 
 from __future__ import annotations
@@ -24,9 +28,14 @@ from pathlib import Path
 
 from datev_kontenfunktionen import RANGE_LINE, RESTRICTION_LINE, _text
 
-# Spaltenreste („c 4229“) und Funktionszeichen vor der Nummer.
+# Spaltenreste („c 4229“) und Funktionszeichen vor der Nummer. Eine Zahl mit Komma
+# dahinter gehört zu einer Aufzählung in der Bezeichnung („3449, 3470-3499“).
 ACCOUNT_LINE = re.compile(
-    r"^\s*(?:[UGKFc]\s+)*(?:(?P<function>S/AM|S/AV|AM|AV|S|F|R)\s+)?(?P<code>\d{4})\b\s*(?P<rest>.*)$"
+    r"^\s*(?:[UGKFc]\s+)*(?:(?P<function>S/AM|S/AV|AM|AV|S|F|R)\s+)?(?P<code>\d{4})\b(?!,)\s*(?P<rest>.*)$"
+)
+# Überschrift der Bilanzspalte und Konto in einer Zeile: „Eigene Anteile   K 2909 …“.
+COLUMN_GAP = re.compile(
+    r"(?<=\S) {2,}(?=(?:[UGKF] )*(?:(?:S/AM|S/AV|AM|AV|S|F|R) )?\d{4} [^\W\d_])"
 )
 AREA_LINE = re.compile(r"^\s*-\s*\d{4}\b")
 FREE_AREA = re.compile(r"zur freien Verfügung", re.IGNORECASE)
@@ -39,7 +48,7 @@ def account_numbers(pdf: Path) -> set[int]:
     text = _text(pdf)
     for wrong, right in TEXT_FIXES.items():
         text = text.replace(wrong, right)
-    lines = text.splitlines()
+    lines = COLUMN_GAP.sub("\n", text).splitlines()
     numbers: set[int] = set()
     for index, line in enumerate(lines):
         match = ACCOUNT_LINE.match(line)

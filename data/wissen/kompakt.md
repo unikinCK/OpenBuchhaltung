@@ -59,7 +59,7 @@ Hinweis: Dieser Text steht vollständig im Systemprompt von Obi. Details, Paragr
 ## Buchungsmuster (Kurzform, SKR03/SKR04)
 - Eingangsrechnung: Aufwand + Vorsteuer 19 % (1576/1406) an Verbindlichkeiten (1600/3300); Zahlung: Verbindlichkeiten an Bank (1200/1800); Skonto: Erhaltene Skonti 3736/5736 + Vorsteuerkorrektur.
 - Ausgangsrechnung: Forderungen (1400/1200) an Erlöse 19 % (8400/4400) + Umsatzsteuer 19 % (1776/3806); 7 %: 8300/4300 + 1771/3801; Zahlungseingang: Bank an Forderungen; Skonto gewährt 8736/4736; Forderungsausfall 2406/6936 + USt-Korrektur.
-- Geldtransit (1360/1460) für Überträge zwischen eigenen Konten, Kasse 1000/1600; Privatentnahmen 1800/2100, Privateinlagen 1890/2180, Privatsteuern 1810/2110; USt-Vorauszahlung 1780/3820 an Bank; Sondervorauszahlung 1781/3830.
+- Geldtransit (1360/1460) für Überträge zwischen eigenen Konten, Kasse 1000/1600; Privatentnahmen 1800/2100, Privateinlagen 1890/2180, Privatsteuern 1810/2150; USt-Vorauszahlung 1780/3820 an Bank; Sondervorauszahlung 1781/3830.
 - Reverse Charge: Aufwand (3123/5923 EU-Leistung) + Vorsteuer § 13b (1577/1407) an Verbindlichkeiten + USt § 13b (1787/3837). Ig. Erwerb: 3425/5425 + 1574/1404 an Verbindlichkeiten + 1774/3804.
 - Anlagen: Zugang 0420/0650 (Büro), 0320/0520 (Pkw), 0480/0670 (GWG), 0027/0135 (Software) + Vorsteuer an Bank; AfA 4830/6220 (Software 4822/6200, Kfz 4832/6222, GWG 4855/6260, Sammelposten 4862/6264) an Anlagekonto.
 - Kfz-Privatnutzung: Privatentnahmen an 8921/4645 (80 %, + 19 % USt) und 8924/4639 (20 % ohne USt). Warenentnahme 8910/4620 + USt.
