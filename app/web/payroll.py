@@ -51,6 +51,13 @@ def _form_decimal(name: str, default: str = "0.00"):
     return decimal_from_payload(raw, default)
 
 
+def _form_salary():
+    """Bruttogehalt; leer bleibt ``None``, damit es nicht als 0 € gespeichert wird."""
+    if not (request.form.get("gross_monthly_salary") or "").strip():
+        return None
+    return _form_decimal("gross_monthly_salary")
+
+
 def _form_flag(name: str, default: bool) -> bool:
     raw = request.form.get(name)
     if raw is None:
@@ -198,7 +205,7 @@ def create_payroll_employee_action():
             employment_start=date.fromisoformat(
                 request.form.get("employment_start", "").strip()
             ),
-            gross_monthly_salary=_form_decimal("gross_monthly_salary"),
+            gross_monthly_salary=_form_salary(),
             birth_date=(
                 date.fromisoformat(request.form.get("birth_date", "").strip())
                 if request.form.get("birth_date", "").strip()
@@ -376,7 +383,7 @@ def update_payroll_employee_action(employee_id: int):
             "child_allowances": _form_decimal("child_allowances", "0.0"),
             "federal_state": request.form.get("federal_state", "").strip() or None,
             "main_employment": _form_flag("main_employment", True),
-            "gross_monthly_salary": _form_decimal("gross_monthly_salary"),
+            "gross_monthly_salary": _form_salary(),
             "wage_tax_rate": _form_decimal("wage_tax_rate"),
             "church_tax_rate": _form_decimal("church_tax_rate"),
             "solidarity_surcharge_rate": _form_decimal("solidarity_surcharge_rate"),

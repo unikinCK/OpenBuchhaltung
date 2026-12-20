@@ -8,6 +8,11 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Mitarbeiter ohne Gehalt
+- **Neu:** Mitarbeiter lassen sich mit 0 € Bruttogehalt anlegen und ändern, z. B. Gesellschafter-Geschäftsführer ohne
+  Gehalt (UI, REST, MCP). Lohnläufe lassen sie aus. Ein leeres Gehaltsfeld wird weiterhin abgelehnt, negative Beträge
+  ebenso.
+
 ### SKR04-Kontonummern in Obis Wissensbasis nach DATEV 2026
 - **Behoben:** Die SKR04-Wissensdateien nannten reservierte, nicht vergebene oder anders belegte Nummern. Sie folgen
   jetzt dem DATEV-Kontenrahmen SKR04 2026 (Art.-Nr. 11175), u. a. 3035 (Gewerbesteuerrückstellung), 1486

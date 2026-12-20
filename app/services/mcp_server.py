@@ -6232,7 +6232,10 @@ TOOLS: list[ToolSpec] = [
                 },
                 "gross_monthly_salary": {
                     "type": "string",
-                    "description": "Monatliches Bruttogehalt, z. B. '4000.00'.",
+                    "description": (
+                        "Monatliches Bruttogehalt, z. B. '4000.00'; '0' ohne Gehalt "
+                        "(z. B. Gesellschafter-Geschaeftsfuehrer, kein Lohnlauf)."
+                    ),
                 },
                 "wage_tax_rate": {
                     "type": "string",
@@ -6368,7 +6371,10 @@ TOOLS: list[ToolSpec] = [
                 "federal_state": {"type": "string", "description": "Bundesland, z. B. NW."},
                 "main_employment": {"type": "boolean", "description": "Hauptarbeitgeber."},
                 "social_security_number": {"type": "string", "description": "SV-Nummer."},
-                "gross_monthly_salary": {"type": "string", "description": "Bruttogehalt."},
+                "gross_monthly_salary": {
+                    "type": "string",
+                    "description": "Bruttogehalt (0 = ohne Gehalt).",
+                },
                 "wage_tax_rate": {"type": "string", "description": "LSt-Rate (manual)."},
                 "church_tax_rate": {"type": "string", "description": "KiSt-Rate (manual)."},
                 "solidarity_surcharge_rate": {"type": "string", "description": "Soli-Rate."},
