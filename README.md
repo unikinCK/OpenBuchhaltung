@@ -3023,7 +3023,11 @@ angelegtes Konto mit ungültiger Kontoart lässt sich unter **Konten** bzw. per
 Kontoart änderbar.
 
 Die mitgelieferten Kontenrahmen enthalten die gängigen Sachkonten einer kleinen
-Gesellschaft. `skr04.csv` folgt dem DATEV-Kontenrahmen SKR04 2026 (Art.-Nr. 11175):
+Gesellschaft. `skr03.csv` folgt dem DATEV-Kontenrahmen SKR03 2026 (Art.-Nr. 11174):
+u. a. Kasse `1000`, Bank `1200`, Forderungen aLuL `1400`, Verbindlichkeiten aLuL
+`1600`, Fremdleistungen `3100`, soziale Aufwendungen `4130`, Gas/Strom/Wasser `4240`,
+Erlöse 19 %/7 % `8400`/`8300`, sonstige betriebliche Erträge `8603`. `skr04.csv` folgt
+dem DATEV-Kontenrahmen SKR04 2026 (Art.-Nr. 11175):
 u. a. Kasse `1600`, Bank `1800`, Geldtransit `1460`, Forderungen aLuL `1200`,
 Verbindlichkeiten aLuL `3300`, Erlöse 19 %/7 % `4400`/`4300`, Gewinnvortrag `2970`.
 Automatiken finden ihre Funktionskonten (Geldtransit, Gewinnvortrag,
@@ -3032,7 +3036,7 @@ Kontenrahmen (`app/services/standard_accounts.py`). Die dritte Datei im Ordner,
 `datev_kontenfunktionen.csv`, ist kein Kontenrahmen zum Import, sondern die Liste der
 DATEV-Kontenfunktionen für den DATEV-Export.
 
-### Kontenrahmen-Prüfung und Altbestände aus dem SKR04-Import
+### Kontenrahmen-Prüfung und Altbestände aus früheren Importen
 
 Bis Oktober 2026 war `data/kontenrahmen/skr04.csv` fehlerhaft: Neben echten
 SKR04-Konten (Vorsteuer 1406/1401, Umsatzsteuer 3806/3801, Privat 2100/2180,
@@ -3126,6 +3130,33 @@ bezeichnen oder kein Einzelkonto sind:
 Konten ohne Buchungen deaktivieren oder in die DATEV-Bezeichnung ihrer Nummer
 umbenennen (0400, 3400, 4800); bei Konten mit Buchungen den Saldo auf das
 Standardkonto umbuchen und das Konto deaktivieren.
+
+#### Alte SKR03-Vorlage
+
+Auch `data/kontenrahmen/skr03.csv` trug bis Dezember 2026 einzelne Konten unter
+falschen Nummern ein. Bestehende Gesellschaften behalten diese Konten; die Prüfung
+nennt sie als Hinweis (`nonstandard_skr03_accounts`, ohne Einfluss auf `ok`), wenn der
+Kontenplan überwiegend dem SKR03 folgt — auch ohne SKR04-Import:
+
+| Konto (alte Vorlage) | Nummer im SKR03 | SKR03-Standardkonto |
+| --- | --- | --- |
+| 2000 Anlagevermögen | reserviert | 0300 Andere Anlagen, Betriebs- und Geschäftsausstattung (oder das genauere Anlagekonto) |
+| 2600 Sonstige betriebliche Erträge | Erträge aus Beteiligungen | 8603 Sonstige betriebliche Erträge |
+| 3400 Fremdleistungen | Wareneingang 19 % Vorsteuer (Automatikkonto) | 3100 Fremdleistungen |
+| 4120 Soziale Abgaben | Gehälter | 4130 Gesetzliche soziale Aufwendungen |
+| 4300 Strom | Nicht abziehbare Vorsteuer | 4240 Gas, Strom, Wasser |
+| 4400 Versicherungen | kein Standardkonto (Bereich 4400–4499 „zur freien Verfügung“) | 4360 Versicherungen |
+| 6000 Aufwendungen für bezogene Leistungen | kein Einzelkonto (Bereich 6000–6999) | 3100 Fremdleistungen |
+| 6200 Abschreibungen auf Sachanlagen | kein Einzelkonto (Bereich 6000–6999) | 4830 Abschreibungen auf Sachanlagen (ohne AfA auf Fahrzeuge und Gebäude) |
+
+Ein erneuter Import von SKR03 ergänzt die fehlenden Standardkonten und lässt
+vorhandene unverändert. Danach wie oben vorgehen: Konten ohne Buchungen deaktivieren
+oder in die DATEV-Bezeichnung umbenennen, sonst Saldo umbuchen und deaktivieren.
+
+Die Nummern der Vorlage und der Wissensdateien (`data/wissen`) prüft
+`tests/test_skr03_kontonummern.py` gegen eine reine Nummernliste ohne
+DATEV-Bezeichnungen. Sie entsteht mit `tools/datev_kontonummern.py` aus dem bei DATEV
+veröffentlichten PDF und ist bei einem neuen Kontenrahmen neu zu erzeugen.
 
 #### Für beide Richtungen
 

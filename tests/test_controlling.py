@@ -278,7 +278,7 @@ def test_controlling_report_counts_skr03_income_accounts_as_revenue(tmp_path: Pa
     accounts = client.get(f"/api/v1/accounts?company_id={company_id}").get_json()["accounts"]
     account_ids = {account["code"]: account["id"] for account in accounts}
     account_types = {account["code"]: account["account_type"] for account in accounts}
-    assert account_types["8400"] == account_types["2600"] == "income"
+    assert account_types["8400"] == account_types["8603"] == "income"
 
     cost_center = _create_unit(client, company_id, "cost_center", "K100", "Vertrieb")
     profit_center = _create_unit(client, company_id, "profit_center", "P100", "Produkte")
@@ -297,7 +297,7 @@ def test_controlling_report_counts_skr03_income_accounts_as_revenue(tmp_path: Pa
         (
             "Versicherung Vertrieb",
             [
-                {"account_id": account_ids["4400"], "debit_amount": "300.00", **dimensions},
+                {"account_id": account_ids["4360"], "debit_amount": "300.00", **dimensions},
                 {"account_id": account_ids["1200"], "credit_amount": "300.00"},
             ],
         ),
@@ -305,7 +305,7 @@ def test_controlling_report_counts_skr03_income_accounts_as_revenue(tmp_path: Pa
             "Sonstiger Ertrag ohne Kontierung",
             [
                 {"account_id": account_ids["1200"], "debit_amount": "50.00"},
-                {"account_id": account_ids["2600"], "credit_amount": "50.00"},
+                {"account_id": account_ids["8603"], "credit_amount": "50.00"},
             ],
         ),
     ):
@@ -331,7 +331,7 @@ def test_controlling_report_counts_skr03_income_accounts_as_revenue(tmp_path: Pa
         assert [
             (account["code"], account["account_type"], account["amount"])
             for account in unit["accounts"]
-        ] == [("4400", "expense", "300.00"), ("8400", "income", "1000.00")]
+        ] == [("4360", "expense", "300.00"), ("8400", "income", "1000.00")]
         assert report["unassigned"]["total_revenue"] == "50.00"
         assert report["unassigned"]["net_income"] == "50.00"
 
@@ -346,7 +346,7 @@ def test_controlling_report_counts_skr03_income_accounts_as_revenue(tmp_path: Pa
     assert revenue_row["amount"] == "1000.00"
     assert revenue_row["total_revenue"] == "1000.00"
     assert revenue_row["net_income"] == "700.00"
-    unassigned_row = next(row for row in rows if row["account_code"] == "2600")
+    unassigned_row = next(row for row in rows if row["account_code"] == "8603")
     assert unassigned_row["unit_name"] == "Nicht zugeordnet"
     assert unassigned_row["total_revenue"] == "50.00"
 

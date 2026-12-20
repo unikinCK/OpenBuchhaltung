@@ -137,6 +137,7 @@ Jeder Testfall sollte dokumentieren:
 | T-EXP-020 | DATEV-Export Steuer nach Brutto-Prinzip (SKR03/SKR04) | Steuerzeile im Bruttobetrag: ohne BU-Schlüssel auf Automatikkonten, Steuerschlüssel 101/102/401/402 sonst; BU 40 und eigene Steuerzeile bei Rundungs- oder Steuersatzabweichung und auf Automatikkonten ohne Steuer; die nachgerechneten DATEV-Salden entsprechen dem Journal | automatisiert | hoch |
 | T-EXP-021 | DATEV-Export je Wirtschaftsjahr (auch abweichendes und Rumpf-WJ) | Nur Buchungen des gewählten WJ bzw. Zeitraums; Kopffeld 13 = WJ-Beginn, 15/16 = Zeitraum; das aus TTMM und WJ-Beginn gelesene Belegdatum entspricht dem Journal; Zeitraum über die WJ-Grenze und fehlende Auswahl bei mehreren WJ mit Buchungen werden abgewiesen (UI, API, MCP) | automatisiert | hoch |
 | T-EXP-022 | DATEV-Export Rundungscent und fremde Steuerkonten | Steuerabweichung bis 5 Cent/1 % bleibt brutto mit Korrektursatz „Steuer-Rundungsdifferenz“, groessere faellt auf Netto + Steuerzeile zurueck; SKR04-Steuerkonten im SKR03 unter 1571/1576/1771/1776, Umbuchung zwischen ihnen entfaellt | automatisiert | hoch |
+| T-EXP-023 | Kontenrahmen SKR03 importieren und Altbestand der frueheren SKR03-Vorlage pruefen | Alle Konten mit vergebener DATEV-SKR03-Nummer; Konten der alten Vorlage (2000/2600/3400/4120/4300/4400/6000/6200) als Hinweis mit Standardkonto; erneuter Import ergaenzt nur fehlende Nummern; nichts wird geaendert | automatisiert | hoch |
 
 ## 8.1 Kostenstellen und Profitcenter
 

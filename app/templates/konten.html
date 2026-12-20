@@ -41,7 +41,7 @@
         <p>
           Vorherrschender Kontenrahmen: <strong>{{ chart_check.dominant_chart|upper }}</strong>
           {% if evidence.skr03.accounts or evidence.skr04.accounts %}
-            – eigene Konten außerhalb des alten SKR04-Imports:
+            – {% if chart_check.skr04_markers %}eigene Konten außerhalb des alten SKR04-Imports{% else %}Konten nach Nummernbereich und Kontoart{% endif %}:
             {{ evidence.skr03.accounts }} SKR03-typische mit {{ evidence.skr03.posting_count }} Buchungszeilen,
             {{ evidence.skr04.accounts }} SKR04-typische mit {{ evidence.skr04.posting_count }} Buchungszeilen.
           {% else %}
