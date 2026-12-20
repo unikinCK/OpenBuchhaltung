@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
@@ -30,11 +30,14 @@ from app.services.document_categories import (
     set_document_category_active,
 )
 from app.services.document_llm import DocumentLLMError, send_document_update
+from app.services.document_signatures import open_signatures_by_document
 from app.services.documents import (
     CAPTURE_SOURCE_LABELS,
     CAPTURE_SOURCE_SALES_INVOICE,
     SALES_INVOICE_DOCUMENT_LOCKED,
+    DocumentReplaceError,
     document_file_metadata,
+    replace_document_version,
 )
 from app.services.llm_settings import PURPOSE_DOCUMENT, resolve_llm_endpoint
 from app.services.scoping import scoped_select
@@ -173,8 +176,11 @@ def documents_page():
                     ).all()
                 )
 
+        open_signatures = open_signatures_by_document(session, [d.id for d in documents])
+
     return render_template(
         "belege.html",
+        open_signatures=open_signatures,
         companies=companies,
         selected_company_id=selected_company_id,
         documents=documents,
@@ -503,65 +509,20 @@ def replace_document(document_id: int):
         if previous is None:
             abort(404)
         require_company_access(session, previous.company_id)
-        if not previous.is_current:
-            flash("Nur die aktuelle Belegversion kann ersetzt werden.", "error")
+        try:
+            replacement = replace_document_version(
+                session=session,
+                previous=previous,
+                content=uploaded_file.read(),
+                file_name=original_file_name,
+                mime_type=uploaded_file.mimetype or "application/octet-stream",
+                capture_source="web",
+                changed_by=changed_by(),
+                upload_dir=current_app.config["DOCUMENT_UPLOAD_DIR"],
+            )
+        except DocumentReplaceError as exc:
+            flash(str(exc), "error")
             return redirect(url_for("main.documents_page", company_id=previous.company_id))
-        if previous.capture_source == CAPTURE_SOURCE_SALES_INVOICE:
-            flash(SALES_INVOICE_DOCUMENT_LOCKED, "error")
-            return redirect(url_for("main.documents_page", company_id=previous.company_id))
-
-        unique_name = f"{uuid4().hex}_{original_file_name}"
-        company_dir = (
-            Path(current_app.config["DOCUMENT_UPLOAD_DIR"])
-            / str(previous.tenant_id)
-            / str(previous.company_id)
-        )
-        company_dir.mkdir(parents=True, exist_ok=True)
-        target_path = company_dir / unique_name
-        file_bytes = uploaded_file.read()
-        target_path.write_bytes(file_bytes)
-        metadata = document_file_metadata(file_bytes)
-
-        replacement = Document(
-            tenant_id=previous.tenant_id,
-            company_id=previous.company_id,
-            journal_entry_id=previous.journal_entry_id,
-            category_id=previous.category_id,
-            file_name=original_file_name,
-            storage_key=str(target_path),
-            mime_type=uploaded_file.mimetype or "application/octet-stream",
-            file_sha256=metadata.file_sha256,
-            file_size_bytes=metadata.file_size_bytes,
-            version_number=previous.version_number + 1,
-            replaces_document_id=previous.id,
-            document_date=previous.document_date,
-            capture_source="web",
-        )
-        previous.is_current = False
-        previous.replaced_at = datetime.now(timezone.utc)
-        session.add(replacement)
-        session.flush()
-        log_audit_event(
-            session=session,
-            tenant_id=previous.tenant_id,
-            company_id=previous.company_id,
-            entity_type="document",
-            entity_id=str(previous.id),
-            action="replaced",
-            changed_by=changed_by(),
-            payload={
-                "replacement_document_id": replacement.id,
-                "previous_file_sha256": previous.file_sha256,
-                "replacement_file_sha256": replacement.file_sha256,
-                "previous_version_number": previous.version_number,
-                "replacement_version_number": replacement.version_number,
-                "document_date": (
-                    replacement.document_date.isoformat()
-                    if replacement.document_date
-                    else None
-                ),
-            },
-        )
         session.commit()
         company_id = replacement.company_id
 

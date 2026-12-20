@@ -45,10 +45,12 @@ from app.services.documents import (
     DOCUMENT_SIGNATURE_PROBE_BYTES,
     SALES_INVOICE_DOCUMENT_LOCKED,
     DocumentCaptureError,
+    DocumentReplaceError,
     document_content_error_code,
     document_file_metadata,
     find_current_document_by_hash,
     parse_document_capture,
+    replace_document_version,
     verify_document_file,
 )
 from app.services.scoping import scoped_select
@@ -642,58 +644,20 @@ def replace_document_via_api(document_id: int):
         if previous.capture_source == CAPTURE_SOURCE_SALES_INVOICE:
             return jsonify({"error": SALES_INVOICE_DOCUMENT_LOCKED}), 409
 
-        unique_name = f"{uuid4().hex}_{file_name}"
-        company_dir = (
-            Path(current_app.config["DOCUMENT_UPLOAD_DIR"])
-            / str(previous.tenant_id)
-            / str(previous.company_id)
-        )
-        company_dir.mkdir(parents=True, exist_ok=True)
-        target_path = company_dir / unique_name
-        target_path.write_bytes(content)
-        metadata = document_file_metadata(content)
-
-        replacement = Document(
-            tenant_id=previous.tenant_id,
-            company_id=previous.company_id,
-            journal_entry_id=previous.journal_entry_id,
-            category_id=previous.category_id,
-            file_name=file_name,
-            storage_key=str(target_path),
-            mime_type=mime_type,
-            file_sha256=metadata.file_sha256,
-            file_size_bytes=metadata.file_size_bytes,
-            version_number=previous.version_number + 1,
-            replaces_document_id=previous.id,
-            document_date=previous.document_date,
-            capture_source="api",
-        )
-        previous.is_current = False
-        previous.replaced_at = datetime.now(timezone.utc)
-        session.add(replacement)
-        session.flush()
-        log_audit_event(
-            session=session,
-            tenant_id=previous.tenant_id,
-            company_id=previous.company_id,
-            entity_type="document",
-            entity_id=str(previous.id),
-            action="replaced",
-            changed_by=_api_changed_by(),
-            payload={
-                "replacement_document_id": replacement.id,
-                "previous_file_sha256": previous.file_sha256,
-                "replacement_file_sha256": replacement.file_sha256,
-                "previous_version_number": previous.version_number,
-                "replacement_version_number": replacement.version_number,
-                "document_date": (
-                    replacement.document_date.isoformat()
-                    if replacement.document_date
-                    else None
-                ),
-                "source_host": upload.get("source_host"),
-            },
-        )
+        try:
+            replacement = replace_document_version(
+                session=session,
+                previous=previous,
+                content=content,
+                file_name=file_name,
+                mime_type=mime_type,
+                capture_source="api",
+                changed_by=_api_changed_by(),
+                upload_dir=current_app.config["DOCUMENT_UPLOAD_DIR"],
+                audit_extra={"source_host": upload.get("source_host")},
+            )
+        except DocumentReplaceError as exc:
+            return jsonify({"error": str(exc)}), 409
         session.commit()
         return jsonify(_document_dict(replacement)), 201
 

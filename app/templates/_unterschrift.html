@@ -1,0 +1,10 @@
+{% macro signature_badge(signature, labels) -%}
+  {%- set kinds = {'completed': 'success', 'pending': 'info', 'draft': 'info', 'rejected': 'danger', 'failed': 'danger'} -%}
+  <span class="badge{% if signature.status in kinds %} badge-{{ kinds[signature.status] }}{% endif %}">{{ labels[signature.status] }}</span>
+{%- endmacro %}
+
+{% macro recipient_list(signature, labels) -%}
+  {% for recipient in signature.recipients %}
+    <div>{{ recipient.name }} <span class="muted small">{{ recipient.email }} · {{ labels.get(recipient.status, recipient.status) }}{% if recipient.rejection_reason %}: {{ recipient.rejection_reason }}{% endif %}</span></div>
+  {% endfor %}
+{%- endmacro %}

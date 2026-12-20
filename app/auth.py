@@ -256,7 +256,12 @@ def require_api_token():
     CSV-Downloadlinks der Berichte-Seite gedacht.
     """
     # Download-Links tragen ihre Berechtigung im signierten Token (app/api/downloads.py).
-    if request.endpoint in {"api.health", "api.download_via_link"}:
+    # Der Documenso-Webhook prüft sein eigenes Geheimnis (app/api/document_signatures.py).
+    if request.endpoint in {
+        "api.health",
+        "api.download_via_link",
+        "api.document_signature_webhook",
+    }:
         return None
 
     # Interne In-Process-Aufrufe (KI-Chat-Tools, MCP-Bridge) übergeben den

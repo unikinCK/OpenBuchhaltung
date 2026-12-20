@@ -39,7 +39,7 @@
             ('main.receipt_ocr_page', 'Beleg-OCR'),
             ('main.receipt_matching_page', 'Belegabgleich'),
             ('main.einvoice_page', 'E-Rechnung'),
-          ]),
+          ] + ([('main.document_signatures_page', 'Unterschriften')] if document_signing_enabled else [])),
           ('Bank & OPOS', [
             ('main.bank_page', 'Bank'),
             ('main.cash_book_page', 'Kassenbuch'),
@@ -74,6 +74,7 @@
           'main.partner_takeover_page': 'main.partners_page',
           'main.sales_invoice_detail_page': 'main.sales_invoices_page',
           'main.payment_advice_detail_page': 'main.payment_advices_page',
+          'main.document_signature_page': 'main.document_signatures_page',
           'main.new_sales_invoice_page': 'main.sales_invoices_page',
           'main.cash_book_integrity_page': 'main.cash_book_page',
           'main.company_knowledge_entry_page': 'main.company_knowledge_page',

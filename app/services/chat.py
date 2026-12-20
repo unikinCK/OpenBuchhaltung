@@ -239,6 +239,16 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "delete_payment_advice",
         ),
     ),
+    "unterschriften": (
+        "Belege zur elektronischen Unterschrift senden und Stand verfolgen",
+        (
+            "request_document_signature",
+            "list_document_signatures",
+            "get_document_signature",
+            "refresh_document_signature",
+            "cancel_document_signature",
+        ),
+    ),
     "rechnungen": (
         "Ausgangsrechnungen schreiben, ausstellen und stornieren",
         (

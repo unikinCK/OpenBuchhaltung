@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_unterschrift.html" import signature_badge, recipient_list %}
+
+{% block title %}Unterschriften – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Unterschriften</h1>
+      <p class="page-subtitle">Belege, die über Documenso zur Unterschrift versandt wurden</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary" href="{{ url_for('main.documents_page', company_id=selected_company_id) }}">Belege</a>
+    </div>
+  </div>
+
+  <section class="card">
+    {% if signatures %}
+      <div class="table-scroll">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Beleg</th>
+              <th>Unterzeichner</th>
+              <th>Status</th>
+              <th>Angefordert</th>
+              <th>Abgeschlossen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for signature in signatures %}
+              <tr>
+                <td><a href="{{ url_for('main.document_signature_page', document_id=signature.document_id) }}">{{ signature.title }}</a><br /><span class="muted small">{{ signature.document.file_name }}</span></td>
+                <td>{{ recipient_list(signature, recipient_labels) }}</td>
+                <td>{{ signature_badge(signature, status_labels) }}</td>
+                <td class="datetime">{{ signature.created_at | datum_zeit }}<br /><span class="muted small">{{ signature.created_by }}</span></td>
+                <td class="datetime">{% if signature.finished_at %}{{ signature.finished_at | datum_zeit }}{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty-state">Noch keine Belege zur Unterschrift versandt.{% if document_signing_enabled %} Unter <a href="{{ url_for('main.documents_page', company_id=selected_company_id) }}">Belege</a> einen PDF-Beleg öffnen und „Zur Unterschrift senden“ wählen.{% endif %}</p>
+    {% endif %}
+  </section>
+{% endblock %}

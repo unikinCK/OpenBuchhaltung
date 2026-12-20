@@ -42,6 +42,8 @@ können, was gebucht, exportiert und protokolliert wird.
 - **Belege & E-Rechnung:** getrenntes Beleg-/Erfassungsdatum, Uploads mit SHA-256-Hash und Versionierung,
   optionale OCR-/LLM-Unterstützung, XRechnung/ZUGFeRD-Import und
   E-Rechnungs-Export.
+- **Unterschriften:** PDF-Belege über eine selbst betriebene Documenso-Instanz elektronisch unterschreiben
+  lassen; die unterschriebene Fassung wird eine neue Version des Belegs.
 - **Ausgangsrechnungen:** Rechnungen mit lückenlosem Nummernkreis schreiben, ausstellen und stornieren;
   Buchung, offener Posten, XRechnung und PDF entstehen in einem Schritt.
 - **Bank & OPOS:** Kontoauszugs-Import (CSV, CAMT.053, MT940) und
@@ -411,6 +413,9 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_KEY_FILE` | – | Open Banking (PSD2) über Enable Banking: Anwendungs-ID und Pfad zum privaten RSA-Schlüssel (PEM). |
 | `ENABLE_BANKING_REDIRECT_URL` | Callback der Instanz | Rücksprung-URL nach der Bank-Zustimmung (in der Enable-Banking-Anwendung hinterlegen, https). |
 | `ENABLE_BANKING_API_URL` | `https://api.enablebanking.com` | API-Basis-URL von Enable Banking. |
+| `DOCUMENSO_URL`, `DOCUMENSO_API_TOKEN` | – (aus) | Adresse, unter der die App Documenso erreicht, und API-Token des Teams; siehe [Belege unterschreiben lassen](#belege-unterschreiben-lassen-documenso). |
+| `DOCUMENSO_PUBLIC_URL` | `DOCUMENSO_URL` | Adresse von Documenso im Browser (Link zum Entwurf; im Overlay auch die Adresse in den Einladungen). |
+| `DOCUMENSO_WEBHOOK_SECRET` | – | Geheimnis des Webhooks; ohne Angabe ist der Endpunkt aus und der Stand wird von Hand abgerufen. |
 | `DATEV_CONSULTANT_NUMBER`, `DATEV_CLIENT_NUMBER` | `1000`, – | Berater-/Mandantennummer im DATEV-Export. |
 | `SELLER_STREET`, `SELLER_POSTAL_CODE`, `SELLER_CITY`, `SELLER_COUNTRY_CODE`, `SELLER_VAT_ID` | leer, `DE` | Rückfallwerte für leere Felder der Firmendaten (Rechnungen, E-Rechnungs-Export, Mahnschreiben). |
 | `ELSTER_ENVIRONMENT` | `test` | `test` (Datensatz mit Testmerker) oder `production`. |
@@ -500,6 +505,10 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `DEMO_MCP_UPSTREAM` | `obh-demo-mcp-1:8090` | MCP-Container der Demo (Profil `mcp` im Demo-Stack), an den nginx `https://<DEMO_DOMAIN>/mcp` weiterleitet. |
 | `INSTANCE_PROXY_DOMAIN`, `INSTANCE_PROXY_PROJECT` | – | Domain und Compose-Projektname einer weiteren Instanz auf demselben Host im Instanz-Proxy-Overlay `docker-compose.instance-proxy.yml` (nginx dieser Instanz, eigenes Zertifikat; Weiterleitung an `<Projekt>-app-1:8000`, `/mcp` an `<Projekt>-mcp-1:8090`). |
 | `TAILNET_FORWARD_HOST`, `TAILNET_FORWARD_PORT` | – | Tailnet-Dienst auf demselben Host (Name und Port, z. B. mcp-imap hinter Tailscale Serve), den das Overlay `docker-compose.tailnet-forward.yml` für App und MCP-Server erreichbar macht; siehe [Belege per Link](#belege-per-link-source_url). |
+| `DOCUMENSO_VERSION`, `DOCUMENSO_PORT`, `DOCUMENSO_DISABLE_SIGNUP` | `v2.23.1`, `3300`, `true` | Overlay `docker-compose.documenso.yml`: Image-Version, Port auf `127.0.0.1`, Registrierung neuer Konten gesperrt. |
+| `DOCUMENSO_DB_PASSWORD`, `DOCUMENSO_NEXTAUTH_SECRET`, `DOCUMENSO_ENCRYPTION_KEY`, `DOCUMENSO_ENCRYPTION_SECONDARY_KEY` | – (Pflicht im Overlay) | Geheimnisse der Documenso-Instanz (je `openssl rand -hex 32`). |
+| `DOCUMENSO_SMTP_HOST`, `DOCUMENSO_SMTP_PORT`, `DOCUMENSO_SMTP_USERNAME`, `DOCUMENSO_SMTP_PASSWORD`, `DOCUMENSO_SMTP_FROM_NAME`, `DOCUMENSO_SMTP_FROM_ADDRESS` | –, `587`, –, –, `OpenBuchhaltung`, – | Mailversand von Documenso (Einladungen). |
+| `DOCUMENSO_CERT_FILE`, `DOCUMENSO_CERT_PASSPHRASE` | `./secrets/documenso/cert.p12`, – | Zertifikat (PKCS#12) zum Versiegeln und sein Passwort. |
 | `COMPOSE_FILE`, `BACKUP_DIR`, `BACKUP_KEEP`, `POSTGRES_USER`, `POSTGRES_DB` | `docker-compose.production.yml`, `./backups`, `14`, `openbuchhaltung` | Parameter von `redeploy.sh`/`backup.sh`; `COMPOSE_FILE` auch aus der `.env`, mehrere Dateien mit `:` getrennt. |
 
 ## Login & Benutzer
@@ -1298,6 +1307,73 @@ fallen auf die `SELLER_*`-Variablen zurück.
 
 API: `GET`/`PATCH /api/v1/companies/<id>/master-data`. MCP: `get_company_master_data`,
 `update_company_master_data`.
+
+## Belege unterschreiben lassen (Documenso)
+
+PDF-Belege – Verträge, Vereinbarungen, Freigaben – lassen sich elektronisch unterschreiben. Den
+Versand, die Unterschriftsseite und die Versiegelung übernimmt [Documenso](https://documenso.com)
+(Open Source, AGPL-3.0) als eigener, selbst betriebener Dienst; OpenBuchhaltung spricht nur über
+dessen REST-API und Webhook mit ihm (ADR-014).
+
+**Ablauf:** Unter **Belege** am Beleg **Zur Unterschrift senden …** wählen und bis zu zehn
+Unterzeichner mit Name und E-Mail eintragen, auf Wunsch nacheinander statt gleichzeitig.
+
+- **Unterschriftenblatt (Standard):** OpenBuchhaltung hängt ein Blatt mit Unterschrifts- und
+  Datumsfeld je Unterzeichner an, Documenso verschickt sofort die Einladungen.
+- **Nur Entwurf:** Das PDF bleibt, wie es ist. Die Felder platziert man im Editor von Documenso und
+  versendet dort.
+
+Haben alle unterschrieben, liegt das versiegelte PDF samt Unterzeichnungszertifikat als neue
+Version des Belegs vor; das Original bleibt erhalten, Buchung und Kategorie gehen mit. Bis dahin
+lässt sich der Beleg nicht ersetzen. **Belege → Unterschriften** zeigt alle Anforderungen mit dem
+Stand je Unterzeichner; dort geht es auch zu **Stand abrufen** und **Zurückziehen**. Nicht versendbar
+sind ausgestellte Ausgangsrechnungen, verschlüsselte PDFs und solche, die schon eine digitale Signatur
+tragen.
+
+**Rechtlich** entsteht in der Regel eine einfache elektronische Signatur. Das genügt, wo das Gesetz keine
+Form vorschreibt; verlangt es Schriftform, reicht sie nicht (§ 126a BGB: qualifizierte Signatur). Im
+Zweifel bitte rechtlich prüfen lassen.
+
+**Einrichtung mit dem Overlay `docker-compose.documenso.yml`:**
+
+1. Zertifikat zum Versiegeln anlegen. Ein selbst erstelltes reicht technisch; PDF-Programme zeigen den
+   Aussteller dann als unbekannt an. Der Container liest die Datei als eigener Benutzer, daher `644`;
+   der Schlüssel darin ist mit dem Passwort geschützt, das Verzeichnis sollte nur dem Betreiber gehören.
+
+   ```bash
+   mkdir -p secrets/documenso
+   openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj "/CN=Muster GmbH" \
+     -keyout secrets/documenso/key.pem -out secrets/documenso/cert.pem
+   openssl pkcs12 -export -inkey secrets/documenso/key.pem -in secrets/documenso/cert.pem \
+     -out secrets/documenso/cert.p12
+   rm secrets/documenso/key.pem && chmod 644 secrets/documenso/cert.p12
+   ```
+
+2. In der `.env` das Overlay ergänzen (`COMPOSE_FILE=docker-compose.production.yml:docker-compose.documenso.yml`)
+   und die `DOCUMENSO_*`-Variablen setzen (Vorlage `.env.example`), für den ersten Start mit
+   `DOCUMENSO_DISABLE_SIGNUP=false`. Dann `docker compose up -d documenso-db documenso`.
+3. `DOCUMENSO_PUBLIC_URL` per HTTPS über den eigenen Reverse-Proxy an `127.0.0.1:3300` leiten.
+   Unterzeichner müssen die Adresse erreichen, auch von außerhalb.
+4. Dort ein Konto anlegen und die Mailadresse bestätigen, danach `DOCUMENSO_DISABLE_SIGNUP=true`
+   setzen und den Dienst neu starten.
+5. In Documenso unter den Team-Einstellungen einen API-Token erzeugen (`DOCUMENSO_API_TOKEN`) und einen
+   Webhook anlegen: Adresse `http://app:8000/api/v1/document-signatures/webhook`, Geheimnis wie
+   `DOCUMENSO_WEBHOOK_SECRET`, Ereignisse `document.sent`, `document.recipient.completed`,
+   `document.completed`, `document.rejected` und `document.cancelled`. Liegt Documenso woanders, gilt die öffentliche Adresse der App.
+6. `DOCUMENSO_URL=http://documenso:3000` setzen und die App neu starten.
+
+`backup.sh` sichert die Datenbank von Documenso nicht. Die unterschriebenen PDFs liegen nach dem
+Abschluss in OpenBuchhaltung; für offene Vorgänge und das Protokoll dort `documenso-db` gesondert
+sichern. Alle Mandanten einer Installation nutzen dasselbe Documenso-Team: Wer dort ein Konto hat, sieht
+alle versandten Dokumente.
+
+API: `GET`/`POST /api/v1/document-signatures` (`document_id`, `recipients` mit `name` und `email`, optional
+`title`, `message`, `sequential`, `placement=signature_page|draft`; Filter `company_id`, `status=open|…`,
+`document_id`), `GET /api/v1/document-signatures/<id>`, `POST …/refresh`, `POST …/cancel` (`reason`). Eingaben,
+die nicht passen, liefern 422, Fehler von Documenso 502. MCP: `request_document_signature`,
+`list_document_signatures`, `get_document_signature`, `refresh_document_signature`,
+`cancel_document_signature`; im KI-Chat laufen die schreibenden nach Bestätigung. Signierlinks gibt keine
+Schnittstelle aus.
 
 ## Ausgangsrechnungen
 

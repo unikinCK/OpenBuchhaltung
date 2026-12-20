@@ -3157,6 +3157,147 @@ TOOLS: list[ToolSpec] = [
         arg_location="json",
     ),
     ToolSpec(
+        name="request_document_signature",
+        description=(
+            "Sendet einen PDF-Beleg über Documenso zur elektronischen Unterschrift: Documenso "
+            "schickt jedem Unterzeichner sofort eine E-Mail mit Link. Nach Abschluss liegt das "
+            "unterschriebene PDF als neue Version des Belegs vor. Das Dokument geht an Dritte – "
+            "Beleg, Namen und E-Mail-Adressen vorher vom Benutzer bestätigen lassen, nie raten. "
+            "Es ist in der Regel eine einfache elektronische Signatur, kein Ersatz für die "
+            "gesetzliche Schriftform (§ 126a BGB)."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "document_id": {"type": "integer", "description": "ID des PDF-Belegs."},
+                "recipients": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "description": "Unterzeichner in der gewünschten Reihenfolge.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "email": {"type": "string"},
+                        },
+                        "required": ["name", "email"],
+                        "additionalProperties": False,
+                    },
+                },
+                "title": {
+                    "type": "string",
+                    "description": "Titel in der Einladung (Standard: Dateiname).",
+                },
+                "message": {"type": "string", "description": "Nachricht an die Unterzeichner."},
+                "sequential": {
+                    "type": "boolean",
+                    "description": "Nacheinander statt gleichzeitig unterschreiben lassen.",
+                },
+                "placement": {
+                    "type": "string",
+                    "enum": ["signature_page", "draft"],
+                    "description": (
+                        "signature_page (Standard) hängt ein Unterschriftenblatt an und versendet; "
+                        "draft legt nur einen Entwurf an, der Benutzer platziert die Felder unter "
+                        "editor_url in Documenso und versendet dort."
+                    ),
+                },
+            },
+            "required": ["document_id", "recipients"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/document-signatures",
+        arg_location="json",
+        timeout=DOCUMENT_UPLOAD_TOOL_TIMEOUT,
+    ),
+    ToolSpec(
+        name="list_document_signatures",
+        description=(
+            "Unterschriftsanforderungen einer Gesellschaft mit Status und Stand je Unterzeichner, "
+            "neueste zuerst."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "status": {
+                    "type": "string",
+                    "description": (
+                        "open (alle offenen) oder sending, draft, pending, completed, rejected, "
+                        "cancelled, failed."
+                    ),
+                },
+                "document_id": {"type": "integer", "description": "Nur zu diesem Beleg."},
+                "limit": {"type": "integer", "description": "Höchstzahl (Standard 50)."},
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/document-signatures",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_document_signature",
+        description=(
+            "Eine Unterschriftsanforderung mit zuletzt bekanntem Stand je Unterzeichner; "
+            "signed_document_id ist nach Abschluss das unterschriebene PDF."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "signature_id": {"type": "integer", "description": "ID der Anforderung."},
+            },
+            "required": ["signature_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/document-signatures/{signature_id}",
+        arg_location="none",
+        timeout=DOCUMENT_UPLOAD_TOOL_TIMEOUT,
+    ),
+    ToolSpec(
+        name="refresh_document_signature",
+        description=(
+            "Fragt den Stand einer offenen Unterschriftsanforderung bei Documenso ab und legt das "
+            "unterschriebene PDF ab, sobald alle unterschrieben haben."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "signature_id": {"type": "integer", "description": "ID der Anforderung."},
+            },
+            "required": ["signature_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/document-signatures/{signature_id}/refresh",
+        arg_location="none",
+        timeout=DOCUMENT_UPLOAD_TOOL_TIMEOUT,
+    ),
+    ToolSpec(
+        name="cancel_document_signature",
+        description=(
+            "Zieht eine offene Unterschriftsanforderung zurück; Documenso benachrichtigt die "
+            "Unterzeichner. Der Beleg bleibt unverändert."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "signature_id": {"type": "integer", "description": "ID der Anforderung."},
+                "reason": {"type": "string", "description": "Grund für die Unterzeichner."},
+            },
+            "required": ["signature_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/document-signatures/{signature_id}/cancel",
+        arg_location="json",
+        timeout=DOCUMENT_UPLOAD_TOOL_TIMEOUT,
+    ),
+    ToolSpec(
         name="list_receipt_match_suggestions",
         description=(
             "Listet Belegabgleich-Vorschläge einer Gesellschaft, optional nach Status "

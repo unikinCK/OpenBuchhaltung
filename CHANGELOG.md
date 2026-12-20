@@ -8,6 +8,16 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Belege unterschreiben lassen (Documenso)
+- **Neu:** PDF-Belege lassen sich über eine selbst betriebene [Documenso](https://documenso.com)-Instanz elektronisch
+  unterschreiben (UI, REST, MCP; ADR-014). OpenBuchhaltung hängt ein Unterschriftenblatt an, Documenso verschickt die
+  Einladungen, das unterschriebene PDF wird eine neue Version des Belegs; das Original bleibt erhalten. Wahlweise
+  entsteht nur ein Entwurf, dessen Felder man in Documenso platziert. Verlauf unter **Belege → Unterschriften**.
+- Abgeschaltet, solange `DOCUMENSO_URL` und `DOCUMENSO_API_TOKEN` fehlen. Overlay `docker-compose.documenso.yml`,
+  Einrichtung im README. Migration 0072.
+- **Geändert:** Ein Beleg, der zur Unterschrift versandt ist, lässt sich nicht ersetzen. UI und API nutzen zum Ersetzen
+  jetzt denselben Dienst und sperren die bisherige Version, damit nicht zwei Nachfolger entstehen.
+
 ### Mitarbeiter ohne Gehalt
 - **Neu:** Mitarbeiter lassen sich mit 0 € Bruttogehalt anlegen und ändern, z. B. Gesellschafter-Geschäftsführer ohne
   Gehalt (UI, REST, MCP). Lohnläufe lassen sie aus. Ein leeres Gehaltsfeld wird weiterhin abgelehnt, negative Beträge

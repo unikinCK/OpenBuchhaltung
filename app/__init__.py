@@ -24,6 +24,7 @@ from .db import auto_migrate_enabled, create_session_factory, running_from_cli
 from .demo_mode import register_demo_mode
 from .logging_config import configure_logging, init_request_id
 from .oauth import oauth_bp
+from .services.documenso import signing_enabled
 from .services.document_fetch import parse_allowed_hosts
 from .version import get_commit, get_version
 from .web import main_bp
@@ -189,6 +190,12 @@ def create_app(test_config: dict | None = None) -> Flask:
         ENABLE_BANKING_KEY_FILE=os.environ.get("ENABLE_BANKING_KEY_FILE"),
         ENABLE_BANKING_REDIRECT_URL=os.environ.get("ENABLE_BANKING_REDIRECT_URL"),
         ENABLE_BANKING_API_URL=os.environ.get("ENABLE_BANKING_API_URL"),
+        # Unterschriften über eine selbst betriebene Documenso-Instanz (ADR-014); ohne
+        # DOCUMENSO_URL und DOCUMENSO_API_TOKEN ist die Funktion aus.
+        DOCUMENSO_URL=os.environ.get("DOCUMENSO_URL", ""),
+        DOCUMENSO_PUBLIC_URL=os.environ.get("DOCUMENSO_PUBLIC_URL", ""),
+        DOCUMENSO_API_TOKEN=os.environ.get("DOCUMENSO_API_TOKEN", ""),
+        DOCUMENSO_WEBHOOK_SECRET=os.environ.get("DOCUMENSO_WEBHOOK_SECRET", ""),
         API_AUTH_TOKEN=os.environ.get("API_AUTH_TOKEN"),
         # Default-secure: API-Auth ist aktiv, Opt-out für lokale Entwicklung
         # per API_REQUIRE_AUTH=0.
@@ -287,6 +294,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         return {
             "csrf_token": ensure_csrf_token,
             "two_factor_setup_forced": two_factor_setup_required,
+            "document_signing_enabled": signing_enabled(app.config),
         }
 
     @app.after_request

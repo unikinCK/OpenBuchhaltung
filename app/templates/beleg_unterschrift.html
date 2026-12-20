@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_unterschrift.html" import signature_badge, recipient_list %}
+
+{% block title %}Unterschrift – OpenBuchhaltung{% endblock %}
+
+{% macro recipient_row(recipient, number) -%}
+  <div class="form-grid">
+    <div class="field">
+      <label for="recipient_name_{{ number }}">Unterzeichner {{ number }}</label>
+      <input id="recipient_name_{{ number }}" name="recipient_name" maxlength="120" value="{{ recipient.name }}"{% if number == 1 %} required{% endif %} />
+    </div>
+    <div class="field">
+      <label for="recipient_email_{{ number }}">E-Mail</label>
+      <input id="recipient_email_{{ number }}" name="recipient_email" type="email" maxlength="254" value="{{ recipient.email }}"{% if number == 1 %} required{% endif %} />
+    </div>
+  </div>
+{%- endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Unterschrift</h1>
+      <p class="page-subtitle"><a href="{{ url_for('main.download_document', document_id=document.id) }}">📎 {{ document.file_name }}</a> · v{{ document.version_number }}{% if not document.is_current %} · ersetzt{% endif %}</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary" href="{{ url_for('main.document_signatures_page', company_id=selected_company_id) }}">Alle Unterschriften</a>
+      <a class="button-secondary" href="{{ url_for('main.documents_page', company_id=selected_company_id) }}">Belege</a>
+    </div>
+  </div>
+
+  {% for signature in signatures %}
+    <section class="card">
+      <h2>{{ signature.title }} {{ signature_badge(signature, status_labels) }}</h2>
+      <p class="muted small">Angefordert {{ signature.created_at | datum_zeit }} von {{ signature.created_by }}{% if signature.finished_at %} · abgeschlossen {{ signature.finished_at | datum_zeit }}{% elif signature.checked_at %} · Stand vom {{ signature.checked_at | datum_zeit }}{% endif %}{% if signature.sequential %} · nacheinander{% endif %}</p>
+      {{ recipient_list(signature, recipient_labels) }}
+      {% if signature.error %}<p class="error">{{ signature.error }}</p>{% endif %}
+      {% if signature.signed_document %}
+        <p>Unterschriebene Fassung: <a href="{{ url_for('main.download_document', document_id=signature.signed_document_id) }}">📎 {{ signature.signed_document.file_name }}</a> (v{{ signature.signed_document.version_number }})</p>
+      {% endif %}
+      {% if signature.status in open_statuses %}
+        {% if signature.status == 'draft' %}
+          <p>{% if signature.editor_url %}<a href="{{ signature.editor_url }}" target="_blank" rel="noopener noreferrer">Entwurf in Documenso öffnen</a>, {% else %}Entwurf in Documenso öffnen, {% endif %}Felder platzieren und dort versenden.</p>
+        {% endif %}
+        <div class="inline-form" style="margin-top:0.75rem;">
+          <form method="post" action="{{ url_for('main.refresh_document_signature_action', signature_id=signature.id) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit">Stand abrufen</button>
+          </form>
+          <form method="post" action="{{ url_for('main.cancel_document_signature_action', signature_id=signature.id) }}" data-confirm="Anforderung zurückziehen? Documenso benachrichtigt die Unterzeichner.">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="secondary">Zurückziehen</button>
+          </form>
+        </div>
+      {% endif %}
+    </section>
+  {% endfor %}
+
+  {% if not is_open %}
+    <section class="card">
+      <h2>Zur Unterschrift senden</h2>
+      {% if not enabled %}
+        <p class="muted">Unterschriften über Documenso sind in dieser Installation nicht eingerichtet.</p>
+      {% elif block_reason %}
+        <p class="muted">{{ block_reason }}</p>
+      {% else %}
+        <p class="hint">Documenso schickt jedem Unterzeichner eine E-Mail mit Link. Sobald alle unterschrieben haben, liegt das unterschriebene PDF als neue Version des Belegs vor. Das ist in der Regel eine einfache elektronische Signatur; wo das Gesetz Schriftform verlangt, reicht sie nicht.</p>
+        <form method="post" action="{{ url_for('main.request_document_signature_action', document_id=document.id) }}" data-confirm="Beleg jetzt an Documenso übergeben?">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          {% for recipient in recipients[:visible_rows] %}{{ recipient_row(recipient, loop.index) }}{% endfor %}
+          {% if recipients[visible_rows:] %}
+            <details style="margin:0.75rem 0;">
+              <summary>Weitere Unterzeichner</summary>
+              {% for recipient in recipients[visible_rows:] %}{{ recipient_row(recipient, visible_rows + loop.index) }}{% endfor %}
+            </details>
+          {% endif %}
+          <div class="form-grid">
+            <div class="field field-wide">
+              <label for="title">Titel in der Einladung (leer = Dateiname)</label>
+              <input id="title" name="title" maxlength="{{ max_title_length }}" value="{{ form.title or '' }}" />
+            </div>
+            <div class="field field-wide">
+              <label for="message">Nachricht (optional)</label>
+              <textarea id="message" name="message" rows="3" maxlength="{{ max_message_length }}">{{ form.message or '' }}</textarea>
+            </div>
+            <div class="field field-wide">
+              <label for="placement">Unterschriftsfelder</label>
+              <select id="placement" name="placement">
+                <option value="signature_page">Unterschriftenblatt anhängen und versenden</option>
+                <option value="draft"{% if form.placement == 'draft' %} selected{% endif %}>Nur Entwurf anlegen, Felder in Documenso platzieren</option>
+              </select>
+            </div>
+            <div class="field field-wide">
+              <label class="check"><input type="checkbox" name="sequential" value="1"{% if form.sequential %} checked{% endif %} /> Nacheinander unterschreiben lassen (in der angegebenen Reihenfolge)</label>
+            </div>
+          </div>
+          <div class="page-actions">
+            <button type="submit">Zur Unterschrift senden</button>
+          </div>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

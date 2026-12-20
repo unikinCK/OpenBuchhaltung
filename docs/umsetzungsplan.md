@@ -844,6 +844,13 @@ dann selbst betriebener Modellserver).
 - [ ] Gutschriften im Avis verrechnen; getrennte Konten je Abzugskategorie.
 - [ ] Avise aus einem Postfach abholen; Excel-/CSV-Avise.
 
+## Phase 10 – Elektronische Unterschriften (Stand 2026-12-20)
+- [x] **Belege über Documenso unterschreiben lassen (ADR-014):** Versand mit angehängtem
+      Unterschriftenblatt oder als Entwurf, Webhook, Ablage als neue Belegversion, Rückzug, Audit;
+      UI/API/MCP, Compose-Overlay, Migration 0072 *(2026-12-20)*.
+- [ ] Unterzeichner aus dem Partnerstamm vorbelegen; Erinnerungen aus OpenBuchhaltung auslösen.
+- [ ] Qualifizierte Signatur über einen Vertrauensdiensteanbieter.
+
 ## 8. Priorisierte Backlog-Tasks (sofort umsetzbar)
 1. **Architektur-ADR 001** (Monolith + modulare Schichten)
 2. **Datenmodell v0** inkl. ER-Diagramm
