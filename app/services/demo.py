@@ -389,7 +389,7 @@ def seed_demo_activity(
     # Vormonat gebucht: liefert „wie zuletzt“ für die aktuellen Umsätze.
     history = {
         "Telekom Rechnung Vormonat": ("4900", "VSt19"),
-        "Abschlag Strom": ("4300", "VSt19"),
+        "Abschlag Strom": ("4240", "VSt19"),
     }
     booked_purposes: set[str] = set()
     for transaction in transactions:

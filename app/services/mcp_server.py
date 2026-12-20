@@ -1255,8 +1255,10 @@ TOOLS: list[ToolSpec] = [
             "Buchungsanzahl und Saldo: bei SKR04 die SKR03-nummerierten Altkonten "
             "(legacy_skr04_accounts), bei SKR03 die SKR04-nummerierten Fremdkonten "
             "(foreign_skr04_accounts, mit verweisenden Steuercodes) und als Hinweis "
-            "Nicht-Standardnummern wie 6200/8000 (nonstandard_skr03_accounts). Dazu Konten "
-            "mit unbekannter Kontoart."
+            "Nicht-Standardnummern wie 6200/8000 (nonstandard_skr03_accounts). Diese "
+            "Hinweise gibt es auch ohne SKR04-Import für Konten der bis Dezember 2026 "
+            "fehlerhaften SKR03-Vorlage (z. B. 4120 Soziale Abgaben, 4300 Strom). Dazu "
+            "Konten mit unbekannter Kontoart."
         ),
         input_schema={
             "type": "object",

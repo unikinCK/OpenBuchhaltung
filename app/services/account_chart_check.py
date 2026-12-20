@@ -1,4 +1,4 @@
-"""Kontenrahmen-Prüfung: Altbestände des fehlerhaften SKR04-Imports erkennen.
+"""Kontenrahmen-Prüfung: Altbestände der fehlerhaften Kontenrahmen-Vorlagen erkennen.
 
 Bis zur Korrektur im Oktober 2026 legte ``data/kontenrahmen/skr04.csv`` echte
 SKR04-Konten (Vorsteuer 1406/1401, Umsatzsteuer 3806/3801, Privat 2100/2180,
@@ -17,6 +17,11 @@ den Konten außerhalb des alten Imports (``detect_dominant_chart``):
   (``FOREIGN_SKR04_ACCOUNTS``); dazu kommen Hinweise auf SKR03-Nummern der alten
   Datei, die laut DATEV ein anderes Konto bezeichnen
   (``NONSTANDARD_SKR03_ACCOUNTS``).
+
+Auch ``data/kontenrahmen/skr03.csv`` trug bis Dezember 2026 einzelne Konten unter
+falschen Nummern ein (u. a. 2000 Anlagevermögen, 4120 Soziale Abgaben, 4300 Strom).
+Sie erscheinen ebenfalls als Hinweis (``NONSTANDARD_SKR03_ACCOUNTS``), auch ohne
+SKR04-Import, sofern der Kontenplan überwiegend dem SKR03 folgt.
 
 Betroffene Gesellschaften werden bewusst nicht automatisch umgebaut:
 Kontonummern sind unveränderlich (GoBD, Kontenhistorie). Die Prüfung nennt je
@@ -129,10 +134,11 @@ FOREIGN_SKR04_ACCOUNTS: tuple[ForeignSkr04Account, ...] = (
 
 @dataclass(frozen=True, slots=True)
 class NonstandardSkr03Account:
-    """SKR03-Nummer der alten skr04.csv, die laut DATEV etwas anderes bezeichnet."""
+    """SKR03-Nummer der alten Vorlagen (skr03.csv, skr04.csv), die laut DATEV etwas
+    anderes bezeichnet."""
 
     code: str
-    # Teil der Bezeichnung, an dem das Konto der alten Datei erkannt wird.
+    # Teil der Bezeichnung, an dem das Konto der alten Vorlage erkannt wird.
     keyword: str
     # Was die Nummer im SKR03 bezeichnet.
     skr03_meaning: str
@@ -154,6 +160,22 @@ NONSTANDARD_SKR03_ACCOUNTS: tuple[NonstandardSkr03Account, ...] = (
         "",
     ),
     NonstandardSkr03Account(
+        "2000",
+        "anlagevermögen",
+        "reserviert",
+        "0300",
+        "Andere Anlagen, Betriebs- und Geschäftsausstattung",
+        "anlagen",
+    ),
+    NonstandardSkr03Account(
+        "2600",
+        "sonstige betriebliche erträge",
+        "Erträge aus Beteiligungen",
+        "8603",
+        "Sonstige betriebliche Erträge",
+        "sonstige betriebliche erträge",
+    ),
+    NonstandardSkr03Account(
         "3400",
         "fremdleistung",
         "Wareneingang 19 % Vorsteuer (Automatikkonto)",
@@ -162,12 +184,44 @@ NONSTANDARD_SKR03_ACCOUNTS: tuple[NonstandardSkr03Account, ...] = (
         "fremdleistung",
     ),
     NonstandardSkr03Account(
+        "4120",
+        "soziale",
+        "Gehälter",
+        "4130",
+        "Gesetzliche soziale Aufwendungen",
+        "soziale",
+    ),
+    NonstandardSkr03Account(
+        "4300",
+        "strom",
+        "Nicht abziehbare Vorsteuer",
+        "4240",
+        "Gas, Strom, Wasser",
+        "strom",
+    ),
+    NonstandardSkr03Account(
+        "4400",
+        "versicherung",
+        "kein Standardkonto (Bereich 4400–4499 „zur freien Verfügung“)",
+        "4360",
+        "Versicherungen",
+        "versicherung",
+    ),
+    NonstandardSkr03Account(
         "4800",
         "räume",
         "Reparaturen und Instandhaltungen von technischen Anlagen und Maschinen",
         "4260",
         "Instandhaltung betrieblicher Räume",
         "räume",
+    ),
+    NonstandardSkr03Account(
+        "6000",
+        "bezogene leistungen",
+        "kein Einzelkonto (Bereich 6000–6999 „Sonstige betriebliche Aufwendungen“)",
+        "3100",
+        "Fremdleistungen",
+        "fremdleistung",
     ),
     NonstandardSkr03Account(
         "6200",
@@ -418,14 +472,21 @@ def _foreign_rows(
     return rows
 
 
+def _nonstandard_matches(
+    by_code: dict[str, Account],
+) -> list[tuple[Account, NonstandardSkr03Account]]:
+    return [
+        (by_code[entry.code], entry)
+        for entry in NONSTANDARD_SKR03_ACCOUNTS
+        if entry.code in by_code and _has_keyword(by_code[entry.code], entry.keyword)
+    ]
+
+
 def _nonstandard_rows(
     by_code: dict[str, Account], stats: dict[int, tuple[int, Decimal]]
 ) -> list[dict[str, object]]:
     rows = []
-    for entry in NONSTANDARD_SKR03_ACCOUNTS:
-        account = by_code.get(entry.code)
-        if account is None or not _has_keyword(account, entry.keyword):
-            continue
+    for account, entry in _nonstandard_matches(by_code):
         row = _account_row(account, stats)
         if row is None:
             continue
@@ -458,9 +519,10 @@ def check_account_chart(*, session: Session, company_id: int) -> dict[str, objec
     unknown_type_accounts = [
         account for account in accounts if account.account_type not in ACCOUNT_TYPES
     ]
-    # Den Kontenrahmen bestimmen nur Gesellschaften mit SKR04-Import; sonst genügen
-    # die Buchungen der Konten mit unbekannter Kontoart.
-    if markers:
+    # Den Kontenrahmen bestimmen nur Gesellschaften mit SKR04-Import oder Konten der
+    # alten SKR03-Vorlage; sonst genügen die Buchungen der Konten mit unbekannter Kontoart.
+    nonstandard_candidates = bool(_nonstandard_matches(by_code))
+    if markers or nonstandard_candidates:
         stats = _posting_stats(session, company_id)
     else:
         stats = _posting_stats(
@@ -478,6 +540,14 @@ def check_account_chart(*, session: Session, company_id: int) -> dict[str, objec
         else:
             foreign_rows = _foreign_rows(by_code, stats, _tax_codes_by_account(session, company_id))
             nonstandard_rows = _nonstandard_rows(by_code, stats)
+    elif nonstandard_candidates:
+        # Ohne SKR04-Import zählen die Nummern nur in einem SKR03-Kontenplan als Hinweis;
+        # ein eigener Kontenplan bleibt ohne Aussage.
+        chart, chart_evidence = detect_dominant_chart(accounts, stats)
+        if chart == "skr03":
+            nonstandard_rows = _nonstandard_rows(by_code, stats)
+        if nonstandard_rows:
+            dominant_chart, evidence = chart, chart_evidence
     unknown_rows = [
         row
         for row in (_account_row(account, stats) for account in unknown_type_accounts)
@@ -513,10 +583,11 @@ def check_account_chart(*, session: Session, company_id: int) -> dict[str, objec
         )
     if nonstandard_rows:
         warnings.append(
-            f"Hinweis ({len(nonstandard_rows)}): Diese Konten aus dem alten SKR04-Import "
-            "tragen SKR03-Nummern, die laut DATEV ein anderes Konto bezeichnen oder kein "
-            "Einzelkonto sind (u. a. relevant für DATEV-Export und E-Bilanz). Salden auf "
-            "das SKR03-Standardkonto umbuchen und die Konten deaktivieren."
+            f"Hinweis ({len(nonstandard_rows)}): Diese Konten aus den früheren "
+            "Kontenrahmen-Vorlagen tragen SKR03-Nummern, die laut DATEV ein anderes Konto "
+            "bezeichnen oder kein Einzelkonto sind (u. a. relevant für DATEV-Export und "
+            "E-Bilanz). Salden auf das SKR03-Standardkonto umbuchen und die Konten "
+            "deaktivieren."
         )
     if unknown_rows:
         warnings.append(

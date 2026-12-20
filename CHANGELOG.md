@@ -8,6 +8,20 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### SKR03-Kontonummern nach DATEV 2026
+- **Behoben:** `data/kontenrahmen/skr03.csv` enthielt reservierte, nicht vergebene oder anders belegte Nummern.
+  Neue Importe legen jetzt die Konten des DATEV-Kontenrahmens SKR03 2026 (Art.-Nr. 11174) an: 0300 statt 2000
+  (Anlagen), 8603 statt 2600 (sonstige betriebliche Erträge), 3100 statt 3400/6000 (Fremdleistungen), 4130 statt 4120
+  (soziale Aufwendungen), 4240 statt 4300 (Strom), 4360 statt 4400 (Versicherungen), 4830 statt 6200 (Abschreibungen).
+- **Behoben:** Obis Wissensdateien nannten zahlreiche falsche SKR03-Nummern, u. a. für Rückstellungen, Steuern für
+  Vorjahre, periodenfremde Erträge, Reisekosten des Unternehmers, Geschenke, Minijobs und Bestandsveränderungen.
+  In den betroffenen Zahlenpaaren ist auch die SKR04-Hälfte korrigiert.
+- **Geändert:** Die Kontenrahmen-Prüfung (Seite Konten, `GET /account-chart/check`, MCP `check_account_chart`) weist
+  auf Konten der alten SKR03-Vorlage hin, auch ohne SKR04-Import. Bestehende Konten und Buchungen bleiben
+  unverändert; ein erneuter Import ergänzt nur fehlende Nummern.
+- **Neu:** `tools/datev_kontonummern.py` erzeugt aus dem DATEV-PDF eine reine Nummernliste ohne Bezeichnungen. Tests
+  prüfen Vorlage und Wissensdateien dagegen.
+
 ### Abschreibungsplan mit Sonder- und außerplanmäßiger AfA
 - **Behoben:** Der Abschreibungsplan und die planmäßige AfA ließen gebuchte Sonder- und außerplanmäßige
   Abschreibungen außer Acht. Bei degressiver AfA wurde der Prozentsatz deshalb ab dem Folgejahr auf einen zu hohen
