@@ -181,6 +181,44 @@ class EricElsterTransport:
     def run(
         self, *, payload_xml: str, payload_hash: str, vat_return: VatReturn, mode: str
     ) -> dict[str, object]:
+        return self.execute(
+            mode=mode,
+            payload_xml=payload_xml,
+            datenart_version=_datenart_version(vat_return),
+            extra_env={
+                "ELSTER_PAYLOAD_SHA256": payload_hash,
+                "ELSTER_VAT_RETURN_ID": str(vat_return.id),
+                "ELSTER_PERIOD_LABEL": vat_return.period_label,
+            },
+        )
+
+    def fetch(self, objects: list[tuple[str, int]], *, hersteller_id: str) -> list[bytes]:
+        """Lädt Dokumente (Objekt-ID, ungefähre Größe) vom OTTER-Server der Finanzverwaltung."""
+        with tempfile.TemporaryDirectory(prefix="openbuchhaltung-elster-") as tmp_dir:
+            request_path = Path(tmp_dir) / "objects.json"
+            request_path.write_text(json.dumps(objects), encoding="utf-8")
+            self.execute(
+                mode="fetch",
+                extra_env={
+                    "ELSTER_FETCH_JSON": str(request_path),
+                    "ELSTER_FETCH_DIR": tmp_dir,
+                    "ELSTER_HERSTELLER_ID": hersteller_id,
+                },
+            )
+            files = [Path(tmp_dir) / f"object-{index}" for index in range(len(objects))]
+            if not all(file.exists() for file in files):
+                raise ElsterError("ERiC command did not produce the requested documents.")
+            return [file.read_bytes() for file in files]
+
+    def execute(
+        self,
+        *,
+        mode: str,
+        payload_xml: str = "",
+        datenart_version: str = "",
+        extra_env: Mapping[str, str] | None = None,
+    ) -> dict[str, object]:
+        """Ruft den Runner in einem eigenen Prozess auf und liefert seine JSON-Antwort."""
         if not self.eric_library_path or not Path(self.eric_library_path).exists():
             raise ElsterError("ERiC library is not configured.")
         if self.eric_command and not Path(self.eric_command).exists():
@@ -191,7 +229,7 @@ class EricElsterTransport:
             response_path = Path(tmp_dir) / "response.json"
             payload_path.write_text(payload_xml, encoding="utf-8")
             certificate_path = self.certificate_path or ""
-            if self.certificate_content and mode == "send":
+            if self.certificate_content and mode != "validate":
                 certificate_file = Path(tmp_dir) / "certificate.pfx"
                 descriptor = os.open(certificate_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(descriptor, "wb") as handle:
@@ -203,16 +241,14 @@ class EricElsterTransport:
                 {
                     "ELSTER_PAYLOAD_XML": str(payload_path),
                     "ELSTER_RESPONSE_JSON": str(response_path),
-                    "ELSTER_PAYLOAD_SHA256": payload_hash,
                     "ELSTER_ERIC_MODE": mode,
-                    "ELSTER_DATENART_VERSION": _datenart_version(vat_return),
+                    "ELSTER_DATENART_VERSION": datenart_version,
                     "ELSTER_ERIC_LIBRARY_PATH": self.eric_library_path,
                     "ELSTER_ERIC_LOG_DIR": self.log_dir or tmp_dir,
                     "ELSTER_CERTIFICATE_PATH": certificate_path,
                     "ELSTER_CERTIFICATE_PIN": self.certificate_pin or "",
                     "ELSTER_CERTIFICATE_ALIAS": self.certificate_alias or "",
-                    "ELSTER_VAT_RETURN_ID": str(vat_return.id),
-                    "ELSTER_PERIOD_LABEL": vat_return.period_label,
+                    **(extra_env or {}),
                 }
             )
             if not self.eric_command:
@@ -1150,6 +1186,19 @@ def _payload_diagnostics(payload_xml: str) -> dict[str, object]:
         "kennzahlen_count": len(kennzahl_items),
         "kennzahl_codes": [str(item.attrib.get("code")) for item in kennzahl_items],
     }
+
+
+def elster_eric_transport(
+    session: Session, company_id: int, config: Mapping[str, object]
+) -> EricElsterTransport:
+    """ERiC-Transport mit dem Zertifikat der Gesellschaft, sonst dem der Instanz."""
+    certificate = _company_certificate_material(session, company_id, config)
+    return _transport_adapter(
+        transport="eric",
+        certificate_alias=certificate.alias if certificate else None,
+        config=config,
+        certificate=certificate,
+    )
 
 
 def _transport_adapter(

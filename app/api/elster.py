@@ -38,6 +38,13 @@ from app.services.elster_notices import (
     get_acknowledgement,
     serialize_notice_status,
 )
+from app.services.elster_postbox import (
+    confirm_postbox,
+    fetch_postbox,
+    list_postbox_items,
+    serialize_postbox_item,
+    serialize_postbox_result,
+)
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
 from domain.models import ElsterSubmission, VatReturn
 
@@ -439,3 +446,66 @@ def clear_company_elster_certificate_via_api(company_id: int):
         )
         session.commit()
         return jsonify({"company_id": company_id, "configured": False, "deleted": deleted})
+
+
+@api_bp.get("/companies/<int:company_id>/elster-postbox")
+def list_elster_postbox_via_api(company_id: int):
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        items = list_postbox_items(session, company_id=company_id)
+        return jsonify(
+            {"company_id": company_id, "items": [serialize_postbox_item(item) for item in items]}
+        )
+
+
+@api_bp.post("/companies/<int:company_id>/elster-postbox/fetch")
+def fetch_elster_postbox_via_api(company_id: int):
+    if not api_can_write():
+        return forbidden()
+    payload = request.get_json(silent=True) or {}
+    include_fetched = payload.get("include_fetched", False)
+    take_over_ids = payload.get("take_over_ids")
+    if not isinstance(include_fetched, bool):
+        return jsonify({"error": "include_fetched must be a boolean."}), 400
+    if take_over_ids is not None and (
+        not isinstance(take_over_ids, list)
+        or not take_over_ids
+        or not all(type(item) is int for item in take_over_ids)
+    ):
+        # Eine leere Auswahl darf nicht den ganzen Abruf auslösen.
+        return jsonify({"error": "take_over_ids must be a non-empty list of integers."}), 400
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        try:
+            result = fetch_postbox(
+                session=session,
+                company_id=company_id,
+                changed_by=_api_changed_by(),
+                config=current_app.config,
+                include_fetched=include_fetched,
+                take_over_ids=take_over_ids or (),
+            )
+        except ElsterError as exc:
+            return jsonify({"error": str(exc)}), 422
+        return jsonify(serialize_postbox_result(result))
+
+
+@api_bp.post("/companies/<int:company_id>/elster-postbox/confirm")
+def confirm_elster_postbox_via_api(company_id: int):
+    if not api_can_write():
+        return forbidden()
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        try:
+            result = confirm_postbox(
+                session=session,
+                company_id=company_id,
+                changed_by=_api_changed_by(),
+                config=current_app.config,
+            )
+        except ElsterError as exc:
+            return jsonify({"error": str(exc)}), 422
+        return jsonify(serialize_postbox_result(result))

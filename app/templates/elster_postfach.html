@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}ELSTER-Postfach – OpenBuchhaltung{% endblock %}
+
+{% macro document_links(item) %}
+  {% for document_id in item.document_ids if documents.get(document_id) %}
+    <a href="{{ url_for('main.download_document', document_id=document_id) }}">{{ documents[document_id].file_name }}</a>{% if not loop.last %}<br />{% endif %}
+  {% else %}<span class="muted">–</span>{% endfor %}
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">ELSTER-Postfach</h1>
+      <p class="page-subtitle">Bescheide und Schreiben des Finanzamts abrufen und als Belege ablegen</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page', company_id=selected_company_id) }}">Umsatzsteuer</a>
+    </div>
+  </div>
+
+  {% if company %}
+    <ul class="flash-list">
+      {% if readiness.environment != "production" %}
+        <li class="info"><strong>Testmodus:</strong> Abgefragt wird das ELSTER-Testpostfach. Echte Bescheide erscheinen erst im Echtbetrieb.</li>
+      {% endif %}
+      {% if notice_missing %}
+        <li class="warning">Bestätigen Sie vor dem ersten Abruf bitte die <a href="{{ url_for('main.elster_notices_page') }}">ELSTER-Hinweise</a>.</li>
+      {% endif %}
+      {% if not readiness.eric_validation_available %}
+        <li class="warning">ERiC oder die Hersteller-ID ist auf diesem Server nicht eingerichtet. Ohne sie ist kein Abruf möglich.</li>
+      {% elif not readiness.certificate_exists %}
+        <li class="warning">Für diese Gesellschaft fehlt ein gültiges ELSTER-Zertifikat. Hinterlegen Sie es in den <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a>.</li>
+      {% endif %}
+      {% if unconfirmed %}
+        <li class="warning">Für {{ unconfirmed }} Dokument(e) fehlt noch die Empfangsbestätigung an ELSTER. Sie muss innerhalb von 24 Stunden nach dem Abruf erfolgen.</li>
+      {% endif %}
+    </ul>
+  {% endif %}
+
+  <section class="card">
+    <h2>Abrufen</h2>
+    {% if company %}
+      <p>Neue Dokumente zur Steuernummer dieser Gesellschaft werden als Belege mit der Kategorie „{{ category_name }}“ abgelegt. Danach bestätigt OpenBuchhaltung den Empfang bei ELSTER.</p>
+      <p class="muted">Bescheide kommen nur elektronisch, wenn Sie dem in Mein ELSTER zugestimmt haben. Für die Einspruchsfrist zählt die Bekanntgabe durch das Finanzamt, nicht der Abruf hier.</p>
+      {% if can_write %}
+        <form method="post" action="{{ url_for('main.elster_postbox_fetch_action') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="company_id" value="{{ company.id }}" />
+          <label class="checkbox"><input type="checkbox" name="include_fetched" value="1" /> Auch Dokumente, die schon mit einem anderen Programm abgeholt wurden</label>
+          <button type="submit">Dokumente abrufen</button>
+          {% if unconfirmed %}<button type="submit" class="button-secondary" name="action" value="confirm">Nur Empfang bestätigen</button>{% endif %}
+        </form>
+      {% endif %}
+    {% else %}
+      <p class="muted">Es ist noch keine Gesellschaft angelegt.</p>
+    {% endif %}
+  </section>
+
+  {% if review %}
+    <section class="card">
+      <h2>Zuordnung prüfen</h2>
+      <p>Diese Dokumente tragen keine vergleichbare Steuernummer, zum Beispiel Bescheide der Gemeinde. Übernehmen Sie nur, was zu {{ company.name }} gehört.</p>
+      <form method="post" action="{{ url_for('main.elster_postbox_fetch_action') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="company_id" value="{{ company.id }}" />
+        <table>
+          <thead><tr><th></th><th>Dokument</th><th>Nummer</th><th>Datum</th><th>Abrufbar bis</th></tr></thead>
+          <tbody>
+            {% for item in review %}
+              <tr>
+                <td>{% if can_write %}<input type="checkbox" name="item_id" value="{{ item.id }}" aria-label="{{ item.title }} auswählen" />{% endif %}</td>
+                <td>{{ item.title }}<br /><span class="muted small">{{ type_labels.get(item.document_type, item.document_type) }}</span></td>
+                <td>{{ item.tax_number or "–" }}</td>
+                <td style="white-space:nowrap;">{{ item.document_date | datum if item.document_date else "–" }}</td>
+                <td style="white-space:nowrap;">{{ item.available_until | datum if item.available_until else "–" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if can_write %}<button type="submit" name="action" value="take_over">Auswahl als Belege übernehmen</button>{% endif %}
+      </form>
+    </section>
+  {% endif %}
+
+  {% if messages %}
+    <section class="card">
+      <h2>Nachrichten ohne Datei</h2>
+      <p class="muted">Sie werden nicht als Beleg abgelegt und bei ELSTER nicht als abgeholt bestätigt.</p>
+      {% for item in messages %}
+        <details>
+          <summary>{{ item.title }}{% if item.document_date %} vom {{ item.document_date | datum }}{% endif %}</summary>
+          <p style="white-space:pre-line;">{{ item.message or "ELSTER hat keinen Text mitgeliefert. Bitte in Mein ELSTER lesen." }}</p>
+        </details>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Abgelegte Dokumente</h2>
+    {% if stored %}
+      <table>
+        <thead><tr><th>Dokument</th><th>Datum</th><th>Beleg</th><th>Abgerufen</th><th>Empfang</th></tr></thead>
+        <tbody>
+          {% for item in stored %}
+            <tr>
+              <td>{{ item.title }}{% if item.environment != "production" %} <span class="badge">Test</span>{% endif %}<br /><span class="muted small">{{ type_labels.get(item.document_type, item.document_type) }}</span>
+                {% if item.message %}<details><summary>Nachricht</summary><p style="white-space:pre-line;">{{ item.message }}</p></details>{% endif %}</td>
+              <td style="white-space:nowrap;">{{ item.document_date | datum if item.document_date else "–" }}</td>
+              <td>{{ document_links(item) }}</td>
+              <td>{{ item.fetched_at | datum_zeit }}<br /><span class="muted small">{{ item.fetched_by }}</span></td>
+              <td>{% if item.confirmed_at %}bestätigt{% else %}offen{% if item.confirm_error %}<br /><span class="muted small">{{ item.confirm_error }}</span>{% endif %}{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">Noch keine Dokumente abgerufen.</p>
+    {% endif %}
+  </section>
+{% endblock %}
