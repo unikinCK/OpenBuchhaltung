@@ -42,7 +42,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    Umgebungsvariablen und Antwort-JSON bleibt; `ELSTER_ERIC_COMMAND` kann den integrierten Runner weiter ersetzen.
 2. **ERiC und Testzertifikate liegen nicht im Repo und nicht im öffentlichen Image.** Der Betreiber lädt ERiC
    im Entwicklerbereich herunter und bindet das `lib`-Verzeichnis ein (`ELSTER_ERIC_LIBRARY_PATH`, im Container
-   z. B. als Read-only-Volume). Das gilt auch für die ERiC-Dokumentation und die Schemata.
+   per Overlay `docker-compose.eric.yml` als Read-only-Volume). Das gilt auch für die ERiC-Dokumentation und die
+   Schemata.
 3. **Der ERiC-Transport übermittelt den amtlichen Datensatz.** `app.services.elster_xml` baut aus dem
    UStVA-Snapshot und den Firmenstammdaten den ElsterXML-Datensatz (Schnittstelle Version 11, Verfahren
    `ElsterAnmeldung`, Datenart `UStVA`, Vorgang `send-Auth`). Gespeichert und gehasht wird genau dieser Datensatz.
@@ -72,6 +73,13 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
 8. **Erst die UStVA.** Die USt-Jahreserklärung (Verfahren `ElsterErklaerung`) wird über ERiC abgewiesen, bis ihr
    Datensatz gebaut ist.
 
+9. **Pflichthinweise je Benutzer** (Migration 0073). Der ERiC-Lizenzvertrag verlangt vor der Nutzung das
+   Datenschutzschreiben der Steuerverwaltung mit bestätigter Kenntnisnahme sowie Hinweise auf Datenschutz,
+   Protokolldateien und Datensicherung. Jeder Benutzer bestätigt für sich in UI, REST oder MCP (im KI-Chat gesperrt);
+   gespeichert werden Fassung, Zeitpunkt und SHA-256 der angezeigten Texte. Ohne Bestätigung ruft OpenBuchhaltung
+   ERiC für ihn weder zum Prüfen noch zum Senden auf. Ein geänderter Text braucht eine neue `NOTICE_VERSION`, dann
+   bestätigen alle erneut. Zugänge ohne Benutzer können nicht bestätigen und ERiC daher nicht nutzen.
+
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
   eingebundenen. Fehler zeigt OpenBuchhaltung vor der Übermittlung feldgenau an. Ohne ERiC-Bibliothek laufen alle
@@ -83,11 +91,9 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte:
   - ERiC 45 (November-Release) für die UStVA 2027 einbinden, sobald freigegeben.
-  - Hinweise an Nutzer aus dem Lizenzvertrag (Datenschutz mit Bestätigung, Protokolldateien) in UI, REST und MCP.
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - USt-Jahreserklärung, Zusammenfassende Meldung, Lohnsteuer-Anmeldung.
-  - ERiC-Image für den Produktionsbetrieb (Linux x86_64) und Prüfung im Container.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

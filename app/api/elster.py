@@ -31,6 +31,13 @@ from app.services.elster_certificates import (
     serialize_company_elster_certificate,
     set_company_elster_certificate,
 )
+from app.services.elster_notices import (
+    ElsterNoticeError,
+    acknowledge_notices,
+    elster_notices,
+    get_acknowledgement,
+    serialize_notice_status,
+)
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
 from domain.models import ElsterSubmission, VatReturn
 
@@ -145,6 +152,7 @@ def _preflight_vat_return_elster_response(*, require_annual: bool = False):
             environment=environment,
             transport=transport,
             certificate_alias=certificate_alias,
+            requested_by=_api_changed_by(),
             config=current_app.config,
         )
         return jsonify(result), 200 if result["ok"] else 422
@@ -300,6 +308,41 @@ def submit_vat_annual_return_elster_via_api():
 @api_bp.post("/elster/ust-jahreserklaerung/preflight")
 def preflight_vat_annual_return_elster_via_api():
     return _preflight_vat_return_elster_response(require_annual=True)
+
+
+# --- Pflichthinweise zu Datenschutz und Protokolldateien --------------------------
+
+
+@api_bp.get("/elster/notices")
+def get_elster_notices_via_api():
+    with get_session_factory()() as session:
+        username = (current_api_user() or {}).get("username")
+        status = serialize_notice_status(get_acknowledgement(session, username))
+    return jsonify({**status, "username": username, "notices": list(elster_notices())}), 200
+
+
+@api_bp.post("/elster/notices/acknowledge")
+def acknowledge_elster_notices_via_api():
+    if not api_can_write():
+        return forbidden()
+    user = current_api_user()
+    if user is None:
+        return jsonify({"error": "Die Bestätigung braucht einen persönlichen Zugang."}), 422
+    payload = request.get_json(silent=True) or {}
+    with get_session_factory()() as session:
+        try:
+            acknowledgement = acknowledge_notices(
+                session=session,
+                user_id=user["id"],
+                version=str(payload.get("version") or ""),
+                confirmed=payload.get("confirmed") is True,
+            )
+        except ElsterNoticeError as exc:
+            session.rollback()
+            return jsonify({"error": str(exc)}), 422
+        session.commit()
+        status = serialize_notice_status(acknowledgement)
+    return jsonify({**status, "username": user["username"]}), 200
 
 
 # --- Zertifikat und PIN je Gesellschaft -------------------------------------------

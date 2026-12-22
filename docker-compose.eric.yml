@@ -1,0 +1,18 @@
+# Overlay: ERiC-Bibliothek der Finanzverwaltung für die ELSTER-Prüfung und -Übermittlung
+# in den App-Container einbinden (ADR-011). ERiC liegt aus Lizenzgründen weder im Repo noch
+# im Image; der Betreiber lädt es im ELSTER-Entwicklerbereich (Linux-x86_64) herunter.
+#
+# Einrichtung:
+#   1. Das Verzeichnis `lib` aus dem ERiC-Paket (mit `libericapi.so` und `plugins/`) auf den
+#      Host legen, lesbar für alle (der Container läuft als UID 1000).
+#   2. .env:  COMPOSE_FILE=docker-compose.production.yml:docker-compose.eric.yml
+#             ELSTER_ERIC_HOST_DIR=/pfad/zu/lib
+#             ELSTER_HERSTELLER_ID=…
+#             ELSTER_ENVIRONMENT=test
+#   3. ./redeploy.sh, danach Umsatzsteuer → ELSTER-Konfiguration prüfen.
+services:
+  app:
+    environment:
+      ELSTER_ERIC_LIBRARY_PATH: /opt/eric/lib
+    volumes:
+      - ${ELSTER_ERIC_HOST_DIR:?ELSTER_ERIC_HOST_DIR must be set}:/opt/eric/lib:ro

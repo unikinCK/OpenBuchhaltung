@@ -98,6 +98,8 @@ EXPECTED_BLOCKED_TOOLS = {
     "download_elster_payload",
     "retry_elster_submission",
     "get_elster_readiness",
+    "get_elster_notices",
+    "acknowledge_elster_notices",
     "get_company_elster_certificate",
     "set_company_elster_certificate",
     "clear_company_elster_certificate",

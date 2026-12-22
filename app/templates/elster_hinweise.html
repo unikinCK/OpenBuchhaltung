@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}ELSTER-Hinweise – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">ELSTER-Hinweise</h1>
+      <p class="page-subtitle">Datenschutz, Protokolldateien und Datensicherung bei der Übermittlung an das Finanzamt</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page') }}">Zurück zur Umsatzsteuer</a>
+    </div>
+  </div>
+
+  {% for notice in notices %}
+    <section class="card" id="hinweis-{{ notice.id }}">
+      <h2>{{ notice.title }}</h2>
+      {% for block in notice.blocks %}
+        {% if block.kind == "h1" %}<p><strong>{{ block.text }}</strong></p>
+        {% elif block.kind == "h2" %}<h3>{{ block.text }}</h3>
+        {% elif block.kind == "h3" %}<h4>{{ block.text }}</h4>
+        {% elif block.kind == "list" %}
+          <ul>
+            {% for entry in block.entries %}<li{% if entry.nested %} style="margin-left:1.5rem;"{% endif %}>{{ entry.text }}</li>{% endfor %}
+          </ul>
+        {% else %}<p>{{ block.text }}</p>
+        {% endif %}
+      {% endfor %}
+    </section>
+  {% endfor %}
+
+  <section class="card" id="bestaetigung">
+    <h2>Kenntnisnahme</h2>
+    {% if status.acknowledged %}
+      <p><span class="badge badge-success">bestätigt</span> Sie haben diese Fassung ({{ status.version }}) am {{ acknowledged_at | datum_zeit }} bestätigt.</p>
+    {% else %}
+      <p class="muted">Jeder Benutzer bestätigt für sich. Vorher prüft und übermittelt OpenBuchhaltung in Ihrem Namen nichts über ELSTER.</p>
+      <form method="post" action="{{ url_for('main.acknowledge_elster_notices_action') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="version" value="{{ status.version }}" />
+        <label class="check"><input type="checkbox" name="confirmed" value="1" required /> Ich habe die Hinweise zur Kenntnis genommen, auch das Datenschutzschreiben der Steuerverwaltung.</label>
+        <button type="submit">Kenntnisnahme bestätigen</button>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

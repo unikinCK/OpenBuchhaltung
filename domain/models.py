@@ -1598,6 +1598,31 @@ class CompanyElsterCertificate(Base):
     uploaded_by: Mapped[str] = mapped_column(String(120), nullable=False)
 
 
+class ElsterNoticeAcknowledgement(Base):
+    """Bestätigung der ELSTER-Hinweise (Datenschutz, Protokolldateien) durch einen Benutzer.
+
+    Pflicht aus dem ERiC-Lizenzvertrag (ADR-011): Ohne Bestätigung der aktuellen Fassung wird ERiC
+    für den Benutzer nicht aufgerufen. ``notice_sha256`` belegt, welcher Wortlaut angezeigt wurde.
+    """
+
+    __tablename__ = "elster_notice_acknowledgement"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "notice_version", name="uq_elster_notice_acknowledgement_user_version"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    )
+    notice_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    notice_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    acknowledged_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class ElsterSubmission(Base):
     """Protokollierte ELSTER-Übermittlung bzw. Testübermittlung."""
 

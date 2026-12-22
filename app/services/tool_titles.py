@@ -252,6 +252,8 @@ TOOL_TITLES: dict[str, str] = {
     "download_elster_payload": "ELSTER-Daten herunterladen",
     "retry_elster_submission": "ELSTER-Übermittlung wiederholen",
     "get_elster_readiness": "ELSTER-Bereitschaft prüfen",
+    "get_elster_notices": "ELSTER-Hinweise anzeigen",
+    "acknowledge_elster_notices": "ELSTER-Hinweise bestätigen",
     "get_company_elster_certificate": "ELSTER-Zertifikat anzeigen",
     "set_company_elster_certificate": "ELSTER-Zertifikat hinterlegen",
     "clear_company_elster_certificate": "ELSTER-Zertifikat löschen",

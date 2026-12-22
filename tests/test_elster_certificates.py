@@ -34,7 +34,13 @@ from app.services.elster_certificates import (
 )
 from app.services.vat_returns import save_vat_return
 from domain.models import AuditLog, Base, CompanyElsterCertificate, User
-from tests.test_vat_returns import _create_test_app, _make_eric_config, _seed, _seed_bookings
+from tests.test_vat_returns import (
+    _acknowledge_notices,
+    _create_test_app,
+    _make_eric_config,
+    _seed,
+    _seed_bookings,
+)
 
 SECRET_KEY = "test-secret-key"
 PIN = "123456"
@@ -224,6 +230,7 @@ def _write_certificate_checking_runner(tmp_path: Path, expected: bytes) -> Path:
 
 def test_submission_uses_company_certificate(session: Session, tmp_path: Path) -> None:
     company = _seed(session)
+    _acknowledge_notices(session)
     _seed_bookings(session, company)
     content = _pfx()
     _set(session, company, content, alias="Firmenzertifikat")
@@ -243,6 +250,7 @@ def test_submission_uses_company_certificate(session: Session, tmp_path: Path) -
         vat_return_id=vat_return.id,
         environment="production",
         transport="eric",
+        requested_by="pytest",
         config=config,
     )
     assert preflight["ok"] is True, preflight["errors"]
@@ -268,6 +276,7 @@ def test_submission_fails_with_unreadable_company_certificate(
     session: Session, tmp_path: Path
 ) -> None:
     company = _seed(session)
+    _acknowledge_notices(session)
     _seed_bookings(session, company)
     _set(session, company)
     vat_return = save_vat_return(
