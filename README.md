@@ -108,7 +108,9 @@ Wichtig zur Einordnung:
   ERiC ist nicht enthalten: Betreiber laden sie im ELSTER-Entwicklerbereich
   und binden sie per `ELSTER_ERIC_LIBRARY_PATH` ein; dazu kommen Hersteller-ID
   und je Gesellschaft ELSTER-Zertifikat und PIN (Firmendaten, verschlüsselt). Jeder Benutzer bestätigt vorher die
-  Hinweise zu Datenschutz und Protokolldateien (Umsatzsteuer → ELSTER-Hinweise). Die USt-Jahreserklärung geht noch nicht über ERiC.
+  Hinweise zu Datenschutz und Protokolldateien (Umsatzsteuer → ELSTER-Hinweise).
+  Prüfen und Senden geht in der Oberfläche (Umsatzsteuer → „Mit ELSTER prüfen und senden“), per REST und MCP; echte
+  Meldungen nur mit `ELSTER_ENVIRONMENT=production` und je UStVA einmal. Die USt-Jahreserklärung geht noch nicht über ERiC.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.

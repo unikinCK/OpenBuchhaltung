@@ -62,6 +62,8 @@ def _reset(app):
         ("/api/v1/elster/ustva/submit", "POST", True),
         ("/api/v1/elster/ustva/preflight", "POST", False),
         ("/ustva/4/elster-test", "POST", True),
+        ("/ustva/4/elster-senden", "POST", True),
+        ("/ustva/4/elster-senden", "GET", False),
         ("/api/v1/bank-transactions/5/book", "POST", False),
         ("/api/v1/documents", "POST", False),
         ("/auth/login", "POST", False),

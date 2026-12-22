@@ -79,6 +79,12 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    gespeichert werden Fassung, Zeitpunkt und SHA-256 der angezeigten Texte. Ohne Bestätigung ruft OpenBuchhaltung
    ERiC für ihn weder zum Prüfen noch zum Senden auf. Ein geänderter Text braucht eine neue `NOTICE_VERSION`, dann
    bestätigen alle erneut. Zugänge ohne Benutzer können nicht bestätigen und ERiC daher nicht nutzen.
+10. **Senden nach Prüfung, echt nur einmal.** Die Oberfläche prüft den Snapshot mit ERiC und sendet erst nach
+   Bestätigung für die angezeigte Umgebung. Eine echte Übermittlung verlangt `ELSTER_ENVIRONMENT=production` und
+   sperrt den Snapshot, bis das Ergebnis protokolliert ist; danach weist der Dienst jede weitere ab. Berichtigte
+   Voranmeldungen (Kennzahl 10) gibt es noch nicht, sie gehen über Mein ELSTER. ERiC-Testfälle ändern den Status
+   der UStVA nicht. Bleibt nach einem Timeout offen, ob die Meldung ankam, gilt der Versuch als fehlgeschlagen;
+   vor einem neuen Versuch ist in Mein ELSTER nachzusehen.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -93,6 +99,7 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - ERiC 45 (November-Release) für die UStVA 2027 einbinden, sobald freigegeben.
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
+  - Berichtigte Voranmeldung (Kennzahl 10).
   - USt-Jahreserklärung, Zusammenfassende Meldung, Lohnsteuer-Anmeldung.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.

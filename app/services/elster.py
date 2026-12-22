@@ -57,6 +57,10 @@ ELSTER_STATUSES = {"created", "transmitted", "failed"}
 ELSTER_TRANSPORTS = {"mock", "eric"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BUILTIN_ERIC_RUNNER = "app.services.eric_runner"
+ALREADY_FILED_MESSAGE = (
+    "Diese Meldung ist bereits an das Finanzamt übermittelt. Eine Berichtigung geben Sie in "
+    "Mein ELSTER ab."
+)
 
 
 class ElsterError(ValueError):
@@ -518,12 +522,19 @@ def submit_vat_return(
     if transport == "mock" and environment != "test":
         raise ElsterError("Mock transport is only allowed for the test environment.")
 
-    vat_return = session.get(VatReturn, vat_return_id)
+    is_filing = transport == "eric" and environment == "production"
+    # Echte Meldungen sperren den Snapshot bis zum Ergebnis: Ein zweiter, gleichzeitiger
+    # Aufruf wartet und sieht danach die erste Übermittlung.
+    vat_return = session.get(
+        VatReturn, vat_return_id, with_for_update=is_filing, populate_existing=is_filing
+    )
     if vat_return is None:
         raise ElsterError("VAT return not found.")
     if transport == "eric" and eric_notice_missing(session, changed_by, config):
         # Vor jeder Nutzung; es gab keinen Versuch, also wird auch keiner protokolliert.
         raise ElsterNoticeRequiredError(NOTICE_REQUIRED_MESSAGE)
+    if is_filing and filed_submission(session, vat_return) is not None:
+        raise ElsterError(ALREADY_FILED_MESSAGE)
 
     payload_error: str | None = None
     try:
@@ -541,6 +552,9 @@ def submit_vat_return(
             certificate = _company_certificate_material(session, vat_return.company_id, config)
         except ElsterError as exc:
             payload_error = str(exc)
+    if is_filing and payload_error is None and not _is_production_instance(config):
+        # Eine Testinstanz gibt nie eine echte Meldung ab, auch nicht auf Wunsch des Aufrufers.
+        payload_error = "Production submissions require ELSTER_ENVIRONMENT=production."
     effective_certificate_alias = (
         certificate_alias
         or (certificate.alias if certificate else None)
@@ -595,8 +609,10 @@ def submit_vat_return(
         session.refresh(submission)
         return submission
 
-    vat_return.status = "uebermittelt"
-    session.flush()
+    if transport != "eric" or is_filing:
+        # Ein ERiC-Testfall ist beim Finanzamt nicht abgegeben.
+        vat_return.status = "uebermittelt"
+        session.flush()
 
     log_audit_event(
         session=session,
@@ -616,6 +632,25 @@ def submit_vat_return(
     session.commit()
     session.refresh(submission)
     return submission
+
+
+def _is_production_instance(config: Mapping[str, object]) -> bool:
+    return str(config.get("ELSTER_ENVIRONMENT") or "").strip().lower() == "production"
+
+
+def filed_submission(session: Session, vat_return: VatReturn) -> ElsterSubmission | None:
+    """Die angenommene echte Übermittlung dieses Snapshots, falls es sie gibt."""
+    return session.scalars(
+        select(ElsterSubmission)
+        .where(
+            ElsterSubmission.vat_return_id == vat_return.id,
+            ElsterSubmission.transport == "eric",
+            ElsterSubmission.environment == "production",
+            ElsterSubmission.status == "transmitted",
+        )
+        .order_by(ElsterSubmission.id)
+        .limit(1)
+    ).first()
 
 
 def preflight_vat_return(
@@ -673,6 +708,12 @@ def preflight_vat_return(
     if vat_return.status == "uebermittelt":
         display_name = vat_return_display_name(vat_return.period_label)
         warnings.append(f"{display_name} was already transmitted.")
+    if (
+        transport == "eric"
+        and environment == "production"
+        and filed_submission(session, vat_return) is not None
+    ):
+        errors.append(ALREADY_FILED_MESSAGE)
     if payload["root_tag"] != ELSTER_PAYLOAD_ROOT:
         errors.append("ELSTER payload root is invalid.")
     if payload["version"] != ELSTER_PAYLOAD_VERSION:

@@ -483,6 +483,7 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       [Migration 0069]. Hersteller-ID zugeteilt, Testübermittlung vom
       ELSTER-Server angenommen [22.12.2026]. Pflichthinweise aus dem
       ERiC-Lizenzvertrag mit Bestätigung je Benutzer [Migration 0073].
+      Prüfen und Senden in der Oberfläche, echte Meldung nur einmal.
       Offen: USt-Jahreserklärung.)*
 - [x] **Gewerbesteuer** *(Sprint AC: GewSt-Erklärung und
       Vorauszahlungsanpassung als festhaltbare Ertragsteuer-Snapshots.
