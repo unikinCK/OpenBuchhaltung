@@ -25,7 +25,8 @@ from domain.models import Company, VatReturn
 ELSTER_NS = "http://www.elster.de/elsterxml/schema/v11"
 USTVA_NS_TEMPLATE = "http://finkonsens.de/elster/elsteranmeldung/ustva/v{year}"
 ELSTER_TESTMERKER = "700000004"
-DEFAULT_PRODUCT_NAME = "OpenBuchhaltung"
+# Unter diesem Namen ist die Hersteller-ID zugeteilt; „OpenBuchhaltung“ allein hat ELSTER abgelehnt.
+DEFAULT_PRODUCT_NAME = "unikin OpenBuchhaltung"
 
 # Jahre, für die ERiC 44 ein UStVA-Prüfmodul mitbringt; neuere Jahre kommen mit dem
 # November-Release (Jahresfortschreibung).

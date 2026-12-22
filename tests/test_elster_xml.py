@@ -161,7 +161,7 @@ def test_build_ustva_elster_xml_structure() -> None:
     nutzdaten_header = block.find(f"{e}NutzdatenHeader")
     assert nutzdaten_header.find(f"{e}Empfaenger").attrib == {"id": "F"}
     assert nutzdaten_header.findtext(f"{e}Empfaenger") == "1096"
-    assert nutzdaten_header.findtext(f"{e}Hersteller/{e}ProduktName") == "OpenBuchhaltung"
+    assert nutzdaten_header.findtext(f"{e}Hersteller/{e}ProduktName") == "unikin OpenBuchhaltung"
 
     anmeldung = block.find(f"{e}Nutzdaten/{u}Anmeldungssteuern")
     assert anmeldung.findtext(f"{u}Erstellungsdatum") == "20261005"

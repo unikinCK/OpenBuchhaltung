@@ -8,6 +8,10 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Produktname zur Hersteller-ID
+- **Geändert:** Der ELSTER-Datensatz nennt als Produkt „unikin OpenBuchhaltung“; unter diesem Namen ist die
+  Hersteller-ID zugeteilt. Eine UStVA mit Testmerker und Testzertifikat hat der ELSTER-Server angenommen.
+
 ### Belege unterschreiben lassen (Documenso)
 - **Neu:** PDF-Belege lassen sich über eine selbst betriebene [Documenso](https://documenso.com)-Instanz elektronisch
   unterschreiben (UI, REST, MCP; ADR-014). OpenBuchhaltung hängt ein Unterschriftenblatt an, Documenso verschickt die
