@@ -8,6 +8,14 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Gewählte Gesellschaft bleibt erhalten
+- **Behoben:** Die Oberfläche sprang auf die alphabetisch erste Gesellschaft, sobald ein Aufruf keine Gesellschaft
+  mitgab (Klick aufs Logo, Audit, MCP-Server, nach dem Anmelden, manche Weiterleitungen). Sie merkt sich jetzt je
+  Browser die zuletzt angezeigte Gesellschaft, auch über Abmeldung und Sitzungsablauf hinweg.
+- **Behoben:** Nach dem Hochladen unter „Beleg-OCR“ zeigte die Seite Konten und Partner der ersten statt der gewählten
+  Gesellschaft.
+- **Behoben:** Der Lohnsteuer-Rechner prüft die mitgesendete Gesellschaft jetzt gegen die Zugriffsrechte des Benutzers.
+
 ### ELSTER: Bescheide und Schreiben abrufen
 - **Neu:** Steuern & Berichte → „ELSTER-Postfach“ ruft Bescheide und Schreiben der Finanzverwaltung ab und legt sie als
   Belege mit der Kategorie „Steuerbescheid / Finanzamt“ ab (wird beim ersten Dokument angelegt). Danach bestätigt

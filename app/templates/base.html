@@ -12,7 +12,7 @@
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="{{ url_for('main.index') }}">
+      <a class="brand" href="{{ url_for('main.index', company_id=selected_company_id or none) }}">
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
           <rect width="32" height="32" rx="7" fill="#1d4059" />
           <path d="M4.8 8.5h22.4M16 8.5v17.1" fill="none" stroke="#eef4f8" stroke-width="2.4" stroke-linecap="round" />

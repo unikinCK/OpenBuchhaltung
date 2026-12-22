@@ -9,7 +9,7 @@ from decimal import Decimal
 from itertools import zip_longest
 from pathlib import Path
 
-from flask import abort, current_app, request
+from flask import abort, current_app, g, request
 
 from app.auth import current_tenant_id, current_user
 from app.services.documents import (
@@ -162,8 +162,45 @@ def changed_by() -> str:
     return user["username"] if user else "web-form"
 
 
+# Zuletzt angezeigte Gesellschaft. Eigener Cookie statt Flask-Session, damit die Auswahl
+# Abmeldung und Sitzungsablauf übersteht. Der Wert ist nur eine Vorauswahl:
+# ``company_context`` prüft ihn bei jedem Aufruf gegen die erlaubten Gesellschaften.
+COMPANY_COOKIE = "obh_company"
+COMPANY_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
+
+
+def note_shown_company(_sender, context, **_extra) -> None:
+    """``template_rendered``-Empfänger: merkt sich, welche Gesellschaft die Seite zeigt.
+
+    Maßgeblich ist die Anzeige und nicht ``?company_id=``: Detailseiten (Partner, Konto,
+    Rechnung …) ergeben ihre Gesellschaft aus dem Datensatz.
+    """
+    company_id = context.get("selected_company_id")
+    if request and request.blueprint == "main" and isinstance(company_id, int):
+        g.shown_company_id = company_id
+
+
+def remember_shown_company(response):
+    """after_request-Hook: schreibt die angezeigte Gesellschaft in den Cookie."""
+    company_id = g.get("shown_company_id")
+    if company_id is not None and request.cookies.get(COMPANY_COOKIE) != str(company_id):
+        response.set_cookie(
+            COMPANY_COOKIE,
+            str(company_id),
+            max_age=COMPANY_COOKIE_MAX_AGE,
+            secure=bool(current_app.config.get("SESSION_COOKIE_SECURE")),
+            httponly=True,
+            samesite="Lax",
+        )
+    return response
+
+
 def company_context(session) -> tuple[list[Company], int | None]:
-    """Companies im Tenant-Scope plus validierte Auswahl aus ?company_id=."""
+    """Companies im Tenant-Scope plus validierte Auswahl.
+
+    Reihenfolge: ``?company_id=``, bei POST das Formularfeld ``company_id``, dann die
+    zuletzt angezeigte Gesellschaft, sonst die erste nach Name.
+    """
     tenant_scope = current_tenant_id()
     companies = (
         session.execute(scoped_select(Company, tenant_id=tenant_scope).order_by(Company.name))
@@ -171,13 +208,13 @@ def company_context(session) -> tuple[list[Company], int | None]:
         .all()
     )
 
-    selected_company_id = request.args.get("company_id", type=int)
     accessible_ids = {company.id for company in companies}
-    if selected_company_id is not None and selected_company_id not in accessible_ids:
-        selected_company_id = None
-    if selected_company_id is None and companies:
-        selected_company_id = companies[0].id
-    return companies, selected_company_id
+    for source in (request.args, request.form, request.cookies):
+        key = COMPANY_COOKIE if source is request.cookies else "company_id"
+        company_id = source.get(key, type=int)
+        if company_id in accessible_ids:
+            return companies, company_id
+    return companies, companies[0].id if companies else None
 
 
 def _uploaded_file_size(uploaded_file) -> int | None:

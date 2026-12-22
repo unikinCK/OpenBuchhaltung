@@ -113,8 +113,6 @@ def _render_payroll_page(
     lsta_period = (request.args.get("lsta_period") or "").strip()
     with session_factory() as session:
         companies, selected_company_id = company_context(session)
-        if request.method == "POST":
-            selected_company_id = request.form.get("company_id", type=int) or selected_company_id
         accounts = []
         employees = []
         runs = []

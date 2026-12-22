@@ -5,7 +5,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, request
+from flask import Flask, request, template_rendered
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -28,6 +28,7 @@ from .services.documenso import signing_enabled
 from .services.document_fetch import parse_allowed_hosts
 from .version import get_commit, get_version
 from .web import main_bp
+from .web.helpers import note_shown_company
 
 logger = logging.getLogger(__name__)
 INSECURE_DEVELOPMENT_SECRET = "dev-secret-key-change-me"
@@ -282,6 +283,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     )
 
     app.register_blueprint(main_bp)
+    template_rendered.connect(note_shown_company, app)
     app.register_blueprint(api_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(oauth_bp)
