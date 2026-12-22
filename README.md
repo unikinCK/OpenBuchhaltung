@@ -110,7 +110,8 @@ Wichtig zur Einordnung:
   und je Gesellschaft ELSTER-Zertifikat und PIN (Firmendaten, verschlüsselt). Jeder Benutzer bestätigt vorher die
   Hinweise zu Datenschutz und Protokolldateien (Umsatzsteuer → ELSTER-Hinweise).
   Prüfen und Senden geht in der Oberfläche (Umsatzsteuer → „Mit ELSTER prüfen und senden“), per REST und MCP; echte
-  Meldungen nur mit `ELSTER_ENVIRONMENT=production` und je UStVA einmal. Die USt-Jahreserklärung geht noch nicht über ERiC.
+  Meldungen nur mit `ELSTER_ENVIRONMENT=production` und je Meldung einmal. Das gilt auch für die
+  USt-Jahreserklärung (2023 bis 2026); dort geben Sie das Vorauszahlungssoll selbst an.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.

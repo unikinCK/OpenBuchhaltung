@@ -161,6 +161,32 @@ def _with_download_link(schema: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _annual_input_properties() -> dict[str, object]:
+    return {
+        "advance_payments": {
+            "type": "string",
+            "description": (
+                "Vorauszahlungssoll in Euro, z. B. 1234.56: Summe der angemeldeten "
+                "Umsatzsteuer-Vorauszahlungen des Jahres, 0.00 wenn es keine gab."
+            ),
+        },
+        "export_sales": {
+            "type": "string",
+            "description": (
+                "Nur bei Kennziffer 43: der Teil, der auf Ausfuhrlieferungen "
+                "(§ 4 Nr. 1a UStG) entfällt, in Euro."
+            ),
+        },
+        "tax_free_rule": {
+            "type": "string",
+            "description": (
+                "Nur bei Kennziffer 48: Befreiungsvorschrift der steuerfreien Umsätze ohne "
+                "Vorsteuerabzug, z. B. § 4 Nr. 12."
+            ),
+        },
+    }
+
+
 def _include_closing_entries_property() -> dict[str, Any]:
     return {
         "type": "boolean",
@@ -6297,7 +6323,9 @@ TOOLS: list[ToolSpec] = [
         name="submit_vat_annual_return_elster",
         description=(
             "Übermittelt eine festgehaltene USt-Jahreserklärung über die "
-            "ELSTER-Transportkante."
+            "ELSTER-Transportkante. Mit transport=eric ist advance_payments Pflicht; "
+            "vorher preflight_vat_annual_return_elster aufrufen und Werte und "
+            "Vorauszahlungssoll vom Benutzer bestätigen lassen."
         ),
         input_schema={
             "type": "object",
@@ -6320,6 +6348,7 @@ TOOLS: list[ToolSpec] = [
                     "type": "string",
                     "description": "Optionaler Zertifikats-/Schlüssel-Alias.",
                 },
+                **_annual_input_properties(),
             },
             "required": ["vat_return_id"],
             "additionalProperties": False,
@@ -6332,7 +6361,8 @@ TOOLS: list[ToolSpec] = [
         name="preflight_vat_annual_return_elster",
         description=(
             "Prüft eine festgehaltene USt-Jahreserklärung für die ELSTER-Übermittlung, "
-            "ohne eine Submission anzulegen."
+            "ohne eine Submission anzulegen. Mit transport=eric liefert annual die Werte, die "
+            "ELSTER erhält, und einen Vorschlag für das Vorauszahlungssoll."
         ),
         input_schema={
             "type": "object",
@@ -6355,6 +6385,7 @@ TOOLS: list[ToolSpec] = [
                     "type": "string",
                     "description": "Optionaler Zertifikats-/Schlüssel-Alias.",
                 },
+                **_annual_input_properties(),
             },
             "required": ["vat_return_id"],
             "additionalProperties": False,

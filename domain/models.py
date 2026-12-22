@@ -1662,6 +1662,9 @@ class ElsterSubmission(Base):
     certificate_alias: Mapped[str | None] = mapped_column(String(120))
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     payload_xml: Mapped[str] = mapped_column(Text, nullable=False)
+    # Zusatzangaben zur USt-Jahreserklärung (Vorauszahlungssoll …), damit ein erneuter Versuch
+    # dieselben Werte meldet.
+    annual_inputs: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     response_protocol: Mapped[str | None] = mapped_column(Text)
     transfer_ticket: Mapped[str | None] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(

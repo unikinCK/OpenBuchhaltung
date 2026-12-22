@@ -8,10 +8,18 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: USt-Jahreserklärung
+- **Neu:** Die festgehaltene USt-Jahreserklärung lässt sich mit ERiC prüfen und an ELSTER senden (Jahre 2023 bis 2026),
+  in der Oberfläche, per REST und MCP. Die Seite zeigt alle Werte, die ELSTER erhält, und schlägt das Vorauszahlungssoll
+  aus den festgehaltenen Voranmeldungen vor; bestätigen muss es der Benutzer. Migration 0074.
+- **Neu:** Zu den Kennziffern 43 und 48 fragt die Seite nach den Ausfuhrlieferungen und der Befreiungsvorschrift.
+- **Hinweis:** Dreiecksgeschäfte, Kleinunternehmer und ein Wechsel der Besteuerungsart im Jahr gehören weiter in
+  Mein ELSTER. Echte Jahreserklärungen gehen erst nach Ablauf des Jahres.
+
 ### ELSTER: Prüfen und Senden in der Oberfläche
 - **Neu:** Festgehaltene UStVA lassen sich in der Oberfläche mit ERiC prüfen und nach Bestätigung an ELSTER senden
   (Umsatzsteuer → „Mit ELSTER prüfen und senden“). Die Seite zeigt Werte, Prüfergebnis, Umgebung und alle Versuche mit
-  Protokoll. Ohne ERiC und für die USt-Jahreserklärung bleibt die Simulation.
+  Protokoll. Ohne ERiC bleibt die Simulation.
 - **Geändert:** Echte Meldungen sendet nur eine Instanz mit `ELSTER_ENVIRONMENT=production`, und jede festgehaltene
   UStVA nur einmal. Das gilt auch für REST und MCP.
 - **Geändert:** Ein ERiC-Testfall setzt die UStVA nicht mehr auf „übermittelt“; die Übersicht zeigt „nur getestet“.
