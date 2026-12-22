@@ -23,7 +23,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   (lokale Entwicklung). Beigelegt sind Beispiele, auch eines in Python über `ctypes`.
 - **Hersteller-ID:** Jeder Datensatz trägt eine fünfstellige Hersteller-ID, im TransferHeader und in Kennzahl 09.
   Sie gilt je Produkt und ist **auch für Testfälle Pflicht**; die frühere Beispiel-ID ist gesperrt. Für
-  OpenBuchhaltung ist sie am 22.11.2026 beantragt, die Zuteilung steht aus.
+  unser Produkt ist sie am 22.12.2026 zugeteilt, unter dem Namen „unikin OpenBuchhaltung“ („OpenBuchhaltung“
+  allein war ELSTER zu unspezifisch). Genau diesen Namen trägt der Datensatz als `ProduktName`.
 - **Testbetrieb:** Testfälle tragen den Testmerker `700000004` und werden mit Testzertifikaten der ELSTER-Test-CA
   signiert; Fälle ohne Testmerker lehnt der Server dann ab. Für Tests gibt es Testfinanzämter.
 - **Lizenz:** ERiC wird kostenlos überlassen und darf nur zusammen mit der eigenen Software als ein Produkt
@@ -75,11 +76,12 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
   eingebundenen. Fehler zeigt OpenBuchhaltung vor der Übermittlung feldgenau an. Ohne ERiC-Bibliothek laufen alle
   Tests weiter; der Integrationstest läuft nur mit `OBH_TEST_ERIC_LIBRARY`.
+- Die erste Testübermittlung (UStVA 2026, Testfinanzamt, Testzertifikat, Testmerker) hat der ELSTER-Server am
+  22.12.2026 fehlerfrei angenommen; gesendet wurde mit der macOS-Bibliothek über den ERiC-Transport der App.
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte:
-  - Hersteller-ID: Zuteilung abwarten, dann Testübermittlung mit Testzertifikat und Testmerker.
   - ERiC 45 (November-Release) für die UStVA 2027 einbinden, sobald freigegeben.
   - Hinweise an Nutzer aus dem Lizenzvertrag (Datenschutz mit Bestätigung, Protokolldateien) in UI, REST und MCP.
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
