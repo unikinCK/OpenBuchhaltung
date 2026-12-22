@@ -218,6 +218,60 @@ def _transfer_datenlieferant(company: Company) -> str:
     return ";".join(" ".join(part.split()) for part in parts).strip(";")
 
 
+def check_hersteller_id(options: ElsterXmlOptions) -> None:
+    if not _HERSTELLER_ID_RE.match(options.hersteller_id or ""):
+        raise ElsterXmlError("Die Hersteller-ID muss fünfstellig sein (ELSTER_HERSTELLER_ID).")
+
+
+def build_elster_envelope(
+    *,
+    verfahren: str,
+    datenart: str,
+    testmerker: str | None,
+    empfaenger: tuple[str, str],
+    ticket: str,
+    datenlieferant: str,
+    options: ElsterXmlOptions,
+    payload: ET.Element,
+    payload_namespace: str,
+) -> str:
+    """Umschlag (TransferHeader, NutzdatenHeader) um einen Nutzdatenteil, Vorgang ``send-Auth``."""
+    ns = f"{{{ELSTER_NS}}}"
+    root = ET.Element(f"{ns}Elster")
+
+    transfer = ET.SubElement(root, f"{ns}TransferHeader", {"version": "11"})
+    _sub(transfer, f"{ns}Verfahren", verfahren)
+    _sub(transfer, f"{ns}DatenArt", datenart)
+    _sub(transfer, f"{ns}Vorgang", "send-Auth")
+    _sub(transfer, f"{ns}Testmerker", testmerker)
+    _sub(transfer, f"{ns}HerstellerID", options.hersteller_id)
+    _sub(transfer, f"{ns}DatenLieferant", datenlieferant)
+    datei = ET.SubElement(transfer, f"{ns}Datei")
+    _sub(datei, f"{ns}Verschluesselung", "CMSEncryptedData")
+    _sub(datei, f"{ns}Kompression", "GZIP")
+
+    daten_teil = ET.SubElement(root, f"{ns}DatenTeil")
+    block = ET.SubElement(daten_teil, f"{ns}Nutzdatenblock")
+    header = ET.SubElement(block, f"{ns}NutzdatenHeader", {"version": "11"})
+    _sub(header, f"{ns}NutzdatenTicket", ticket)
+    _sub(header, f"{ns}Empfaenger", empfaenger[1]).set("id", empfaenger[0])
+    hersteller = ET.SubElement(header, f"{ns}Hersteller")
+    _sub(hersteller, f"{ns}ProduktName", _clip(options.product_name, 50))
+    _sub(hersteller, f"{ns}ProduktVersion", _clip(options.product_version, 50))
+    nutzdaten = ET.SubElement(block, f"{ns}Nutzdaten")
+    nutzdaten.text = _NUTZDATEN_PLACEHOLDER
+
+    # ERiC verlangt Standard-Namensräume ohne Präfix; der Nutzdatenteil bringt seinen eigenen mit.
+    ET.indent(root)
+    ET.indent(payload, space="  ", level=4)
+    outer = _tostring_default_namespace(root, ELSTER_NS)
+    inner = _tostring_default_namespace(payload, payload_namespace)
+    xml = outer.replace(
+        _NUTZDATEN_PLACEHOLDER, "\n" + " " * 8 + inner + "\n" + " " * 6, 1
+    )
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n"
+
+
 def build_ustva_elster_xml(
     *,
     vat_return: VatReturn,
@@ -226,8 +280,7 @@ def build_ustva_elster_xml(
     created_on: date | None = None,
 ) -> str:
     """Erzeugt den ElsterXML-Datensatz (Vorgang ``send-Auth``) einer UStVA."""
-    if not _HERSTELLER_ID_RE.match(options.hersteller_id or ""):
-        raise ElsterXmlError("Die Hersteller-ID muss fünfstellig sein (ELSTER_HERSTELLER_ID).")
+    check_hersteller_id(options)
     period = ustva_period(vat_return.period_label)
     if not USTVA_MIN_YEAR <= period.year <= USTVA_MAX_YEAR:
         raise ElsterXmlError(
@@ -237,32 +290,6 @@ def build_ustva_elster_xml(
     tax_number = elster_tax_number(company.tax_number, company.tax_office_number)
     kennzahlen = ustva_kennzahl_values(list(vat_return.kennzahlen))
     created_on = created_on or date.today()
-
-    ns = f"{{{ELSTER_NS}}}"
-    root = ET.Element(f"{ns}Elster")
-
-    transfer = ET.SubElement(root, f"{ns}TransferHeader", {"version": "11"})
-    _sub(transfer, f"{ns}Verfahren", "ElsterAnmeldung")
-    _sub(transfer, f"{ns}DatenArt", "UStVA")
-    _sub(transfer, f"{ns}Vorgang", "send-Auth")
-    if options.test:
-        _sub(transfer, f"{ns}Testmerker", ELSTER_TESTMERKER)
-    _sub(transfer, f"{ns}HerstellerID", options.hersteller_id)
-    _sub(transfer, f"{ns}DatenLieferant", _transfer_datenlieferant(company))
-    datei = ET.SubElement(transfer, f"{ns}Datei")
-    _sub(datei, f"{ns}Verschluesselung", "CMSEncryptedData")
-    _sub(datei, f"{ns}Kompression", "GZIP")
-
-    daten_teil = ET.SubElement(root, f"{ns}DatenTeil")
-    block = ET.SubElement(daten_teil, f"{ns}Nutzdatenblock")
-    header = ET.SubElement(block, f"{ns}NutzdatenHeader", {"version": "11"})
-    _sub(header, f"{ns}NutzdatenTicket", str(vat_return.id))
-    _sub(header, f"{ns}Empfaenger", tax_number[:4]).set("id", "F")
-    hersteller = ET.SubElement(header, f"{ns}Hersteller")
-    _sub(hersteller, f"{ns}ProduktName", _clip(options.product_name, 50))
-    _sub(hersteller, f"{ns}ProduktVersion", _clip(options.product_version, 50))
-    nutzdaten = ET.SubElement(block, f"{ns}Nutzdaten")
-    nutzdaten.text = _NUTZDATEN_PLACEHOLDER
 
     ustva_ns = USTVA_NS_TEMPLATE.format(year=period.year)
     u = f"{{{ustva_ns}}}"
@@ -299,12 +326,14 @@ def build_ustva_elster_xml(
         if code in kennzahlen:
             _sub(voranmeldung, f"{u}Kz{code}", kennzahlen[code])
 
-    # ERiC verlangt Standard-Namensräume ohne Präfix; der Nutzdatenteil bringt seinen eigenen mit.
-    ET.indent(root)
-    ET.indent(anmeldung, space="  ", level=4)
-    outer = _tostring_default_namespace(root, ELSTER_NS)
-    inner = _tostring_default_namespace(anmeldung, ustva_ns)
-    xml = outer.replace(
-        _NUTZDATEN_PLACEHOLDER, "\n" + " " * 8 + inner + "\n" + " " * 6, 1
+    return build_elster_envelope(
+        verfahren="ElsterAnmeldung",
+        datenart="UStVA",
+        testmerker=ELSTER_TESTMERKER if options.test else None,
+        empfaenger=("F", tax_number[:4]),
+        ticket=str(vat_return.id),
+        datenlieferant=_transfer_datenlieferant(company),
+        options=options,
+        payload=anmeldung,
+        payload_namespace=ustva_ns,
     )
-    return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n"

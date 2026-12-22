@@ -14,8 +14,9 @@ import os
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Mapping, Protocol
 from xml.etree import ElementTree as ET
@@ -24,6 +25,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.audit_log import log_audit_event
+from app.services.elster_annual_xml import (
+    AnnualInputs,
+    annual_datenart_version,
+    annual_figures,
+    annual_year,
+    build_annual_elster_xml,
+)
 from app.services.elster_certificates import (
     CertificateMaterial,
     ElsterCertificateError,
@@ -246,6 +254,8 @@ class EricElsterTransport:
 
 def _datenart_version(vat_return: VatReturn) -> str:
     try:
+        if vat_return_elster_procedure(vat_return) == ELSTER_PROCEDURE_VAT_ANNUAL:
+            return annual_datenart_version(annual_year(vat_return))
         return ustva_datenart_version(ustva_period(vat_return.period_label).year)
     except ElsterXmlError:
         return ""
@@ -462,15 +472,83 @@ def elster_xml_options(*, environment: str, config: Mapping[str, object]) -> Els
     )
 
 
+def is_annual_vat_return(vat_return: VatReturn) -> bool:
+    return vat_return_kind_from_label(vat_return.period_label) == VAT_RETURN_KIND_ANNUAL
+
+
+def advance_payments_proposal(session: Session, vat_return: VatReturn) -> dict[str, object]:
+    """Vorauszahlungssoll laut den festgehaltenen Voranmeldungen des Jahres, nur als Vorschlag.
+
+    Welche Voranmeldungen wirklich abgegeben wurden (auch außerhalb von OpenBuchhaltung), weiß nur
+    der Benutzer. Ein festgehaltenes Quartal ersetzt seine Monate.
+    """
+    year = vat_return.period_label
+    returns = {
+        item.period_label: item
+        for item in session.scalars(
+            select(VatReturn).where(
+                VatReturn.company_id == vat_return.company_id,
+                VatReturn.period_label.like(f"{year}-%"),
+            )
+        )
+    }
+    quarter_months = {
+        f"{year}-{month:02d}"
+        for quarter in range(1, 5)
+        if f"{year}-Q{quarter}" in returns
+        for month in range(quarter * 3 - 2, quarter * 3 + 1)
+    }
+    periods = sorted(set(returns) - quarter_months)
+    covered = quarter_months | {label for label in periods if "Q" not in label}
+    amount = sum(
+        (
+            Decimal(str(row["amount"]))
+            for label in periods
+            for row in returns[label].kennzahlen
+            if row["kennziffer"] == "83"
+        ),
+        Decimal("0.00"),
+    )
+    return {
+        "amount": str(amount),
+        "periods": periods,
+        "complete": not periods or len(covered) == 12,
+    }
+
+
+def _annual_inputs(values: Mapping[str, object] | None) -> AnnualInputs:
+    try:
+        return AnnualInputs.parse(dict(values or {}))
+    except ElsterXmlError as exc:
+        raise ElsterError(str(exc)) from exc
+
+
+def _year_not_over(vat_return: VatReturn) -> str | None:
+    if is_annual_vat_return(vat_return) and vat_return.date_to >= date.today():
+        return (
+            f"Das Jahr {vat_return.period_label} ist noch nicht zu Ende; die Jahreserklärung "
+            "lässt sich erst danach abgeben."
+        )
+    return None
+
+
 def build_submission_payload(
-    vat_return: VatReturn, *, environment: str, transport: str, config: Mapping[str, object]
+    vat_return: VatReturn,
+    *,
+    environment: str,
+    transport: str,
+    config: Mapping[str, object],
+    annual_inputs: AnnualInputs | None = None,
 ) -> str:
     """Interne Nutzlast für den Mock, amtlicher ElsterXML-Datensatz für ERiC."""
     if transport != "eric":
         return build_ustva_payload(vat_return)
-    if vat_return_elster_procedure(vat_return) != ELSTER_PROCEDURE_USTVA:
-        raise ElsterXmlError(
-            "Die USt-Jahreserklärung kann noch nicht über ERiC übermittelt werden."
+    if is_annual_vat_return(vat_return):
+        return build_annual_elster_xml(
+            vat_return=vat_return,
+            company=vat_return.company,
+            options=elster_xml_options(environment=environment, config=config),
+            inputs=annual_inputs or AnnualInputs(),
         )
     return build_ustva_elster_xml(
         vat_return=vat_return,
@@ -511,8 +589,11 @@ def submit_vat_return(
     changed_by: str,
     certificate_alias: str | None = None,
     config: Mapping[str, object] | None = None,
+    annual_inputs: Mapping[str, object] | None = None,
 ) -> ElsterSubmission:
+    """Übermittelt den Snapshot; ``annual_inputs`` ergänzt nur die Jahreserklärung über ERiC."""
     config = config or {}
+    inputs = _annual_inputs(annual_inputs)
     environment = environment.strip().lower()
     transport = transport.strip().lower()
     if environment not in ELSTER_ENVIRONMENTS:
@@ -536,10 +617,20 @@ def submit_vat_return(
     if is_filing and filed_submission(session, vat_return) is not None:
         raise ElsterError(ALREADY_FILED_MESSAGE)
 
+    if is_filing and (year_error := _year_not_over(vat_return)):
+        raise ElsterError(year_error)
+    recorded_inputs = (
+        inputs.as_json() if transport == "eric" and is_annual_vat_return(vat_return) else None
+    )
+
     payload_error: str | None = None
     try:
         payload_xml = build_submission_payload(
-            vat_return, environment=environment, transport=transport, config=config
+            vat_return,
+            environment=environment,
+            transport=transport,
+            config=config,
+            annual_inputs=inputs,
         )
     except ElsterXmlError as exc:
         # Protokolliert wird der Snapshot, der nicht in einen Datensatz übersetzt werden konnte.
@@ -586,6 +677,7 @@ def submit_vat_return(
             response_protocol=str(exc),
             transfer_ticket=None,
             changed_by=changed_by,
+            annual_inputs=recorded_inputs,
         )
         session.commit()
         session.refresh(submission)
@@ -603,6 +695,7 @@ def submit_vat_return(
         response_protocol=result.response_protocol,
         transfer_ticket=result.transfer_ticket,
         changed_by=changed_by,
+        annual_inputs=recorded_inputs,
     )
     if result.status != "transmitted":
         session.commit()
@@ -662,8 +755,13 @@ def preflight_vat_return(
     requested_by: str | None = None,
     certificate_alias: str | None = None,
     config: Mapping[str, object] | None = None,
+    annual_inputs: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    """Prüft ohne zu senden; ERiC läuft nur, wenn ``requested_by`` die Hinweise bestätigt hat."""
+    """Prüft ohne zu senden; ERiC läuft nur, wenn ``requested_by`` die Hinweise bestätigt hat.
+
+    Fehlt bei der Jahreserklärung das Vorauszahlungssoll, rechnet die Prüfung mit dem Vorschlag
+    aus den festgehaltenen Voranmeldungen; zum Senden muss es angegeben werden.
+    """
     environment = environment.strip().lower()
     transport = transport.strip().lower()
     errors: list[str] = []
@@ -734,7 +832,16 @@ def preflight_vat_return(
         errors.append("ELSTER payload exceeds ELSTER_MAX_PAYLOAD_BYTES.")
     elster_xml_info: dict[str, object] | None = None
     eric_validation: dict[str, object] | None = None
+    annual: dict[str, object] | None = None
     if transport == "eric":
+        inputs = AnnualInputs()
+        if is_annual_vat_return(vat_return):
+            try:
+                inputs, annual = _annual_overview(session, vat_return, annual_inputs)
+            except ElsterError as exc:
+                errors.append(str(exc))
+            if environment == "production" and (year_error := _year_not_over(vat_return)):
+                errors.append(year_error)
         notice_missing = eric_notice_missing(session, requested_by, config or {})
         if notice_missing:
             errors.append(NOTICE_REQUIRED_MESSAGE)
@@ -746,6 +853,7 @@ def preflight_vat_return(
             config=config or {},
             errors=errors,
             run_eric=not notice_missing,
+            annual_inputs=inputs,
         )
 
     return {
@@ -765,7 +873,34 @@ def preflight_vat_return(
         "readiness": readiness,
         "elster_xml": elster_xml_info,
         "eric_validation": eric_validation,
+        "annual": annual,
     }
+
+
+def _annual_overview(
+    session: Session, vat_return: VatReturn, values: Mapping[str, object] | None
+) -> tuple[AnnualInputs, dict[str, object]]:
+    """Angaben und Werte der Jahreserklärung, wie ELSTER sie erhält."""
+    given = _annual_inputs(values)
+    proposal = advance_payments_proposal(session, vat_return)
+    inputs = given
+    if given.advance_payments is None:
+        inputs = replace(given, advance_payments=Decimal(str(proposal["amount"])))
+    overview: dict[str, object] = {
+        "inputs": inputs.as_json(),
+        "advance_payments_given": given.advance_payments is not None,
+        "advance_payments_proposal": proposal,
+        "rows": [],
+        "tax_deviation": None,
+    }
+    try:
+        figures = annual_figures(vat_return, inputs)
+    except ElsterXmlError:
+        # Den Grund meldet der Bau des Datensatzes.
+        return inputs, overview
+    overview["rows"] = figures.rows
+    overview["tax_deviation"] = str(figures.tax_deviation)
+    return inputs, overview
 
 
 def _preflight_elster_xml(
@@ -777,11 +912,16 @@ def _preflight_elster_xml(
     config: Mapping[str, object],
     errors: list[str],
     run_eric: bool,
+    annual_inputs: AnnualInputs,
 ) -> tuple[dict[str, object], dict[str, object] | None]:
     """Baut den ElsterXML-Datensatz und prüft ihn – falls ERiC eingebunden ist – lokal."""
     try:
         elster_xml = build_submission_payload(
-            vat_return, environment=environment, transport="eric", config=config
+            vat_return,
+            environment=environment,
+            transport="eric",
+            config=config,
+            annual_inputs=annual_inputs,
         )
     except ElsterXmlError as exc:
         errors.append(str(exc))
@@ -827,6 +967,7 @@ def retry_elster_submission(
     changed_by: str,
     config: Mapping[str, object] | None = None,
 ) -> ElsterSubmission:
+    """Wiederholt einen gescheiterten Versuch mit denselben Angaben."""
     submission = session.get(ElsterSubmission, submission_id)
     if submission is None:
         raise ElsterError("ELSTER submission not found.")
@@ -840,6 +981,7 @@ def retry_elster_submission(
         certificate_alias=submission.certificate_alias,
         changed_by=changed_by,
         config=config,
+        annual_inputs=submission.annual_inputs,
     )
 
 
@@ -856,6 +998,7 @@ def _record_submission(
     response_protocol: str | None,
     transfer_ticket: str | None,
     changed_by: str,
+    annual_inputs: dict[str, str] | None = None,
 ) -> ElsterSubmission:
     submission = ElsterSubmission(
         tenant_id=vat_return.tenant_id,
@@ -868,6 +1011,7 @@ def _record_submission(
         certificate_alias=certificate_alias,
         payload_hash=payload_hash,
         payload_xml=payload_xml,
+        annual_inputs=annual_inputs,
         response_protocol=response_protocol,
         transfer_ticket=transfer_ticket,
         submitted_at=datetime.now(timezone.utc) if status == "transmitted" else None,

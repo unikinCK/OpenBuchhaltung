@@ -828,24 +828,6 @@ def test_elster_eric_preflight_reports_validation_errors(
     assert missing["eric_validation"] is None
 
 
-def test_elster_eric_rejects_annual_return_for_now(session: Session, tmp_path: Path) -> None:
-    company = _seed(session)
-    _acknowledge_notices(session)
-    _seed_bookings(session, company)
-    vat_return = save_vat_return(
-        session=session, company_id=company.id, period_label="2026", changed_by="pytest"
-    )
-    with pytest.raises(ElsterError, match="Jahreserklärung kann noch nicht"):
-        submit_vat_return(
-            session=session,
-            vat_return_id=vat_return.id,
-            environment="production",
-            transport="eric",
-            changed_by="pytest",
-            config=_make_eric_config(tmp_path),
-        )
-
-
 def test_elster_eric_failed_result_keeps_vat_return_open(
     session: Session, tmp_path: Path
 ) -> None:

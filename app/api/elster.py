@@ -59,6 +59,7 @@ def _submission_dict(
         "status": submission.status,
         "transport": submission.transport,
         "certificate_alias": submission.certificate_alias,
+        "annual_inputs": submission.annual_inputs,
         "payload_hash": submission.payload_hash,
         "payload_hash_valid": elster_payload_hash_matches(submission),
         "response_protocol": submission.response_protocol,
@@ -91,6 +92,14 @@ def _parse_vat_return_submission_payload() -> (
     transport = (payload.get("transport") or "mock").strip()
     certificate_alias = (payload.get("certificate_alias") or "").strip() or None
     return vat_return_id, environment, transport, certificate_alias
+
+
+def _parse_annual_inputs() -> dict[str, object]:
+    """Zusatzangaben der USt-Jahreserklärung; die Prüfung übernimmt der Dienst."""
+    payload = request.get_json(silent=True) or {}
+    return {
+        key: payload.get(key) for key in ("advance_payments", "export_sales", "tax_free_rule")
+    }
 
 
 def _get_scoped_vat_return(session, vat_return_id: int) -> VatReturn | None:
@@ -126,6 +135,7 @@ def _submit_vat_return_elster_response(*, require_annual: bool = False):
                 certificate_alias=certificate_alias,
                 changed_by=_api_changed_by(),
                 config=current_app.config,
+                annual_inputs=_parse_annual_inputs() if require_annual else None,
             )
         except ElsterError as exc:
             return jsonify({"error": str(exc)}), 422
@@ -154,6 +164,7 @@ def _preflight_vat_return_elster_response(*, require_annual: bool = False):
             certificate_alias=certificate_alias,
             requested_by=_api_changed_by(),
             config=current_app.config,
+            annual_inputs=_parse_annual_inputs() if require_annual else None,
         )
         return jsonify(result), 200 if result["ok"] else 422
 

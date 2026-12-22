@@ -70,9 +70,12 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    geschrieben (Rechte 0600) und mit ihm gelöscht. Ohne Zertifikat der Gesellschaft gilt das der Instanz
    (`ELSTER_CERTIFICATE_PATH`/`ELSTER_CERTIFICATE_PIN`). Ein geänderter `SECRET_KEY` macht hinterlegte Zertifikate
    unlesbar; sie müssen dann neu hochgeladen werden.
-8. **Erst die UStVA.** Die USt-Jahreserklärung (Verfahren `ElsterErklaerung`) wird über ERiC abgewiesen, bis ihr
-   Datensatz gebaut ist.
-
+8. **USt-Jahreserklärung aus dem Jahres-Snapshot.** `app.services.elster_annual_xml` übersetzt die Kennziffern in
+   die Felder des Vordrucks (Verfahren `ElsterErklaerung`, Datenart `USt`, 2023 bis 2026, gegen ERiC 44 geprüft).
+   Die Steuer wird aus den vollen Euro gerechnet, weil ELSTER nur 1 € Abweichung duldet; weicht die gebuchte Steuer
+   deutlich ab, wird abgelehnt. Was die Buchhaltung nicht weiß (Vorauszahlungssoll, Ausfuhranteil,
+   Befreiungsvorschrift), gibt der Benutzer an; die Angaben stehen an der Übermittlung (Migration 0074). Fälle, die
+   sich nicht eindeutig zuordnen lassen, verweist die Meldung an Mein ELSTER. Echt gesendet wird erst nach Jahresende.
 9. **Pflichthinweise je Benutzer** (Migration 0073). Der ERiC-Lizenzvertrag verlangt vor der Nutzung das
    Datenschutzschreiben der Steuerverwaltung mit bestätigter Kenntnisnahme sowie Hinweise auf Datenschutz,
    Protokolldateien und Datensicherung. Jeder Benutzer bestätigt für sich in UI, REST oder MCP (im KI-Chat gesperrt);
@@ -100,7 +103,7 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - Berichtigte Voranmeldung (Kennzahl 10).
-  - USt-Jahreserklärung, Zusammenfassende Meldung, Lohnsteuer-Anmeldung.
+  - Zusammenfassende Meldung, Lohnsteuer-Anmeldung.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

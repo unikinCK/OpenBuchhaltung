@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from flask import (
     abort,
@@ -46,6 +47,7 @@ from app.services.elster_notices import (
     serialize_notice_status,
 )
 from app.services.vat_returns import (
+    VAT_RETURN_KIND_ANNUAL,
     VatReturnError,
     company_vat_method,
     compute_vat_return_details,
@@ -62,6 +64,7 @@ from app.web.helpers import (
     changed_by,
     company_context,
     get_session_factory,
+    parse_form_amount,
     require_company_access,
 )
 from domain.models import VatReturn
@@ -357,6 +360,23 @@ def _scoped_vat_return(session, vat_return_id: int) -> VatReturn:
     return vat_return
 
 
+def _annual_form_inputs(values) -> dict[str, str]:
+    """Zusatzangaben der Jahreserklärung aus Prüf- oder Sendeformular (deutsches Zahlenformat)."""
+    inputs = {}
+    for name in ("advance_payments", "export_sales"):
+        raw = (values.get(name) or "").strip()
+        if not raw:
+            continue
+        try:
+            inputs[name] = str(parse_form_amount(raw))
+        except (ArithmeticError, ValueError):
+            # Unverändert weitergeben: Der Dienst nennt das Feld in seiner Meldung.
+            inputs[name] = raw
+    if rule := (values.get("tax_free_rule") or "").strip():
+        inputs["tax_free_rule"] = rule
+    return inputs
+
+
 @main_bp.get("/ustva/<int:vat_return_id>/elster-senden")
 def elster_send_page(vat_return_id: int):
     """Prüft den Snapshot mit ERiC (lokal, ohne Senden) und bietet das Senden an."""
@@ -373,6 +393,7 @@ def elster_send_page(vat_return_id: int):
             transport="eric",
             requested_by=changed_by(),
             config=current_app.config,
+            annual_inputs=_annual_form_inputs(request.args),
         )
         readiness = result["readiness"]
         validation = result["eric_validation"] or {}
@@ -403,6 +424,14 @@ def elster_send_page(vat_return_id: int):
             can_send=result["ok"] and validation.get("status") == "validated",
             can_write=user is None or user["role"] in WRITE_ROLES,
             already_sent=already_sent,
+            annual=result.get("annual"),
+            is_annual=vat_return_kind_from_label(vat_return.period_label)
+            == VAT_RETURN_KIND_ANNUAL,
+            tax_free_codes={
+                row["kennziffer"]
+                for row in vat_return.kennzahlen
+                if row["kennziffer"] in ("43", "48") and Decimal(str(row["amount"])) != 0
+            },
             submissions=[
                 item
                 for item in list_elster_submissions(
@@ -417,7 +446,14 @@ def elster_send_page(vat_return_id: int):
 
 @main_bp.post("/ustva/<int:vat_return_id>/elster-senden")
 def elster_send_action(vat_return_id: int):
-    page = redirect(url_for("main.elster_send_page", vat_return_id=vat_return_id))
+    annual_inputs = _annual_form_inputs(request.form)
+    page = redirect(
+        url_for(
+            "main.elster_send_page",
+            vat_return_id=vat_return_id,
+            **{name: value.replace(".", ",") for name, value in annual_inputs.items()},
+        )
+    )
     with get_session_factory()() as session:
         vat_return = _scoped_vat_return(session, vat_return_id)
         environment = elster_readiness(current_app.config)["environment"]
@@ -436,6 +472,7 @@ def elster_send_action(vat_return_id: int):
                 transport="eric",
                 changed_by=changed_by(),
                 config=current_app.config,
+                annual_inputs=annual_inputs,
             )
         except ElsterNoticeRequiredError as exc:
             flash(str(exc), "warning")

@@ -200,12 +200,8 @@ def test_auditor_may_check_but_not_send(tmp_path: Path) -> None:
     assert _state(app, vat_return_id) == ("erstellt", [])
 
 
-def test_other_tenant_and_annual_return(tmp_path: Path) -> None:
-    app, client, vat_return_id = _setup(tmp_path, period="2026")
-    # Die Jahreserklärung geht noch nicht über ERiC; dort bleibt die Simulation.
-    assert "ELSTER-Test</button>" in _text(client.get("/ustva"))
-    page = _text(client.get(f"/ustva/{vat_return_id}/elster-senden"))
-    assert "Jahreserklärung kann noch nicht über ERiC" in page
+def test_other_tenant_has_no_access(tmp_path: Path) -> None:
+    app, client, vat_return_id = _setup(tmp_path)
     assert client.get("/ustva/9999/elster-senden").status_code == 404
 
     from domain.models import Tenant
