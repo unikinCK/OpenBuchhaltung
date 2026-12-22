@@ -15,8 +15,10 @@ from flask import (
     url_for,
 )
 
+from app.auth import current_user
 from app.services.elster import (
     ElsterError,
+    ElsterNoticeRequiredError,
     elster_payload_filename,
     elster_payload_hash_matches,
     elster_readiness,
@@ -30,6 +32,15 @@ from app.services.elster import (
 from app.services.elster_certificates import (
     get_company_elster_certificate,
     serialize_company_elster_certificate,
+)
+from app.services.elster_notices import (
+    ElsterNoticeError,
+    acknowledge_notices,
+    elster_notices,
+    eric_notice_missing,
+    get_acknowledgement,
+    notice_blocks,
+    serialize_notice_status,
 )
 from app.services.vat_returns import (
     VatReturnError,
@@ -171,6 +182,7 @@ def vat_returns_page():
             ]
         else:
             saved_views = []
+        notice_missing = eric_notice_missing(session, changed_by(), current_app.config)
 
     return render_template(
         "ustva.html",
@@ -191,6 +203,7 @@ def vat_returns_page():
         saved_returns=saved_views,
         current_year=date.today().year,
         elster_readiness=elster_readiness(current_app.config, company_certificate),
+        elster_notice_missing=notice_missing,
         elster_summary=elster_summary,
         elster_filters=elster_filters,
         elster_filter_error=elster_filter_error,
@@ -285,6 +298,7 @@ def preflight_vat_return_elster_action(vat_return_id: int):
             vat_return_id=vat_return.id,
             environment="test",
             transport="mock",
+            requested_by=changed_by(),
             config=current_app.config,
         )
 
@@ -326,6 +340,9 @@ def retry_elster_submission_action(submission_id: int):
                 changed_by=changed_by(),
                 config=current_app.config,
             )
+        except ElsterNoticeRequiredError as exc:
+            flash(str(exc), "error")
+            return redirect(url_for("main.elster_notices_page"))
         except ElsterError as exc:
             flash(f"ELSTER-Retry fehlgeschlagen: {exc}", "error")
             return redirect(
@@ -376,3 +393,40 @@ def set_company_vat_method_action():
     for hint in hints:
         flash(hint, "warning")
     return redirect(url_for("main.vat_returns_page", company_id=company_id))
+
+
+@main_bp.get("/ustva/elster-hinweise")
+def elster_notices_page():
+    """Pflichthinweise zu Datenschutz und Protokolldateien, mit Bestätigung je Benutzer."""
+    with get_session_factory()() as session:
+        acknowledgement = get_acknowledgement(session, changed_by())
+        status = serialize_notice_status(acknowledgement)
+        acknowledged_at = acknowledgement.acknowledged_at if acknowledgement else None
+    return render_template(
+        "elster_hinweise.html",
+        status=status,
+        acknowledged_at=acknowledged_at,
+        notices=[{**item, "blocks": notice_blocks(item["text"])} for item in elster_notices()],
+    )
+
+
+@main_bp.post("/ustva/elster-hinweise")
+def acknowledge_elster_notices_action():
+    user = current_user()
+    if user is None:
+        abort(403)
+    with get_session_factory()() as session:
+        try:
+            acknowledge_notices(
+                session=session,
+                user_id=user["id"],
+                version=request.form.get("version", ""),
+                confirmed=request.form.get("confirmed") == "1",
+            )
+        except ElsterNoticeError as exc:
+            session.rollback()
+            flash(str(exc), "error")
+            return redirect(url_for("main.elster_notices_page"))
+        session.commit()
+    flash("Ihre Kenntnisnahme der ELSTER-Hinweise ist gespeichert.", "success")
+    return redirect(url_for("main.vat_returns_page"))

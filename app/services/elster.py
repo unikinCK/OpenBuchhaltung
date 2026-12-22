@@ -31,6 +31,7 @@ from app.services.elster_certificates import (
     get_company_elster_certificate,
     serialize_company_elster_certificate,
 )
+from app.services.elster_notices import NOTICE_REQUIRED_MESSAGE, eric_notice_missing
 from app.services.elster_xml import (
     ElsterXmlError,
     ElsterXmlOptions,
@@ -60,6 +61,10 @@ BUILTIN_ERIC_RUNNER = "app.services.eric_runner"
 
 class ElsterError(ValueError):
     """Raised when an ELSTER submission cannot be created or transmitted."""
+
+
+class ElsterNoticeRequiredError(ElsterError):
+    """Der Benutzer hat die ELSTER-Hinweise noch nicht bestätigt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -516,6 +521,9 @@ def submit_vat_return(
     vat_return = session.get(VatReturn, vat_return_id)
     if vat_return is None:
         raise ElsterError("VAT return not found.")
+    if transport == "eric" and eric_notice_missing(session, changed_by, config):
+        # Vor jeder Nutzung; es gab keinen Versuch, also wird auch keiner protokolliert.
+        raise ElsterNoticeRequiredError(NOTICE_REQUIRED_MESSAGE)
 
     payload_error: str | None = None
     try:
@@ -616,9 +624,11 @@ def preflight_vat_return(
     vat_return_id: int,
     environment: str,
     transport: str,
+    requested_by: str | None = None,
     certificate_alias: str | None = None,
     config: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
+    """Prüft ohne zu senden; ERiC läuft nur, wenn ``requested_by`` die Hinweise bestätigt hat."""
     environment = environment.strip().lower()
     transport = transport.strip().lower()
     errors: list[str] = []
@@ -684,6 +694,9 @@ def preflight_vat_return(
     elster_xml_info: dict[str, object] | None = None
     eric_validation: dict[str, object] | None = None
     if transport == "eric":
+        notice_missing = eric_notice_missing(session, requested_by, config or {})
+        if notice_missing:
+            errors.append(NOTICE_REQUIRED_MESSAGE)
         elster_xml_info, eric_validation = _preflight_elster_xml(
             vat_return=vat_return,
             environment=environment,
@@ -691,6 +704,7 @@ def preflight_vat_return(
             readiness=readiness,
             config=config or {},
             errors=errors,
+            run_eric=not notice_missing,
         )
 
     return {
@@ -721,6 +735,7 @@ def _preflight_elster_xml(
     readiness: Mapping[str, object],
     config: Mapping[str, object],
     errors: list[str],
+    run_eric: bool,
 ) -> tuple[dict[str, object], dict[str, object] | None]:
     """Baut den ElsterXML-Datensatz und prüft ihn – falls ERiC eingebunden ist – lokal."""
     try:
@@ -739,7 +754,7 @@ def _preflight_elster_xml(
         "payload_hash": elster_hash,
         "payload_size": len(elster_bytes),
     }
-    if not readiness.get("eric_validation_available"):
+    if not run_eric or not readiness.get("eric_validation_available"):
         return info, None
     adapter = _transport_adapter(
         transport="eric", certificate_alias=certificate_alias, config=config

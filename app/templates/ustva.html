@@ -10,8 +10,15 @@
     </div>
     <div class="page-actions">
       <a class="button-secondary btn-sm" href="#elster-konfiguration" data-open-details="#elster-konfiguration">ELSTER-Konfiguration</a>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.elster_notices_page') }}">ELSTER-Hinweise</a>
     </div>
   </div>
+
+  {% if elster_notice_missing %}
+    <ul class="flash-list">
+      <li class="warning">Bevor Sie über ELSTER prüfen oder übermitteln, bestätigen Sie bitte die <a href="{{ url_for('main.elster_notices_page') }}">Hinweise zu Datenschutz und Protokolldateien</a>.</li>
+    </ul>
+  {% endif %}
 
   {% if vat_method %}
     <details class="card" id="versteuerungsart">

@@ -107,7 +107,8 @@ Wichtig zur Einordnung:
   die ERiC-Bibliothek der Finanzverwaltung geprüft und übermittelt (ADR-011).
   ERiC ist nicht enthalten: Betreiber laden sie im ELSTER-Entwicklerbereich
   und binden sie per `ELSTER_ERIC_LIBRARY_PATH` ein; dazu kommen Hersteller-ID
-  und je Gesellschaft ELSTER-Zertifikat und PIN (Firmendaten, verschlüsselt). Die USt-Jahreserklärung geht noch nicht über ERiC.
+  und je Gesellschaft ELSTER-Zertifikat und PIN (Firmendaten, verschlüsselt). Jeder Benutzer bestätigt vorher die
+  Hinweise zu Datenschutz und Protokolldateien (Umsatzsteuer → ELSTER-Hinweise). Die USt-Jahreserklärung geht noch nicht über ERiC.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.
@@ -421,6 +422,7 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `ELSTER_ENVIRONMENT` | `test` | `test` (Datensatz mit Testmerker) oder `production`. |
 | `ELSTER_HERSTELLER_ID` | – | Fünfstellige Hersteller-ID aus dem ELSTER-Entwicklerbereich (auch für Testfälle Pflicht). |
 | `ELSTER_ERIC_LIBRARY_PATH` | – | ERiC-`lib`-Verzeichnis (oder `libericapi`) für Prüfung und Übermittlung; nicht im Image enthalten. |
+| `ELSTER_ERIC_HOST_DIR` | – | Nur für das Overlay `docker-compose.eric.yml`: `lib`-Verzeichnis von ERiC auf dem Host; es wird nur lesend eingebunden und setzt `ELSTER_ERIC_LIBRARY_PATH`. |
 | `ELSTER_ERIC_LOG_DIR` | temporär | Verzeichnis für die ERiC-Protokolldatei `eric.log`; ohne Angabe wird sie nach jedem Aufruf verworfen. |
 | `ELSTER_CERTIFICATE_PATH`, `ELSTER_CERTIFICATE_PIN`, `ELSTER_CERTIFICATE_ALIAS` | – | Instanz-Zertifikat (.pfx), seine PIN (Geheimnis) und ein Anzeigename; Rückfall für Gesellschaften ohne eigenes Zertifikat in den Firmendaten. |
 | `ELSTER_ERIC_COMMAND` | integrierter Runner | Eigener Befehl statt `python -m app.services.eric_runner` (gleicher Vertrag). |

@@ -481,8 +481,9 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Testmerker nach Umgebung. Gegen ERiC 44 unter macOS und Linux geprüft.
       Zertifikat und PIN je Gesellschaft verschlüsselt in den Firmendaten
       [Migration 0069]. Hersteller-ID zugeteilt, Testübermittlung vom
-      ELSTER-Server angenommen [22.12.2026]. Offen: Nutzerhinweise aus dem
-      ERiC-Lizenzvertrag, USt-Jahreserklärung.)*
+      ELSTER-Server angenommen [22.12.2026]. Pflichthinweise aus dem
+      ERiC-Lizenzvertrag mit Bestätigung je Benutzer [Migration 0073].
+      Offen: USt-Jahreserklärung.)*
 - [x] **Gewerbesteuer** *(Sprint AC: GewSt-Erklärung und
       Vorauszahlungsanpassung als festhaltbare Ertragsteuer-Snapshots.
       Berechnung startet beim GuV-Jahresergebnis, nimmt strukturierte

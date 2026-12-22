@@ -23,6 +23,7 @@ from app.services.elster import (
     retry_elster_submission,
     submit_vat_return,
 )
+from app.services.elster_notices import NOTICE_VERSION, acknowledge_notices
 from app.services.journal_entries import (
     JournalEntryInput,
     JournalLineInput,
@@ -144,6 +145,16 @@ def _seed(session: Session) -> Company:
     )
     session.commit()
     return company
+
+
+def _acknowledge_notices(session: Session, username: str = "pytest") -> None:
+    """Benutzer mit bestätigten ELSTER-Hinweisen; ohne sie ist ERiC gesperrt."""
+    user = User(username=username, password_hash="x", role="Buchhalter", tenant_id=None)
+    session.add(user)
+    session.flush()
+    acknowledge_notices(
+        session=session, user_id=user.id, version=NOTICE_VERSION, confirmed=True
+    )
 
 
 def _create_test_app(tmp_path: Path):
@@ -728,6 +739,7 @@ def test_elster_eric_command_transport_records_transmission(
     session: Session, tmp_path: Path
 ) -> None:
     company = _seed(session)
+    _acknowledge_notices(session)
     _seed_bookings(session, company)
     vat_return = save_vat_return(
         session=session,
@@ -742,6 +754,7 @@ def test_elster_eric_command_transport_records_transmission(
         vat_return_id=vat_return.id,
         environment="production",
         transport="eric",
+        requested_by="pytest",
         config=config,
     )
     assert preflight["ok"] is True
@@ -778,6 +791,7 @@ def test_elster_eric_preflight_reports_validation_errors(
     session: Session, tmp_path: Path
 ) -> None:
     company = _seed(session)
+    _acknowledge_notices(session)
     _seed_bookings(session, company)
     vat_return = save_vat_return(
         session=session, company_id=company.id, period_label="2026-05", changed_by="pytest"
@@ -789,6 +803,7 @@ def test_elster_eric_preflight_reports_validation_errors(
         vat_return_id=vat_return.id,
         environment="test",
         transport="eric",
+        requested_by="pytest",
         config=config,
     )
     assert preflight["ok"] is False
@@ -803,6 +818,7 @@ def test_elster_eric_preflight_reports_validation_errors(
         vat_return_id=vat_return.id,
         environment="test",
         transport="eric",
+        requested_by="pytest",
         config=config,
     )
     assert missing["elster_xml"] == {
@@ -814,6 +830,7 @@ def test_elster_eric_preflight_reports_validation_errors(
 
 def test_elster_eric_rejects_annual_return_for_now(session: Session, tmp_path: Path) -> None:
     company = _seed(session)
+    _acknowledge_notices(session)
     _seed_bookings(session, company)
     vat_return = save_vat_return(
         session=session, company_id=company.id, period_label="2026", changed_by="pytest"
@@ -833,6 +850,7 @@ def test_elster_eric_failed_result_keeps_vat_return_open(
     session: Session, tmp_path: Path
 ) -> None:
     company = _seed(session)
+    _acknowledge_notices(session)
     _seed_bookings(session, company)
     vat_return = save_vat_return(
         session=session,

@@ -8,6 +8,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Pflichthinweise mit Bestätigung
+- **Neu:** Jeder Benutzer bestätigt vor der ersten Nutzung von ERiC die Hinweise zu Datenschutz, Protokolldateien und
+  Datensicherung sowie das Datenschutzschreiben der Steuerverwaltung (Umsatzsteuer → ELSTER-Hinweise, REST
+  `/elster/notices`, MCP `get_elster_notices`/`acknowledge_elster_notices`). Vorher sind Prüfung und Übermittlung mit
+  ERiC für ihn gesperrt; die Testübermittlung ohne ERiC bleibt frei. Migration 0073.
+- **Neu:** Overlay `docker-compose.eric.yml` bindet die ERiC-Bibliothek vom Host nur lesend in den App-Container ein.
+
 ### ELSTER: Produktname zur Hersteller-ID
 - **Geändert:** Der ELSTER-Datensatz nennt als Produkt „unikin OpenBuchhaltung“; unter diesem Namen ist die
   Hersteller-ID zugeteilt. Eine UStVA mit Testmerker und Testzertifikat hat der ELSTER-Server angenommen.

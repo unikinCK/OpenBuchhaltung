@@ -6141,6 +6141,46 @@ TOOLS: list[ToolSpec] = [
         arg_location="query",
     ),
     ToolSpec(
+        name="get_elster_notices",
+        description=(
+            "Liefert die Pflichthinweise zu ELSTER/ERiC (Datenschutz, Protokolldateien, "
+            "Datensicherung, Datenschutzschreiben der Steuerverwaltung) im Wortlaut und ob der "
+            "angemeldete Benutzer die aktuelle Fassung bestätigt hat. Ohne Bestätigung sind "
+            "Prüfung und Übermittlung mit transport=eric gesperrt."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="GET",
+        path="/elster/notices",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="acknowledge_elster_notices",
+        description=(
+            "Hält fest, dass der angemeldete Benutzer die ELSTER-Hinweise gelesen hat. Nur "
+            "aufrufen, nachdem die Person alle Texte aus get_elster_notices vollständig gezeigt "
+            "bekommen und die Kenntnisnahme selbst ausdrücklich bestätigt hat; nie von sich aus. "
+            "Im KI-Chat gesperrt."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "version": {
+                    "type": "string",
+                    "description": "Fassung (version) aus get_elster_notices.",
+                },
+                "confirmed": {
+                    "type": "boolean",
+                    "description": "true, wenn die Person die Kenntnisnahme bestätigt hat.",
+                },
+            },
+            "required": ["version", "confirmed"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/elster/notices/acknowledge",
+        arg_location="json",
+    ),
+    ToolSpec(
         name="get_company_elster_certificate",
         description=(
             "Zeigt das ELSTER-Zertifikat einer Gesellschaft: Name, Inhaber, Gültigkeit, "
