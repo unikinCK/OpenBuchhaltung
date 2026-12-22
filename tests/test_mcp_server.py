@@ -97,6 +97,9 @@ EXPECTED_TOOL_NAMES = {
     "get_company_elster_certificate",
     "set_company_elster_certificate",
     "clear_company_elster_certificate",
+    "list_elster_postbox",
+    "fetch_elster_postbox",
+    "confirm_elster_postbox",
     "submit_vat_return_elster",
     "submit_vat_annual_return_elster",
     "get_payroll_readiness",
@@ -2479,3 +2482,7 @@ def test_export_datev_csv_tool_exports_one_fiscal_year(tmp_path: Path) -> None:
     )
     header = month["content"][0]["text"].split("\r\n")[0].split(";")
     assert header[12:16] == ["20260101", "4", "20260501", "20260531"]
+
+
+def test_every_tool_passes_its_arguments_in_a_known_way() -> None:
+    assert {tool.arg_location for tool in TOOLS} == {"none", "query", "json"}

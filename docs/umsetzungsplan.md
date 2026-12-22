@@ -484,7 +484,8 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       ELSTER-Server angenommen [22.12.2026]. Pflichthinweise aus dem
       ERiC-Lizenzvertrag mit Bestätigung je Benutzer [Migration 0073].
       Prüfen und Senden in der Oberfläche, echte Meldung nur einmal.
-      USt-Jahreserklärung 2023–2026 über ERiC [Migration 0074].)*
+      USt-Jahreserklärung 2023–2026 über ERiC [Migration 0074].
+      Bescheide und Schreiben aus dem ELSTER-Postfach als Belege [Migration 0075].)*
 - [x] **Gewerbesteuer** *(Sprint AC: GewSt-Erklärung und
       Vorauszahlungsanpassung als festhaltbare Ertragsteuer-Snapshots.
       Berechnung startet beim GuV-Jahresergebnis, nimmt strukturierte

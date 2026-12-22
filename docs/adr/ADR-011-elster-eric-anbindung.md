@@ -88,6 +88,13 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    Voranmeldungen (Kennzahl 10) gibt es noch nicht, sie gehen über Mein ELSTER. ERiC-Testfälle ändern den Status
    der UStVA nicht. Bleibt nach einem Timeout offen, ob die Meldung ankam, gilt der Versuch als fehlgeschlagen;
    vor einem neuen Versuch ist in Mein ELSTER nachzusehen.
+11. **Dokumente aus dem ELSTER-Postfach** (Migration 0075). `app.services.elster_postbox` fragt mit ERiC an
+   (Verfahren `ElsterDatenabholung` 32), lädt die Dateien im Runner mit `libotto` aus demselben ERiC-Paket und legt
+   sie als Belege ab. Erst nach dem Commit wird der Empfang bestätigt: ELSTER verlangt das binnen 24 Stunden, und eine
+   Bestätigung ohne gespeicherten Beleg könnte ein Dokument verlieren. Offene Bestätigungen holt der nächste Abruf nach.
+   Ein Zertifikat sieht unter Umständen auch fremde oder private Dokumente. Deshalb wird nur geladen, was die
+   Steuernummer der Gesellschaft trägt; andere Steuernummern werden nur gezählt, unklare Fälle entscheidet ein Mensch.
+   Reine Datensätze (z. B. `ESB`, `USB`) werden nicht angefragt.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -95,6 +102,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   Tests weiter; der Integrationstest läuft nur mit `OBH_TEST_ERIC_LIBRARY`.
 - Die erste Testübermittlung (UStVA 2026, Testfinanzamt, Testzertifikat, Testmerker) hat der ELSTER-Server am
   22.12.2026 fehlerfrei angenommen; gesendet wurde mit der macOS-Bibliothek über den ERiC-Transport der App.
+- Abruf, Download und Empfangsbestätigung liefen am 22.12.2026 mit dem amtlichen Testzertifikat gegen das
+  ELSTER-Testpostfach (macOS-Bibliothek).
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
@@ -103,6 +112,7 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - Berichtigte Voranmeldung (Kennzahl 10).
+  - Automatischer Abruf des ELSTER-Postfachs und Erinnerung an offene Empfangsbestätigungen.
   - Zusammenfassende Meldung, Lohnsteuer-Anmeldung.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.

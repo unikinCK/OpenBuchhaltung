@@ -8,6 +8,16 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Bescheide und Schreiben abrufen
+- **Neu:** Steuern & Berichte → „ELSTER-Postfach“ ruft Bescheide und Schreiben der Finanzverwaltung ab und legt sie als
+  Belege mit der Kategorie „Steuerbescheid / Finanzamt“ ab (wird beim ersten Dokument angelegt). Danach bestätigt
+  OpenBuchhaltung ELSTER den Empfang; fehlgeschlagene Bestätigungen holt der nächste Abruf nach. Auch per REST
+  (`/companies/<id>/elster-postbox`) und MCP (`fetch_elster_postbox`), im KI-Chat gesperrt. Migration 0075.
+- **Neu:** Übernommen wird nur, was die Steuernummer der Gesellschaft trägt. Dokumente anderer Steuernummern werden nicht
+  geladen; ohne vergleichbare Steuernummer (z. B. Bescheide der Gemeinde) entscheidet der Benutzer.
+- **Hinweis:** Bescheide kommen nur elektronisch, wenn in Mein ELSTER zugestimmt wurde. Mit `ELSTER_ENVIRONMENT=test`
+  fragt der Abruf nur das Testpostfach ab.
+
 ### ELSTER: USt-Jahreserklärung
 - **Neu:** Die festgehaltene USt-Jahreserklärung lässt sich mit ERiC prüfen und an ELSTER senden (Jahre 2023 bis 2026),
   in der Oberfläche, per REST und MCP. Die Seite zeigt alle Werte, die ELSTER erhält, und schlägt das Vorauszahlungssoll

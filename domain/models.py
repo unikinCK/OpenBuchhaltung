@@ -1623,6 +1623,51 @@ class ElsterNoticeAcknowledgement(Base):
     )
 
 
+class ElsterPostboxItem(Base):
+    """Dokument aus dem ELSTER-Postfach einer Gesellschaft (ADR-011).
+
+    ``stored``: als Beleg abgelegt; ELSTER erwartet die Bestätigung binnen 24 Stunden, offen ist
+    sie, solange ``confirmed_at`` leer ist. ``review``: Steuernummer fehlt oder ist nicht
+    vergleichbar, ein Mensch entscheidet über die Übernahme. ``message``: Nachricht ohne Datei.
+    """
+
+    __tablename__ = "elster_postbox_item"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "external_id", name="uq_elster_postbox_item_company_external"
+        ),
+        CheckConstraint(
+            "status IN ('stored', 'review', 'message')",
+            name="ck_elster_postbox_item_status_known",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    external_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    environment: Mapped[str] = mapped_column(String(20), nullable=False)
+    document_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    tax_number: Mapped[str | None] = mapped_column(String(20))
+    document_date: Mapped[date | None] = mapped_column(Date)
+    available_until: Mapped[date | None] = mapped_column(Date)
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    document_ids: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fetched_by: Mapped[str | None] = mapped_column(String(120))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirm_error: Mapped[str | None] = mapped_column(String(300))
+
+
 class ElsterSubmission(Base):
     """Protokollierte ELSTER-Übermittlung bzw. Testübermittlung."""
 

@@ -6255,6 +6255,60 @@ TOOLS: list[ToolSpec] = [
         arg_location="none",
     ),
     ToolSpec(
+        name="list_elster_postbox",
+        description=(
+            "Listet die aus dem ELSTER-Postfach bekannten Dokumente einer Gesellschaft, ohne "
+            "ELSTER abzufragen: stored (als Beleg abgelegt, document_ids), review (Steuernummer "
+            "unklar, wartet auf Übernahme), message (Nachricht ohne Datei)."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="GET",
+        path="/companies/{company_id}/elster-postbox",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="fetch_elster_postbox",
+        description=(
+            "Ruft neue Bescheide und Schreiben aus dem ELSTER-Postfach ab, legt sie als Belege ab "
+            "und bestätigt ELSTER den Empfang. Dokumente anderer Steuernummern werden nicht "
+            "geladen; ohne vergleichbare Steuernummer warten sie als review. Diese nur mit "
+            "take_over_ids übernehmen, wenn ein Mensch die Zuordnung bestätigt hat. Ist "
+            "remaining größer 0, erneut aufrufen."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "include_fetched": {
+                    "type": "boolean",
+                    "description": "Auch schon anderswo abgeholte Dokumente.",
+                    "default": False,
+                },
+                "take_over_ids": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "IDs aus list_elster_postbox mit status=review; nur diese.",
+                },
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/companies/{company_id}/elster-postbox/fetch",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="confirm_elster_postbox",
+        description=(
+            "Holt nur ausstehende Empfangsbestätigungen an ELSTER nach (Frist: 24 Stunden nach "
+            "dem Abruf)."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="POST",
+        path="/companies/{company_id}/elster-postbox/confirm",
+        arg_location="none",
+    ),
+    ToolSpec(
         name="submit_vat_return_elster",
         description=(
             "Übermittelt eine festgehaltene UStVA über die ELSTER-Transportkante. "

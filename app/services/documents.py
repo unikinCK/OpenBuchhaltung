@@ -60,9 +60,10 @@ class DocumentFileMetadata:
 # Erfassungswege eines Belegs (``Document.capture_source``). Über die API wählbar sind
 # nur ``API_CAPTURE_SOURCES``; ``web`` und ``einvoice`` setzt die Weboberfläche selbst,
 # ``sales_invoice`` das Ausstellen einer Ausgangsrechnung, ``signature`` das unterschriebene
-# PDF aus Documenso.
+# PDF aus Documenso, ``elster`` der Abruf aus dem ELSTER-Postfach.
 CAPTURE_SOURCE_SALES_INVOICE = "sales_invoice"
 CAPTURE_SOURCE_SIGNATURE = "signature"
+CAPTURE_SOURCE_ELSTER = "elster"
 CAPTURE_SOURCE_LABELS = {
     "web": "Weboberfläche",
     "api": "API",
@@ -71,6 +72,7 @@ CAPTURE_SOURCE_LABELS = {
     "mobile_share": "iOS-Teilen",
     CAPTURE_SOURCE_SALES_INVOICE: "Ausgangsrechnung",
     CAPTURE_SOURCE_SIGNATURE: "Unterschrieben",
+    CAPTURE_SOURCE_ELSTER: "ELSTER-Postfach",
 }
 API_CAPTURE_SOURCES = ("api", "mobile_scan", "mobile_share")
 MOBILE_CAPTURE_SOURCES = ("mobile_scan", "mobile_share")
