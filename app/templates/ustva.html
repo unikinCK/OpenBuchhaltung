@@ -299,7 +299,7 @@
                 <td><strong>{{ item.period_label }}</strong></td>
                 <td>{{ item.date_from | datum }}</td>
                 <td>{{ item.date_to | datum }}</td>
-                <td>{{ item.status }}</td>
+                <td>{{ item.status_label }}</td>
                 <td class="num">
                   {% for kz in item.kennzahlen %}{% if kz.kennziffer == "83" %}{{ kz.amount | betrag }}{% endif %}{% endfor %}
                 </td>
@@ -338,6 +338,9 @@
                 </td>
                 <td>{{ item.created_at | datum_zeit }} ({{ item.created_by }})</td>
                 <td>
+                  {% if elster_readiness.eric_validation_available and item.declaration_type != "annual" %}
+                  <a class="button-secondary btn-sm" href="{{ url_for('main.elster_send_page', vat_return_id=item.id) }}">Mit ELSTER prüfen und senden</a>
+                  {% else %}
                   <form method="post" action="{{ url_for('main.preflight_vat_return_elster_action', vat_return_id=item.id) }}" style="display:inline">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
                     <button type="submit">Preflight</button>
@@ -346,6 +349,7 @@
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
                     <button type="submit">ELSTER-Test</button>
                   </form>
+                  {% endif %}
                 </td>
               </tr>
             {% endfor %}

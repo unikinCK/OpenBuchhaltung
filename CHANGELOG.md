@@ -8,6 +8,14 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Prüfen und Senden in der Oberfläche
+- **Neu:** Festgehaltene UStVA lassen sich in der Oberfläche mit ERiC prüfen und nach Bestätigung an ELSTER senden
+  (Umsatzsteuer → „Mit ELSTER prüfen und senden“). Die Seite zeigt Werte, Prüfergebnis, Umgebung und alle Versuche mit
+  Protokoll. Ohne ERiC und für die USt-Jahreserklärung bleibt die Simulation.
+- **Geändert:** Echte Meldungen sendet nur eine Instanz mit `ELSTER_ENVIRONMENT=production`, und jede festgehaltene
+  UStVA nur einmal. Das gilt auch für REST und MCP.
+- **Geändert:** Ein ERiC-Testfall setzt die UStVA nicht mehr auf „übermittelt“; die Übersicht zeigt „nur getestet“.
+
 ### ELSTER: Pflichthinweise mit Bestätigung
 - **Neu:** Jeder Benutzer bestätigt vor der ersten Nutzung von ERiC die Hinweise zu Datenschutz, Protokolldateien und
   Datensicherung sowie das Datenschutzschreiben der Steuerverwaltung (Umsatzsteuer → ELSTER-Hinweise, REST

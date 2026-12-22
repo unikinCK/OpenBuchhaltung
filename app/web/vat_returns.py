@@ -15,14 +15,16 @@ from flask import (
     url_for,
 )
 
-from app.auth import current_user
+from app.auth import WRITE_ROLES, current_user
 from app.services.elster import (
+    ALREADY_FILED_MESSAGE,
     ElsterError,
     ElsterNoticeRequiredError,
     elster_payload_filename,
     elster_payload_hash_matches,
     elster_readiness,
     elster_submission_summary,
+    filed_submission,
     get_elster_submission,
     list_elster_submissions,
     preflight_vat_return,
@@ -34,6 +36,7 @@ from app.services.elster_certificates import (
     serialize_company_elster_certificate,
 )
 from app.services.elster_notices import (
+    NOTICE_REQUIRED_MESSAGE,
     ElsterNoticeError,
     acknowledge_notices,
     elster_notices,
@@ -61,6 +64,67 @@ from app.web.helpers import (
     get_session_factory,
     require_company_access,
 )
+from domain.models import VatReturn
+
+# Meldungen des ELSTER-Dienstes, die ein Benutzer der Oberfläche verstehen muss.
+ELSTER_ERROR_TEXTS = {
+    "Production ELSTER is not ready.": (
+        "Für echte Meldungen fehlt noch etwas, siehe Umsatzsteuer → ELSTER-Konfiguration."
+    ),
+    "Production submissions require ELSTER_ENVIRONMENT=production.": (
+        "Diese Instanz läuft im Testmodus und gibt keine echten Meldungen ab."
+    ),
+    "ERiC library is not configured.": "ERiC ist auf dieser Instanz nicht eingerichtet.",
+    "ERiC command is not configured.": "ERiC ist auf dieser Instanz nicht eingerichtet.",
+    "ELSTER certificate is not configured.": "Es ist kein ELSTER-Zertifikat hinterlegt.",
+    "The company's ELSTER certificate has expired.": (
+        "Das ELSTER-Zertifikat der Gesellschaft ist abgelaufen."
+    ),
+    "ERiC command timed out.": (
+        "ERiC hat nicht rechtzeitig geantwortet. Ob die Meldung angekommen ist, ist offen: "
+        "Bitte vor einem neuen Versuch in Mein ELSTER nachsehen."
+    ),
+}
+# Flash-Meldungen liegen im Session-Cookie; das vollständige Protokoll steht auf der Seite.
+MAX_FLASH_LENGTH = 400
+
+
+def _elster_error_text(message: str) -> str:
+    text = ELSTER_ERROR_TEXTS.get(message, message)
+    return text if len(text) <= MAX_FLASH_LENGTH else text[:MAX_FLASH_LENGTH] + " …"
+
+
+def _flash_submission_result(submission) -> None:
+    """Ergebnis eines Versuchs; ELSTER kann ablehnen, ohne dass ein Fehler geworfen wird."""
+    if submission.status != "transmitted":
+        flash(
+            "ELSTER hat die Meldung nicht angenommen: "
+            f"{_elster_error_text(submission.response_protocol or '')}",
+            "error",
+        )
+    elif submission.transport != "eric":
+        flash(f"ELSTER-Testübermittlung protokolliert: {submission.transfer_ticket}", "success")
+    elif submission.environment == "production":
+        flash(
+            f"Das Finanzamt hat die Meldung erhalten. Transferticket: {submission.transfer_ticket}",
+            "success",
+        )
+    else:
+        flash(
+            "ELSTER hat die Testmeldung angenommen. Beim Finanzamt gilt sie nicht als abgegeben. "
+            f"Transferticket: {submission.transfer_ticket}",
+            "success",
+        )
+
+
+def _transmission_label(status: str, submissions) -> str:
+    """Was mit dem Snapshot passiert ist; Tests zählen nicht als Abgabe."""
+    accepted = [item for item in submissions if item.status == "transmitted"]
+    if any(item.environment == "production" for item in accepted):
+        return "übermittelt"
+    if accepted:
+        return "nur getestet"
+    return "übermittelt" if status == "uebermittelt" else "erstellt"
 
 
 def _selected_period_label() -> str:
@@ -155,6 +219,11 @@ def vat_returns_page():
             except ElsterError as exc:
                 elster_filter_error = str(exc)
                 submissions = []
+            all_by_return = {}
+            for submission in list_elster_submissions(
+                session=session, company_id=selected_company_id
+            ):
+                all_by_return.setdefault(submission.vat_return_id, []).append(submission)
             submissions_by_return = {}
             for submission in submissions:
                 submission.payload_hash_valid = elster_payload_hash_matches(submission)
@@ -172,7 +241,9 @@ def vat_returns_page():
                     "declaration_type": vat_return_kind_from_label(item.period_label),
                     "date_from": item.date_from,
                     "date_to": item.date_to,
-                    "status": item.status,
+                    "status_label": _transmission_label(
+                        item.status, all_by_return.get(item.id, [])
+                    ),
                     "created_at": item.created_at,
                     "created_by": item.created_by,
                     "kennzahlen": item.kennzahlen,
@@ -253,8 +324,6 @@ def save_vat_return_action():
 def submit_vat_return_elster_test_action(vat_return_id: int):
     session_factory = get_session_factory()
     with session_factory() as session:
-        from domain.models import VatReturn
-
         vat_return = session.get(VatReturn, vat_return_id)
         if vat_return is None:
             flash("UStVA wurde nicht gefunden.", "error")
@@ -276,16 +345,113 @@ def submit_vat_return_elster_test_action(vat_return_id: int):
                 url_for("main.vat_returns_page", company_id=company_id, period=period_label)
             )
 
-    flash(f"ELSTER-Testübermittlung protokolliert: {submission.transfer_ticket}", "success")
+    _flash_submission_result(submission)
     return redirect(url_for("main.vat_returns_page", company_id=company_id, period=period_label))
+
+
+def _scoped_vat_return(session, vat_return_id: int) -> VatReturn:
+    vat_return = session.get(VatReturn, vat_return_id)
+    if vat_return is None:
+        abort(404)
+    require_company_access(session, vat_return.company_id)
+    return vat_return
+
+
+@main_bp.get("/ustva/<int:vat_return_id>/elster-senden")
+def elster_send_page(vat_return_id: int):
+    """Prüft den Snapshot mit ERiC (lokal, ohne Senden) und bietet das Senden an."""
+    with get_session_factory()() as session:
+        vat_return = _scoped_vat_return(session, vat_return_id)
+        if eric_notice_missing(session, changed_by(), current_app.config):
+            flash(NOTICE_REQUIRED_MESSAGE, "warning")
+            return redirect(url_for("main.elster_notices_page"))
+        environment = elster_readiness(current_app.config)["environment"]
+        result = preflight_vat_return(
+            session=session,
+            vat_return_id=vat_return.id,
+            environment=environment,
+            transport="eric",
+            requested_by=changed_by(),
+            config=current_app.config,
+        )
+        readiness = result["readiness"]
+        validation = result["eric_validation"] or {}
+        findings = validation.get("findings") or []
+        already_sent = filed_submission(session, vat_return)
+        # Fehlendes Zertifikat und frühere Abgabe haben auf der Seite einen eigenen Platz.
+        own_place = {"ERiC transport is not configured.", ALREADY_FILED_MESSAGE}
+        problems = [
+            ELSTER_ERROR_TEXTS.get(error, error)
+            for error in result["errors"]
+            if error not in own_place
+            and not (findings and error.startswith("ERiC-Prüfung fehlgeschlagen"))
+        ] + findings
+        if not readiness["eric_validation_available"]:
+            problems.append(ELSTER_ERROR_TEXTS["ERiC library is not configured."])
+        user = current_user()
+        return render_template(
+            "elster_senden.html",
+            vat_return=vat_return,
+            company=vat_return.company,
+            display_name=vat_return_display_name(vat_return.period_label),
+            environment=environment,
+            production=environment == "production",
+            validated=validation.get("status") == "validated",
+            problems=problems,
+            certificate_missing=not readiness["certificate_exists"],
+            certificate_name=readiness["certificate_alias"] or "Zertifikat der Instanz",
+            can_send=result["ok"] and validation.get("status") == "validated",
+            can_write=user is None or user["role"] in WRITE_ROLES,
+            already_sent=already_sent,
+            submissions=[
+                item
+                for item in list_elster_submissions(
+                    session=session,
+                    company_id=vat_return.company_id,
+                    vat_return_id=vat_return.id,
+                )
+                if item.transport == "eric"
+            ],
+        )
+
+
+@main_bp.post("/ustva/<int:vat_return_id>/elster-senden")
+def elster_send_action(vat_return_id: int):
+    page = redirect(url_for("main.elster_send_page", vat_return_id=vat_return_id))
+    with get_session_factory()() as session:
+        vat_return = _scoped_vat_return(session, vat_return_id)
+        environment = elster_readiness(current_app.config)["environment"]
+        if request.form.get("confirmed") != "1":
+            flash("Bitte bestätigen Sie das Senden.", "error")
+            return page
+        if request.form.get("environment") != environment:
+            # Bestätigt wurde Test oder Echtbetrieb; dazwischen darf nichts wechseln.
+            flash("Die ELSTER-Umgebung hat sich geändert. Bitte erneut bestätigen.", "error")
+            return page
+        try:
+            submission = submit_vat_return(
+                session=session,
+                vat_return_id=vat_return.id,
+                environment=environment,
+                transport="eric",
+                changed_by=changed_by(),
+                config=current_app.config,
+            )
+        except ElsterNoticeRequiredError as exc:
+            flash(str(exc), "warning")
+            return redirect(url_for("main.elster_notices_page"))
+        except ElsterError as exc:
+            # Protokollierte Versuche tragen den eigentlichen Fehler als Ursache.
+            flash(f"Nicht übermittelt: {_elster_error_text(str(exc.__cause__ or exc))}", "error")
+            return page
+        _flash_submission_result(submission)
+    return page
 
 
 @main_bp.post("/ustva/<int:vat_return_id>/elster-preflight")
 def preflight_vat_return_elster_action(vat_return_id: int):
     session_factory = get_session_factory()
     with session_factory() as session:
-        from domain.models import VatReturn
-
         vat_return = session.get(VatReturn, vat_return_id)
         if vat_return is None:
             flash("UStVA wurde nicht gefunden.", "error")
@@ -349,7 +515,7 @@ def retry_elster_submission_action(submission_id: int):
                 url_for("main.vat_returns_page", company_id=company_id, period=period_label)
             )
 
-    flash(f"ELSTER-Retry protokolliert: {retry.transfer_ticket}", "success")
+        _flash_submission_result(retry)
     return redirect(url_for("main.vat_returns_page", company_id=company_id, period=period_label))
 
 

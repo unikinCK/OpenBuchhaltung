@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}{{ display_name }} {{ vat_return.period_label }} über ELSTER – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ display_name }} {{ vat_return.period_label }} über ELSTER</h1>
+      <p class="page-subtitle">{{ company.name }} · {{ vat_return.date_from | datum }} bis {{ vat_return.date_to | datum }}</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page', company_id=company.id, period=vat_return.period_label) }}">Zurück zur Umsatzsteuer</a>
+    </div>
+  </div>
+
+  <ul class="flash-list">
+    {% if production %}
+      <li class="warning"><strong>Echtbetrieb:</strong> Senden gibt die Meldung verbindlich beim Finanzamt ab.</li>
+    {% else %}
+      <li class="info"><strong>Testmodus:</strong> Die Meldung trägt den Testmerker. ELSTER nimmt sie nur zum Testen an, beim Finanzamt gilt sie nicht als abgegeben.</li>
+    {% endif %}
+  </ul>
+
+  <section class="card">
+    <h2>Festgehaltene Werte</h2>
+    <table>
+      <thead><tr><th>Kennziffer</th><th>Bezeichnung</th><th class="num">Betrag</th></tr></thead>
+      <tbody>
+        {% for row in vat_return.kennzahlen %}
+          <tr{% if row.kennziffer == "83" %} style="font-weight:bold;"{% endif %}>
+            <td>{{ row.kennziffer }}</td>
+            <td>{{ row.label }}</td>
+            <td class="num">{{ row.amount | betrag }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+  </section>
+
+  <section class="card" id="pruefung">
+    <h2>Prüfung mit ERiC</h2>
+    {% if validated %}
+      <p><span class="badge badge-success">fehlerfrei</span> ERiC hat den Datensatz auf dem Server geprüft. Gesendet wurde nichts.</p>
+    {% else %}
+      <p><span class="badge badge-danger">nicht bestanden</span> So lässt sich die Meldung nicht senden.</p>
+    {% endif %}
+    {% if problems %}
+      <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if certificate_missing %}
+      <p>Zum Senden fehlt ein gültiges ELSTER-Zertifikat. Sie hinterlegen es mit PIN in den <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}#elster-zertifikat">Firmendaten</a>.</p>
+    {% endif %}
+    <a class="button-secondary btn-sm" href="{{ url_for('main.elster_send_page', vat_return_id=vat_return.id) }}">Erneut prüfen</a>
+  </section>
+
+  <section class="card" id="senden">
+    <h2>Senden</h2>
+    {% if already_sent %}
+      <p><span class="badge badge-success">übermittelt</span> Diese Meldung ist am {{ already_sent.submitted_at | datum_zeit }} beim Finanzamt eingegangen, Transferticket {{ already_sent.transfer_ticket }}. Eine berichtigte Meldung geben Sie in Mein ELSTER ab.</p>
+    {% elif not can_send %}
+      <p class="muted">Senden ist möglich, sobald die Prüfung bestanden ist und nichts mehr fehlt.</p>
+    {% elif not can_write %}
+      <p class="muted">Ihre Rolle darf prüfen, aber nicht senden.</p>
+    {% else %}
+      <p>Zertifikat: {{ certificate_name }}</p>
+      <form method="post" action="{{ url_for('main.elster_send_action', vat_return_id=vat_return.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="environment" value="{{ environment }}" />
+        <label class="check"><input type="checkbox" name="confirmed" value="1" required />
+          {% if production %}Ich habe die Werte geprüft und gebe die Meldung verbindlich beim Finanzamt ab.{% else %}Ich sende diese Meldung als Test an ELSTER.{% endif %}</label>
+        <button type="submit">{% if production %}Verbindlich an das Finanzamt senden{% else %}Als Test an ELSTER senden{% endif %}</button>
+      </form>
+    {% endif %}
+  </section>
+
+  {% if submissions %}
+    <section class="card" id="protokoll">
+      <h2>Bisherige Versuche</h2>
+      {% for submission in submissions %}
+        <div class="submission-history-item">
+          <strong>{{ submission.created_at | datum_zeit }}</strong>
+          {% if submission.status == "transmitted" %}<span class="badge badge-success">angenommen</span>{% else %}<span class="badge badge-danger">fehlgeschlagen</span>{% endif %}
+          <span class="badge">{{ "Echt" if submission.environment == "production" else "Test" }}</span>
+          <div class="muted">{{ submission.created_by }}{% if submission.transfer_ticket %} · Transferticket {{ submission.transfer_ticket }}{% endif %}</div>
+          <details><summary>Protokoll</summary><pre>{{ submission.response_protocol }}</pre></details>
+          <a href="{{ url_for('main.download_elster_payload_action', submission_id=submission.id) }}">Datensatz (XML)</a>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+{% endblock %}
