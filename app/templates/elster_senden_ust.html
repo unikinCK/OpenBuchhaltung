@@ -1,0 +1,68 @@
+{% extends "elster_senden.html" %}
+
+{% block values %}
+  <section class="card">
+    <h2>Festgehaltene Werte</h2>
+    <table>
+      <thead><tr><th>Kennziffer</th><th>Bezeichnung</th><th class="num">Betrag</th></tr></thead>
+      <tbody>
+        {% for row in record.kennzahlen %}
+          <tr{% if row.kennziffer == "83" %} style="font-weight:bold;"{% endif %}>
+            <td>{{ row.kennziffer }}</td>
+            <td>{{ row.label }}</td>
+            <td class="num">{{ row.amount | betrag }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+  </section>
+
+  {% if is_annual %}
+    <section class="card" id="angaben">
+      <h2>Angaben für die Jahreserklärung</h2>
+      <form method="get" action="{{ send_url }}#angaben">
+        <label>Vorauszahlungssoll in Euro
+          <input type="text" name="advance_payments" inputmode="decimal" required value="{{ annual.inputs.advance_payments | betrag if annual else request.args.get('advance_payments', '') }}" />
+        </label>
+        <p class="muted">Summe aller Vorauszahlungen, die Sie für {{ record.period_label }} beim Finanzamt angemeldet haben; 0,00, wenn es keine gab.
+          {% if annual %}
+            {% if annual.advance_payments_proposal.periods %}
+              In OpenBuchhaltung festgehalten: {{ annual.advance_payments_proposal.amount | betrag }} € aus {{ annual.advance_payments_proposal.periods | join(", ") }}{% if not annual.advance_payments_proposal.complete %}. <strong>Das deckt nicht das ganze Jahr ab.</strong>{% else %}.{% endif %}
+            {% else %}
+              In OpenBuchhaltung ist für dieses Jahr keine Voranmeldung festgehalten.
+            {% endif %}
+          {% endif %}</p>
+        {% if "43" in tax_free_codes %}
+          <label>Davon Ausfuhrlieferungen (aus Kennziffer 43) in Euro
+            <input type="text" name="export_sales" inputmode="decimal" required value="{{ annual.inputs.export_sales | betrag if annual and annual.inputs.export_sales else request.args.get('export_sales', '') }}" />
+          </label>
+          <p class="muted">Lieferungen in Drittländer nach § 4 Nr. 1a UStG. Der Rest wird als Umsatz nach § 4 Nr. 2 bis 7 UStG gemeldet.</p>
+        {% endif %}
+        {% if "48" in tax_free_codes %}
+          <label>Befreiungsvorschrift (zu Kennziffer 48)
+            <input type="text" name="tax_free_rule" maxlength="40" required placeholder="§ 4 Nr. 12" value="{{ request.args.get('tax_free_rule', '') }}" />
+          </label>
+          <p class="muted">Zum Beispiel § 4 Nr. 12 für Vermietung oder § 4 Nr. 8a für Kreditzinsen. Bei mehreren Vorschriften bitte Mein ELSTER verwenden.</p>
+        {% endif %}
+        <button type="submit" class="button-secondary">Übernehmen und prüfen</button>
+      </form>
+      {% if annual and annual.rows %}
+        <h3>Diese Werte erhält ELSTER</h3>
+        <table>
+          <thead><tr><th>Bezeichnung</th><th class="num">Betrag</th></tr></thead>
+          <tbody>
+            {% for row in annual.rows %}
+              <tr{% if loop.last %} style="font-weight:bold;"{% endif %}><td>{{ row.label }}</td><td class="num">{{ row.amount | betrag }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if annual.tax_deviation | float != 0 %}
+          <p class="muted">Die Steuer rechnet sich hier aus den vollen Euro der Bemessungsgrundlagen. Sie weicht deshalb um {{ annual.tax_deviation | betrag }} € von der gebuchten Umsatzsteuer ab.</p>
+        {% endif %}
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}
+
+{% block recheck %}{% if not is_annual %}{{ super() }}{% endif %}{% endblock %}

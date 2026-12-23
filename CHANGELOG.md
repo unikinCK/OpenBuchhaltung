@@ -8,6 +8,17 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Zusammenfassende Meldung
+- **Neu:** Die Zusammenfassende Meldung lässt sich je Monat, Quartal oder Jahr festhalten, mit ERiC prüfen, als Test
+  senden und verbindlich an das Bundeszentralamt für Steuern übermitteln (Umsatzsteuer → „Mit ELSTER prüfen und
+  senden“, REST `/zm-returns` und `/elster/zm/…`, MCP `create_zm_return`, `list_zm_returns`,
+  `preflight_zm_return_elster`, `submit_zm_return_elster`). Transferticket und Protokoll werden gespeichert, der
+  Prüferexport enthält die Meldungen. Migration 0076.
+- **Neu:** Fehlende oder falsch aufgebaute USt-IdNrn. nennt OpenBuchhaltung vor dem Festhalten, unschlüssige zeigt die
+  Prüfung als Hinweis. Bis zur Abgabe ersetzt eine neue Fassung die alte.
+- **Geändert:** Die ZM meldet griechische Kunden mit dem Länderkennzeichen `EL`.
+- **Hinweis:** Berichtigte Meldungen und die Anzeige der monatlichen Abgabe gehören weiter in Mein ELSTER.
+
 ### ELSTER: Testversand im Echtbetrieb
 - **Neu:** Auf der Seite „Mit ELSTER prüfen und senden“ gibt es im Echtbetrieb zusätzlich „Als Test senden“. Die Meldung
   geht mit Testmerker und dem Zertifikat der Gesellschaft an ELSTER, wird dort sofort gelöscht und zählt nicht als

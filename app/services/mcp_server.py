@@ -161,6 +161,35 @@ def _with_download_link(schema: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _zm_elster_schema() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "zm_return_id": {
+                "type": "integer",
+                "description": "ID aus create_zm_return oder list_zm_returns.",
+            },
+            "environment": {
+                "type": "string",
+                "description": "test (mit Testmerker, keine Abgabe, auch im Echtbetrieb) oder "
+                "production (verbindlich); mock nur mit test.",
+                "default": "test",
+            },
+            "transport": {
+                "type": "string",
+                "description": "mock oder eric.",
+                "default": "mock",
+            },
+            "certificate_alias": {
+                "type": "string",
+                "description": "Optionaler Zertifikats-/Schlüssel-Alias.",
+            },
+        },
+        "required": ["zm_return_id"],
+        "additionalProperties": False,
+    }
+
+
 def _annual_input_properties() -> dict[str, object]:
     return {
         "advance_payments": {
@@ -5808,7 +5837,8 @@ TOOLS: list[ToolSpec] = [
             "Kunden-USt-IdNr. und Art (L = ig. Lieferung, D = Dreiecksgeschäft, "
             "S = sonstige Leistung), Beträge in Cent und vollen Euro. 'missing' listet "
             "ZM-relevante Erlöse ohne EU-USt-IdNr. des Kunden (Partner auf der "
-            "Debitorenzeile zuordnen). Übermittlung an das BZSt erfolgt außerhalb."
+            "Debitorenzeile zuordnen). Zum Abgeben mit create_zm_return festhalten, dann "
+            "preflight_zm_return_elster und submit_zm_return_elster."
         ),
         input_schema={
             "type": "object",
@@ -5836,6 +5866,42 @@ TOOLS: list[ToolSpec] = [
         http_method="GET",
         path="/zm",
         arg_location="query",
+    ),
+    ToolSpec(
+        name="list_zm_returns",
+        description=(
+            "Listet die festgehaltenen Zusammenfassenden Meldungen einer Gesellschaft mit "
+            "Fassung, Zeilen und Status (uebermittelt = verbindlich abgegeben)."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="GET",
+        path="/zm-returns",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="create_zm_return",
+        description=(
+            "Hält die Zusammenfassende Meldung eines Zeitraums unveränderlich fest. Umsätze ohne "
+            "gültige EU-USt-IdNr. des Kunden verhindern das und werden genannt. Bis zur Abgabe "
+            "ersetzt ein erneuter Aufruf mit geänderten Werten den Stand durch eine neue Fassung."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "period": {
+                    "type": "string",
+                    "description": (
+                        "Meldezeitraum: Monat 'JJJJ-MM', Quartal 'JJJJ-Qn' oder Jahr 'JJJJ'."
+                    ),
+                },
+            },
+            "required": ["company_id", "period"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/zm-returns",
+        arg_location="json",
     ),
     ToolSpec(
         name="list_vat_returns",
@@ -6056,6 +6122,10 @@ TOOLS: list[ToolSpec] = [
                 "vat_return_id": {
                     "type": "integer",
                     "description": "Optional: nur Protokolle dieser UStVA.",
+                },
+                "zm_return_id": {
+                    "type": "integer",
+                    "description": "Optional: nur Protokolle dieser Zusammenfassenden Meldung.",
                 },
                 "status": {
                     "type": "string",
@@ -6447,6 +6517,31 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/elster/ust-jahreserklaerung/preflight",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="submit_zm_return_elster",
+        description=(
+            "Übermittelt eine festgehaltene Zusammenfassende Meldung über ELSTER an das "
+            "Bundeszentralamt für Steuern. environment=production ist verbindlich und je "
+            "Zeitraum nur einmal möglich: vorher preflight_zm_return_elster aufrufen und die "
+            "Zeilen vom Benutzer ausdrücklich bestätigen lassen."
+        ),
+        input_schema=_zm_elster_schema(),
+        http_method="POST",
+        path="/elster/zm/submit",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="preflight_zm_return_elster",
+        description=(
+            "Prüft eine festgehaltene Zusammenfassende Meldung, ohne zu senden. Mit "
+            "transport=eric prüft ERiC den amtlichen Datensatz; eric_validation.hints nennt "
+            "z. B. unschlüssige USt-IdNrn."
+        ),
+        input_schema=_zm_elster_schema(),
+        http_method="POST",
+        path="/elster/zm/preflight",
         arg_location="json",
     ),
     ToolSpec(

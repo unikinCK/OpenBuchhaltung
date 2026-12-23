@@ -182,13 +182,14 @@
     {% endif %}
   </section>
 
-  {% if selected_company_id and zm %}
-    <section class="card">
+  {% if selected_company_id and (zm or zm_returns) %}
+    <section class="card" id="zm">
       <h2>Zusammenfassende Meldung {{ period_label }}</h2>
       <p class="muted">EU-Umsätze je Kunden-USt-IdNr. aus den Erlöskonten mit ZM-Funktion
         (z. B. 8125/4125 ig. Lieferung „L“, 8336/4336 sonstige Leistung „S“); Kunde ist der
-        Geschäftspartner der Buchung. Centbeträge entfallen. Die Meldung an das BZSt erfolgt
-        über ELSTER außerhalb von OpenBuchhaltung.</p>
+        Geschäftspartner der Buchung. Centbeträge entfallen. Zum Abgeben beim Bundeszentralamt für
+        Steuern halten Sie die Meldung fest.</p>
+      {% if zm %}
       {% if zm.rows %}
         <table>
           <thead>
@@ -238,6 +239,40 @@
                 <td>{{ item.kind }}</td>
                 <td class="num">{{ item.amount | betrag }}</td>
                 <td>{{ item.reason }}{% if item.partner_name %} ({{ item.partner_name }}){% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="muted">Festhalten ist erst möglich, wenn diese Buchungen geklärt sind.</p>
+      {% elif zm.rows and zm_savable %}
+        <form method="post" action="{{ url_for('main.save_zm_return_action') }}" style="margin:1rem 0;">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+          <input type="hidden" name="period" value="{{ period_label }}" />
+          <button type="submit">Zusammenfassende Meldung {{ period_label }} festhalten</button>
+        </form>
+      {% endif %}
+      {% endif %}
+      {% if zm_returns %}
+        <h3>Festgehaltene Zusammenfassende Meldungen</h3>
+        <table>
+          <thead><tr><th>Zeitraum</th><th>Fassung</th><th>Status</th><th class="num">Zeilen</th><th>Festgehalten</th><th>Aktion</th></tr></thead>
+          <tbody>
+            {% for item in zm_returns %}
+              <tr>
+                <td><strong>{{ item.period_label }}</strong></td>
+                <td>{{ item.version }}</td>
+                <td>{{ item.status_label }}{% if item.changed %}<br /><span class="badge badge-warning">Buchungen geändert</span>
+                  <span class="muted">{% if item.filed %}Bitte berichtigen Sie die Meldung in Mein ELSTER.{% else %}Bitte erneut festhalten.{% endif %}</span>{% endif %}</td>
+                <td class="num">{{ item.rows | length }}</td>
+                <td>{{ item.created_at | datum_zeit }} ({{ item.created_by }})</td>
+                <td>
+                  {% if elster_readiness.eric_validation_available and not item.replaced %}
+                    <a class="button-secondary btn-sm" href="{{ url_for('main.zm_elster_send_page', zm_return_id=item.id) }}">Mit ELSTER prüfen und senden</a>
+                  {% elif not item.replaced %}
+                    <span class="muted">ERiC ist nicht eingerichtet</span>
+                  {% endif %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>

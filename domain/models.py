@@ -1562,6 +1562,51 @@ class VatReturn(Base):
     )
 
 
+class ZmReturn(Base):
+    """Festgehaltene Zusammenfassende Meldung (Zeilen-Snapshot je Zeitraum).
+
+    Ein Snapshot ändert sich nie. Solange der Zeitraum nicht abgegeben ist, kann eine neue
+    Fassung (``version``) ihn ersetzen, etwa nach einer korrigierten USt-IdNr.
+    """
+
+    __tablename__ = "zm_return"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "period_label", "version", name="uq_zm_return_company_period_version"
+        ),
+        CheckConstraint("date_from <= date_to", name="ck_zm_return_date_range"),
+        CheckConstraint("version >= 1", name="ck_zm_return_version_positive"),
+        CheckConstraint(
+            "status IN ('erstellt', 'uebermittelt')", name="ck_zm_return_status_known"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    # Meldezeitraum: "2026-05" (Monat), "2026-Q2" (Quartal) oder "2026" (Jahr).
+    period_label: Mapped[str] = mapped_column(String(10), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    date_from: Mapped[date] = mapped_column(Date, nullable=False)
+    date_to: Mapped[date] = mapped_column(Date, nullable=False)
+    # Zeilen wie in ``app.services.zm``: USt-IdNr., Art (L/S/D), Betrag, volle Euro, Kunde.
+    rows: Mapped[list[Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="erstellt")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    company: Mapped[Company] = relationship()
+    elster_submissions: Mapped[list[ElsterSubmission]] = relationship(
+        back_populates="zm_return", cascade="all, delete-orphan"
+    )
+
+
 class CompanyElsterCertificate(Base):
     """ELSTER-Zertifikat (Soft-PSE, .pfx) einer Gesellschaft mit PIN (ADR-011).
 
@@ -1674,8 +1719,14 @@ class ElsterSubmission(Base):
     __tablename__ = "elster_submission"
     __table_args__ = (
         CheckConstraint(
-            "procedure IN ('ustva', 'ust_jahreserklaerung')",
+            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm')",
             name="ck_elster_submission_procedure_known",
+        ),
+        # Genau eine Meldung je Übermittlung.
+        CheckConstraint(
+            "(CASE WHEN vat_return_id IS NULL THEN 0 ELSE 1 END)"
+            " + (CASE WHEN zm_return_id IS NULL THEN 0 ELSE 1 END) = 1",
+            name="ck_elster_submission_one_declaration",
         ),
         CheckConstraint(
             "environment IN ('test', 'production')",
@@ -1697,8 +1748,11 @@ class ElsterSubmission(Base):
     company_id: Mapped[int] = mapped_column(
         ForeignKey("company.id", ondelete="CASCADE"), nullable=False
     )
-    vat_return_id: Mapped[int] = mapped_column(
-        ForeignKey("vat_return.id", ondelete="CASCADE"), nullable=False
+    vat_return_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vat_return.id", ondelete="CASCADE")
+    )
+    zm_return_id: Mapped[int | None] = mapped_column(
+        ForeignKey("zm_return.id", ondelete="CASCADE"), index=True
     )
     procedure: Mapped[str] = mapped_column(String(20), nullable=False, default="ustva")
     environment: Mapped[str] = mapped_column(String(20), nullable=False, default="test")
@@ -1719,7 +1773,12 @@ class ElsterSubmission(Base):
     created_by: Mapped[str] = mapped_column(String(120), nullable=False)
 
     company: Mapped[Company] = relationship()
-    vat_return: Mapped[VatReturn] = relationship(back_populates="elster_submissions")
+    vat_return: Mapped[VatReturn | None] = relationship(back_populates="elster_submissions")
+    zm_return: Mapped[ZmReturn | None] = relationship(back_populates="elster_submissions")
+
+    @property
+    def period_label(self) -> str:
+        return (self.vat_return or self.zm_return).period_label
 
 
 class IncomeTaxReturn(Base):

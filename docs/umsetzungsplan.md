@@ -485,7 +485,9 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       ERiC-Lizenzvertrag mit Bestätigung je Benutzer [Migration 0073].
       Prüfen und Senden in der Oberfläche, echte Meldung nur einmal.
       USt-Jahreserklärung 2023–2026 über ERiC [Migration 0074].
-      Bescheide und Schreiben aus dem ELSTER-Postfach als Belege [Migration 0075].)*
+      Bescheide und Schreiben aus dem ELSTER-Postfach als Belege [Migration 0075].
+      Zusammenfassende Meldung [`ZMDO`] mit Fassungen [Migration 0076],
+      Testübermittlung angenommen [23.12.2026]; offen: berichtigte ZM.)*
 - [x] **Gewerbesteuer** *(Sprint AC: GewSt-Erklärung und
       Vorauszahlungsanpassung als festhaltbare Ertragsteuer-Snapshots.
       Berechnung startet beim GuV-Jahresergebnis, nimmt strukturierte
@@ -637,7 +639,7 @@ und Feature-Nummern #1–#15 beziehen sich darauf). Reihenfolge nach Risiko.
         Meldung *(2026-10-09, #4/F10 teilweise)*: Kennzahlen über die DATEV-Kontenfunktion
         und die Steuerkonten, Hinweis statt Kz-48-Pauschale, ZM je Kunden-USt-IdNr. in
         UI/API/MCP. Offen: Steuercodes mit zwei Steuerkonten für Reverse Charge in den
-        Buchungsmasken, ZM-Übermittlung.
+        Buchungsmasken. ZM-Übermittlung über ELSTER seit 2026-12-23 (ADR-011).
   - [x] Leistungsdatum und Ergänzen offener Buchungen *(2026-10-09)*: `service_date`
         bestimmt den Meldezeitraum von UStVA, Jahreserklärung und ZM (Leistung,
         Rechnung bzw. spätestens Folgemonat, Vorsteuer zum späteren Datum), Storno

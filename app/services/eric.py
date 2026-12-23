@@ -23,6 +23,7 @@ ERIC_GLOBAL_HINWEISE = 610001003
 ERIC_VALIDIERE = 1 << 1
 ERIC_SENDE = 1 << 2
 ERIC_DRUCKE = 1 << 5
+ERIC_PRUEFE_HINWEISE = 1 << 7
 
 _PRINT_PARAMETER_VERSION = 4
 _CRYPTO_PARAMETER_VERSION = 3
@@ -66,10 +67,12 @@ class EricResult:
     server_response_xml: str
     transfer_ticket: str | None = None
     findings: list[str] = field(default_factory=list)
+    # Nur aus der Hinweisprüfung; der Datensatz ist trotzdem gültig.
+    hints: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
-        return self.code == ERIC_OK
+        return self.code in (ERIC_OK, ERIC_GLOBAL_HINWEISE)
 
 
 def library_file_name() -> str:
@@ -93,8 +96,8 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def parse_findings(response_xml: str) -> list[str]:
-    """Fehler- und Hinweistexte aus der Rückgabe-XML von ``EricBearbeiteVorgang``."""
+def parse_findings(response_xml: str, tag: str = "FehlerRegelpruefung") -> list[str]:
+    """Fehlertexte (``FehlerRegelpruefung``) oder Hinweise (``Hinweis``) aus der Rückgabe-XML."""
     if not response_xml.strip():
         return []
     try:
@@ -103,7 +106,7 @@ def parse_findings(response_xml: str) -> list[str]:
         return []
     findings: list[str] = []
     for element in root.iter():
-        if _local(element.tag) not in {"FehlerRegelpruefung", "Hinweis"}:
+        if _local(element.tag) != tag:
             continue
         texts = {_local(child.tag): (child.text or "").strip() for child in element}
         text = _FIELD_REFERENCE_RE.sub(r"\1", texts.get("Text") or "")
@@ -237,12 +240,18 @@ class EricClient:
         datenart_version: str,
         *,
         send: bool,
+        hints: bool = False,
         certificate_path: str | None = None,
         pin: str | None = None,
         pdf_path: str | None = None,
     ) -> EricResult:
-        """Prüft (``send=False``) oder prüft und sendet den Datensatz authentifiziert."""
+        """Prüft (``send=False``) oder prüft und sendet den Datensatz authentifiziert.
+
+        ``hints`` ergänzt die Prüfung um Hinweise; beim Senden erlaubt ERiC das nicht.
+        """
         flags = ERIC_VALIDIERE
+        if hints and not send:
+            flags |= ERIC_PRUEFE_HINWEISE
         crypto = None
         certificate_handle = ctypes.c_uint32(0)
         if send:
@@ -299,4 +308,5 @@ class EricClient:
             server_response_xml=server_response_xml,
             transfer_ticket=parse_transfer_ticket(server_response_xml, response_xml),
             findings=parse_findings(response_xml),
+            hints=parse_findings(response_xml, "Hinweis"),
         )

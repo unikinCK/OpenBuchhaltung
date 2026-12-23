@@ -31,7 +31,7 @@ from app.services.vat_returns import (
     set_company_vat_method,
     vat_return_kind_from_label,
 )
-from app.services.zm import compute_zm
+from app.services.zm import ZmReturnError, compute_zm, list_zm_returns, save_zm_return
 
 
 def _rows_payload(rows) -> list[dict[str, str]]:
@@ -161,6 +161,60 @@ def get_zm_report():
             "warnings": result.warnings,
         }
     )
+
+
+def _zm_return_payload(zm_return) -> dict[str, object]:
+    return {
+        "id": zm_return.id,
+        "period_label": zm_return.period_label,
+        "version": zm_return.version,
+        "date_from": zm_return.date_from.isoformat(),
+        "date_to": zm_return.date_to.isoformat(),
+        "status": zm_return.status,
+        "rows": zm_return.rows,
+        "created_at": zm_return.created_at.isoformat(),
+        "created_by": zm_return.created_by,
+    }
+
+
+@api_bp.get("/zm-returns")
+def list_zm_returns_via_api():
+    """Festgehaltene Zusammenfassende Meldungen, neueste zuerst."""
+    company_id = request.args.get("company_id", type=int)
+    if not company_id:
+        return jsonify({"error": "company_id is required."}), 400
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        items = list_zm_returns(session=session, company_id=company_id)
+        return jsonify(
+            {"company_id": company_id, "zm_returns": [_zm_return_payload(item) for item in items]}
+        )
+
+
+@api_bp.post("/zm-returns")
+def create_zm_return_via_api():
+    """Hält die ZM eines Zeitraums fest; vor der Abgabe ersetzt eine neue Fassung die alte."""
+    if not api_can_write():
+        return forbidden()
+    payload = request.get_json(silent=True) or {}
+    company_id = payload.get("company_id")
+    period_label = str(payload.get("period") or "").strip()
+    if type(company_id) is not int or not period_label:
+        return jsonify({"error": "company_id and period are required."}), 400
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        try:
+            zm_return = save_zm_return(
+                session=session,
+                company_id=company_id,
+                period_label=period_label,
+                changed_by=(current_api_user() or {}).get("username", "api"),
+            )
+        except ZmReturnError as exc:
+            return validation_error(str(exc))
+        return jsonify(_zm_return_payload(zm_return)), 201
 
 
 @api_bp.get("/vat-returns")

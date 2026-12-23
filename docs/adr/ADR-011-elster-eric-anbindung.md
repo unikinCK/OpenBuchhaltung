@@ -97,6 +97,21 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    Ein Zertifikat sieht unter Umständen auch fremde oder private Dokumente. Deshalb wird nur geladen, was die
    Steuernummer der Gesellschaft trägt; andere Steuernummern werden nur gezählt, unklare Fälle entscheidet ein Mensch.
    Reine Datensätze (z. B. `ESB`, `USB`) werden nicht angefragt.
+12. **Zusammenfassende Meldung** (Migration 0076). `app.services.elster_zm_xml` baut den Datensatz (Verfahren
+   `ElsterExtern`, Datenart `ZMDO`, Vorgang `send-Auth`, Empfänger `BF`) aus einem Snapshot in `zm_return`.
+   Zeitraum-, Art- und Meldecodes stammen aus Schema und Jahresdokumentation der ERiC-Dokumentation.
+   - Der Snapshot ist unveränderlich, hat aber Fassungen: Bis zur Abgabe ersetzt eine neue die alte, sonst ließe
+     sich nach einer korrigierten USt-IdNr. nichts mehr melden. Abgegeben wird nur die neueste, nach Ende des
+     Zeitraums und nur, wenn kein überschneidender Zeitraum schon abgegeben ist.
+   - Festhalten verlangt eine vollständige Meldung. Eine unschlüssige Kunden-USt-IdNr. ist für ERiC nur ein Hinweis;
+     die Prüfung fragt Hinweise deshalb ausdrücklich ab (`ERIC_PRUEFE_HINWEISE`) und zeigt sie, ohne zu sperren.
+   - Gesendet wird nur die Erstmeldung (`meldeart` 10). Für berichtigte Meldungen (11) sagen die Unterlagen nicht, ob
+     alle oder nur die geänderten Zeilen zu melden sind. `anzeige` und `widerruf` sind immer `false`, weil sie den
+     Unternehmer auf Dauer binden. Zweimonatsmeldungen (Codes 11–14) gibt es nicht.
+13. **Eine Beschreibung je Meldung.** `ElsterDeclaration` (`app.services.elster`) nennt Snapshot, Verfahren,
+   Datenartversion, Datensatz und Abgabehindernis. Prüfung, Versand, Einmaligkeit, Protokoll und Wiederholung sind für
+   alle Meldungen derselbe Code, ebenso die Sendeseite (`app.web.elster_sending`, `elster_senden.html`). Eine
+   Übermittlung verweist auf genau einen Snapshot.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -106,6 +121,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   22.12.2026 fehlerfrei angenommen; gesendet wurde mit der macOS-Bibliothek über den ERiC-Transport der App.
 - Abruf, Download und Empfangsbestätigung liefen am 22.12.2026 mit dem amtlichen Testzertifikat gegen das
   ELSTER-Testpostfach (macOS-Bibliothek).
+- Eine Zusammenfassende Meldung mit erfundenen Daten, Testzertifikat und Testmerker hat der ELSTER-Server am
+  23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
@@ -115,7 +132,9 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - Berichtigte Voranmeldung (Kennzahl 10).
   - Automatischer Abruf des ELSTER-Postfachs und Erinnerung an offene Empfangsbestätigungen.
-  - Zusammenfassende Meldung, Lohnsteuer-Anmeldung.
+  - Zusammenfassende Meldung: berichtigte Meldung (Umfang der Zeilen klären), Anzeige und Widerruf der monatlichen
+    Abgabe, Zweimonatsmeldung.
+  - Lohnsteuer-Anmeldung.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

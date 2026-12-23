@@ -1,0 +1,22 @@
+{% extends "elster_senden.html" %}
+
+{% block values %}
+  <section class="card">
+    <h2>Festgehaltene Werte{% if record.version > 1 %} (Fassung {{ record.version }}){% endif %}</h2>
+    <table>
+      <thead><tr><th>USt-IdNr.</th><th>Kunde</th><th>Art</th><th class="num">Volle Euro</th></tr></thead>
+      <tbody>
+        {% for row in record.rows %}
+          <tr>
+            <td>{{ row.vat_id }}</td>
+            <td>{{ row.partner_name }}</td>
+            <td>{{ row.kind }} – {{ kind_labels[row.kind] }}</td>
+            <td class="num">{{ row.amount_euro | betrag(0) }}{% if row.amount_euro | int == 0 %}<br /><span class="muted">wird nicht gemeldet</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">Eigene USt-IdNr.: {{ company.vat_id or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+    <p class="muted">Gesendet wird eine Erstmeldung. Die Anzeige, künftig monatlich zu melden (§ 18a Abs. 1 UStG), und berichtigte Meldungen geben Sie in Mein ELSTER ab.</p>
+  </section>
+{% endblock %}
