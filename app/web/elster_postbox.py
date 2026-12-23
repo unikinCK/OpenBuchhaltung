@@ -125,7 +125,7 @@ def elster_postbox_fetch_action():
                 _flash_result(result)
         except ElsterNoticeRequiredError as exc:
             flash(str(exc), "warning")
-            return redirect(url_for("main.elster_notices_page"))
+            return redirect(url_for("main.elster_notices_page", company_id=company_id))
         except ElsterError as exc:
             flash(f"Abruf nicht möglich: {exc}", "error")
     return page

@@ -28,19 +28,19 @@
         <div class="form-grid">
           <div class="field field-wide">
             <label for="street">Straße und Hausnummer</label>
-            <input id="street" name="street" maxlength="255" value="{{ company.street or '' }}" />
+            <input id="street" name="street" maxlength="255" value="{{ values.street or '' }}" />
           </div>
           <div class="field">
             <label for="postal_code">PLZ</label>
-            <input id="postal_code" name="postal_code" maxlength="20" value="{{ company.postal_code or '' }}" />
+            <input id="postal_code" name="postal_code" maxlength="20" value="{{ values.postal_code or '' }}" />
           </div>
           <div class="field">
             <label for="city">Ort</label>
-            <input id="city" name="city" maxlength="120" value="{{ company.city or '' }}" />
+            <input id="city" name="city" maxlength="120" value="{{ values.city or '' }}" />
           </div>
           <div class="field">
             <label for="country_code">Land (ISO)</label>
-            <input id="country_code" name="country_code" maxlength="2" placeholder="DE" value="{{ company.country_code or '' }}" />
+            <input id="country_code" name="country_code" maxlength="2" placeholder="DE" value="{{ values.country_code or '' }}" />
           </div>
         </div>
       </section>
@@ -50,18 +50,18 @@
         <div class="form-grid">
           <div class="field">
             <label for="vat_id">USt-IdNr</label>
-            <input id="vat_id" name="vat_id" maxlength="20" value="{{ company.vat_id or '' }}" />
+            <input id="vat_id" name="vat_id" maxlength="20" value="{{ values.vat_id or '' }}" />
           </div>
           <div class="field">
             <label for="tax_number">Steuernummer</label>
-            <input id="tax_number" name="tax_number" maxlength="30" value="{{ company.tax_number or '' }}" />
+            <input id="tax_number" name="tax_number" maxlength="30" value="{{ values.tax_number or '' }}" />
           </div>
           <div class="field">
             <label for="tax_office_number">Bundesfinanzamtsnummer</label>
-            <input id="tax_office_number" name="tax_office_number" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="4 Ziffern, für ELSTER" value="{{ company.tax_office_number or '' }}" />
+            <input id="tax_office_number" name="tax_office_number" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="4 Ziffern, für ELSTER" value="{{ values.tax_office_number or '' }}" />
           </div>
           <div class="field field-wide">
-            <label class="check"><input type="checkbox" name="is_small_business" value="1"{% if company.is_small_business %} checked{% endif %} /> Kleinunternehmer nach § 19 UStG (Rechnungen ohne Umsatzsteuer)</label>
+            <label class="check"><input type="checkbox" name="is_small_business" value="1"{% if values.is_small_business %} checked{% endif %} /> Kleinunternehmer nach § 19 UStG (Rechnungen ohne Umsatzsteuer)</label>
           </div>
         </div>
       </section>
@@ -71,27 +71,27 @@
         <div class="form-grid">
           <div class="field">
             <label for="phone">Telefon</label>
-            <input id="phone" name="phone" maxlength="50" value="{{ company.phone or '' }}" />
+            <input id="phone" name="phone" maxlength="50" value="{{ values.phone or '' }}" />
           </div>
           <div class="field">
             <label for="email">E-Mail</label>
-            <input id="email" name="email" type="email" maxlength="255" value="{{ company.email or '' }}" />
+            <input id="email" name="email" type="email" maxlength="255" value="{{ values.email or '' }}" />
           </div>
           <div class="field">
             <label for="website">Website</label>
-            <input id="website" name="website" maxlength="255" value="{{ company.website or '' }}" />
+            <input id="website" name="website" maxlength="255" value="{{ values.website or '' }}" />
           </div>
           <div class="field">
             <label for="register_court">Registergericht</label>
-            <input id="register_court" name="register_court" maxlength="120" placeholder="Amtsgericht …" value="{{ company.register_court or '' }}" />
+            <input id="register_court" name="register_court" maxlength="120" placeholder="Amtsgericht …" value="{{ values.register_court or '' }}" />
           </div>
           <div class="field">
             <label for="register_number">Registernummer</label>
-            <input id="register_number" name="register_number" maxlength="50" placeholder="HRB …" value="{{ company.register_number or '' }}" />
+            <input id="register_number" name="register_number" maxlength="50" placeholder="HRB …" value="{{ values.register_number or '' }}" />
           </div>
           <div class="field field-wide">
             <label for="managing_directors">Geschäftsführung</label>
-            <input id="managing_directors" name="managing_directors" maxlength="255" value="{{ company.managing_directors or '' }}" />
+            <input id="managing_directors" name="managing_directors" maxlength="255" value="{{ values.managing_directors or '' }}" />
           </div>
         </div>
       </section>
@@ -101,7 +101,7 @@
         <div class="form-grid">
           <div class="field">
             <label for="bank_name">Bank</label>
-            <input id="bank_name" name="bank_name" maxlength="120" value="{{ company.bank_name or '' }}" />
+            <input id="bank_name" name="bank_name" maxlength="120" value="{{ values.bank_name or '' }}" />
           </div>
           <div class="field">
             <span class="field-label">IBAN / BIC</span>
@@ -110,7 +110,7 @@
           </div>
           <div class="field">
             <label for="invoice_prefix">Präfix der Rechnungsnummer</label>
-            <input id="invoice_prefix" name="invoice_prefix" maxlength="10" value="{{ company.invoice_prefix }}" />
+            <input id="invoice_prefix" name="invoice_prefix" maxlength="10" value="{{ values.invoice_prefix }}" />
             <p class="hint">Ergibt {{ company.invoice_prefix }}-Jahr-0001, je Jahr fortlaufend.</p>
           </div>
         </div>

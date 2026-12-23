@@ -9,7 +9,7 @@
       <p class="page-subtitle">Datenschutz, Protokolldateien und Datensicherung bei der Übermittlung an das Finanzamt</p>
     </div>
     <div class="page-actions">
-      <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page') }}">Zurück zur Umsatzsteuer</a>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page', company_id=selected_company_id) }}">Zurück zur Umsatzsteuer</a>
     </div>
   </div>
 
@@ -38,6 +38,7 @@
       <p class="muted">Jeder Benutzer bestätigt für sich. Vorher prüft und übermittelt OpenBuchhaltung in Ihrem Namen nichts über ELSTER.</p>
       <form method="post" action="{{ url_for('main.acknowledge_elster_notices_action') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        {% if selected_company_id %}<input type="hidden" name="company_id" value="{{ selected_company_id }}" />{% endif %}
         <input type="hidden" name="version" value="{{ status.version }}" />
         <label class="check"><input type="checkbox" name="confirmed" value="1" required /> Ich habe die Hinweise zur Kenntnis genommen, auch das Datenschutzschreiben der Steuerverwaltung.</label>
         <button type="submit">Kenntnisnahme bestätigen</button>
