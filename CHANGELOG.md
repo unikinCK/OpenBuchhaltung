@@ -8,6 +8,11 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Testversand im Echtbetrieb
+- **Neu:** Auf der Seite „Mit ELSTER prüfen und senden“ gibt es im Echtbetrieb zusätzlich „Als Test senden“. Die Meldung
+  geht mit Testmerker und dem Zertifikat der Gesellschaft an ELSTER, wird dort sofort gelöscht und zählt nicht als
+  Abgabe. Der Zeitraum bleibt danach abgabefähig.
+
 ### ELSTER-Einrichtung: drei Korrekturen
 - **Behoben:** Lehnt OpenBuchhaltung eine Angabe in den Firmendaten ab, bleiben alle Eingaben im Formular stehen.
 - **Behoben:** Nach der Bestätigung der ELSTER-Hinweise geht es mit derselben Gesellschaft weiter, auch wenn mehrere

@@ -3,6 +3,11 @@
 {% block title %}{{ display_name }} {{ vat_return.period_label }} über ELSTER – OpenBuchhaltung{% endblock %}
 
 {% block content %}
+  {% macro annual_fields() %}
+    {% if annual %}
+      {% for name, value in annual.inputs.items() %}<input type="hidden" name="{{ name }}" value="{{ value if name == 'tax_free_rule' else value | betrag }}" />{% endfor %}
+    {% endif %}
+  {% endmacro %}
   <div class="page-header">
     <div>
       <h1 class="page-title">{{ display_name }} {{ vat_return.period_label }} über ELSTER</h1>
@@ -15,7 +20,7 @@
 
   <ul class="flash-list">
     {% if production %}
-      <li class="warning"><strong>Echtbetrieb:</strong> Senden gibt die Meldung verbindlich beim Finanzamt ab.</li>
+      <li class="warning"><strong>Echtbetrieb:</strong> „Verbindlich an das Finanzamt senden“ gibt die Meldung beim Finanzamt ab.{% if can_test %} „Als Test senden“ prüft nur die Übermittlung.{% endif %}</li>
     {% else %}
       <li class="info"><strong>Testmodus:</strong> Die Meldung trägt den Testmerker. ELSTER nimmt sie nur zum Testen an, beim Finanzamt gilt sie nicht als abgegeben.</li>
     {% endif %}
@@ -100,8 +105,22 @@
     {% if not is_annual %}<a class="button-secondary btn-sm" href="{{ url_for('main.elster_send_page', vat_return_id=vat_return.id) }}">Erneut prüfen</a>{% endif %}
   </section>
 
+  {% if can_test and can_write and (not is_annual or (annual and annual.advance_payments_given)) %}
+    <section class="card" id="testen">
+      <h2>Verbindung testen</h2>
+      <p>Schickt diese Werte mit Testmerker und Ihrem Zertifikat an ELSTER. Der Server löscht sie sofort nach dem Eingang, beim Finanzamt gilt nichts als abgegeben.</p>
+      <form method="post" action="{{ url_for('main.elster_send_action', vat_return_id=vat_return.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="environment" value="test" />
+        <input type="hidden" name="confirmed" value="1" />
+        {{ annual_fields() }}
+        <button type="submit" class="secondary">Als Test senden</button>
+      </form>
+    </section>
+  {% endif %}
+
   <section class="card" id="senden">
-    <h2>Senden</h2>
+    <h2>{{ "Beim Finanzamt abgeben" if production else "Senden" }}</h2>
     {% if already_sent %}
       <p><span class="badge badge-success">übermittelt</span> Diese Meldung ist am {{ already_sent.submitted_at | datum_zeit }} beim Finanzamt eingegangen, Transferticket {{ already_sent.transfer_ticket }}. Eine berichtigte Meldung geben Sie in Mein ELSTER ab.</p>
     {% elif is_annual and annual and not annual.advance_payments_given %}
@@ -115,9 +134,7 @@
       <form method="post" action="{{ url_for('main.elster_send_action', vat_return_id=vat_return.id) }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
         <input type="hidden" name="environment" value="{{ environment }}" />
-        {% if annual %}
-          {% for name, value in annual.inputs.items() %}<input type="hidden" name="{{ name }}" value="{{ value if name == 'tax_free_rule' else value | betrag }}" />{% endfor %}
-        {% endif %}
+        {{ annual_fields() }}
         <label class="check"><input type="checkbox" name="confirmed" value="1" required />
           {% if production %}Ich habe die Werte geprüft und gebe die Meldung verbindlich beim Finanzamt ab.{% else %}Ich sende diese Meldung als Test an ELSTER.{% endif %}</label>
         <button type="submit">{% if production %}Verbindlich an das Finanzamt senden{% else %}Als Test an ELSTER senden{% endif %}</button>

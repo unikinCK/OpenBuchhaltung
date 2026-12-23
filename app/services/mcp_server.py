@@ -6321,7 +6321,8 @@ TOOLS: list[ToolSpec] = [
                 "vat_return_id": {"type": "integer", "description": "ID der UStVA."},
                 "environment": {
                     "type": "string",
-                    "description": "test oder production; aktuell mock nur mit test.",
+                    "description": "test (mit Testmerker, keine Abgabe, auch im "
+                    "Echtbetrieb) oder production (verbindlich); mock nur mit test.",
                     "default": "test",
                 },
                 "transport": {
