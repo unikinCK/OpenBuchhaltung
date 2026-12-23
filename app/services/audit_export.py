@@ -57,6 +57,7 @@ from domain.models import (
     VatExchangeRate,
     VatReturn,
     WageTaxReturn,
+    ZmReturn,
 )
 
 
@@ -124,6 +125,7 @@ EXPORT_TABLE_MODELS = {
     "payroll_runs": PayrollRun,
     "payroll_run_lines": PayrollRunLine,
     "vat_returns": VatReturn,
+    "zm_returns": ZmReturn,
     "wage_tax_returns": WageTaxReturn,
     "income_tax_returns": IncomeTaxReturn,
     "elster_submissions": ElsterSubmission,
@@ -187,6 +189,7 @@ TABLE_DESCRIPTIONS = {
     "payroll_runs": "Lohnabrechnungsläufe und Summen.",
     "payroll_run_lines": "Beschäftigtenbezogene Ergebnisse der Lohnabrechnungsläufe.",
     "vat_returns": "Festgehaltene Umsatzsteuer-Voranmeldungen und Jahreserklärungen.",
+    "zm_returns": "Festgehaltene Zusammenfassende Meldungen mit Fassung und Zeilen.",
     "wage_tax_returns": (
         "Festgehaltene Lohnsteuer-Anmeldungen mit Kennzahlen, Berichtigungsnummer und Lohnläufen."
     ),
@@ -601,6 +604,17 @@ def build_audit_export_package(
                 VatReturn.date_to >= date_from if date_from is not None else None,
                 VatReturn.date_from <= date_to if date_to is not None else None,
                 order_by=(VatReturn.date_from, VatReturn.id),
+            )
+        ],
+        "zm_returns": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                ZmReturn,
+                ZmReturn.company_id == company.id,
+                ZmReturn.date_to >= date_from if date_from is not None else None,
+                ZmReturn.date_from <= date_to if date_to is not None else None,
+                order_by=(ZmReturn.date_from, ZmReturn.period_label, ZmReturn.version),
             )
         ],
         "wage_tax_returns": [

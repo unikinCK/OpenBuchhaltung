@@ -239,6 +239,8 @@ TOOL_TITLES: dict[str, str] = {
     # Steuern
     "get_vat_return": "UStVA berechnen",
     "get_zm_report": "Zusammenfassende Meldung berechnen",
+    "list_zm_returns": "Zusammenfassende Meldungen auflisten",
+    "create_zm_return": "Zusammenfassende Meldung festhalten",
     "list_vat_returns": "UStVA-Meldungen auflisten",
     "create_vat_return": "UStVA festhalten",
     "get_vat_annual_return": "USt-Jahreserklärung berechnen",
@@ -264,6 +266,8 @@ TOOL_TITLES: dict[str, str] = {
     "preflight_vat_return_elster": "UStVA für ELSTER prüfen",
     "submit_vat_annual_return_elster": "USt-Jahreserklärung an ELSTER senden",
     "preflight_vat_annual_return_elster": "USt-Jahreserklärung für ELSTER prüfen",
+    "submit_zm_return_elster": "Zusammenfassende Meldung an ELSTER senden",
+    "preflight_zm_return_elster": "Zusammenfassende Meldung für ELSTER prüfen",
     # Lohn
     "get_payroll_readiness": "Lohn-Voraussetzungen prüfen",
     "create_payroll_employee": "Mitarbeiter anlegen",

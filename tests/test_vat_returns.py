@@ -22,6 +22,7 @@ from app.services.elster import (
     preflight_vat_return,
     retry_elster_submission,
     submit_vat_return,
+    vat_declaration,
 )
 from app.services.elster_notices import NOTICE_VERSION, acknowledge_notices
 from app.services.journal_entries import (
@@ -631,14 +632,16 @@ def test_elster_transport_adapters(session: Session) -> None:
     payload_hash = "a" * 64
 
     mock_result = MockElsterTransport().transmit(
-        payload_xml="<xml />", payload_hash=payload_hash, vat_return=vat_return
+        payload_xml="<xml />", payload_hash=payload_hash, declaration=vat_declaration(vat_return)
     )
     assert mock_result.status == "transmitted"
     assert mock_result.transfer_ticket.startswith("MOCK-USTVA-2026-05-")
 
     with pytest.raises(ElsterError, match="ERiC library"):
         EricElsterTransport(eric_library_path=None, certificate_path=None).transmit(
-            payload_xml="<xml />", payload_hash=payload_hash, vat_return=vat_return
+            payload_xml="<xml />",
+            payload_hash=payload_hash,
+            declaration=vat_declaration(vat_return),
         )
 
 

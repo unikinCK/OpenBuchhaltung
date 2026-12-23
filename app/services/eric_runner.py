@@ -8,6 +8,7 @@ Eingabe (Umgebung)
     ``ELSTER_RESPONSE_JSON``      Pfad für die Antwort
     ``ELSTER_DATENART_VERSION``   z. B. ``UStVA_2026``
     ``ELSTER_ERIC_MODE``          ``send`` (Standard), ``validate`` oder ``fetch``
+    ``ELSTER_ERIC_HINTS``         nur ``validate``: ``1`` prüft auch Hinweise
     ``ELSTER_FETCH_JSON``         nur ``fetch``: Liste aus Objekt-ID und Größe
     ``ELSTER_FETCH_DIR``          nur ``fetch``: Zielordner, je Objekt eine Datei ``object-<n>``
     ``ELSTER_HERSTELLER_ID``      nur ``fetch``
@@ -18,7 +19,8 @@ Eingabe (Umgebung)
 
 Ausgabe (JSON)
     ``status`` (``transmitted``/``validated``/``failed``), ``transfer_ticket``,
-    ``response_protocol``, ``eric_code``, ``findings``, ``server_response_xml`` (nur ``send``).
+    ``response_protocol``, ``eric_code``, ``findings``, ``hints``,
+    ``server_response_xml`` (nur ``send``).
     Bei ``fetch`` nur ``status`` (``fetched``).
 
 Der Exit-Code ist 0, sobald eine Antwort geschrieben wurde – auch bei fachlichen Fehlern; nur
@@ -92,6 +94,7 @@ def run(env: dict[str, str]) -> dict[str, object]:
             payload_xml,
             datenart_version,
             send=send,
+            hints=env.get("ELSTER_ERIC_HINTS") == "1",
             certificate_path=env.get("ELSTER_CERTIFICATE_PATH") if send else None,
             pin=env.get("ELSTER_CERTIFICATE_PIN") if send else None,
         )
@@ -108,6 +111,7 @@ def run(env: dict[str, str]) -> dict[str, object]:
         ),
         "eric_code": result.code,
         "findings": result.findings,
+        "hints": result.hints,
         "server_response_xml": result.server_response_xml,
     }
 

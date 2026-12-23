@@ -208,6 +208,9 @@ def test_parse_findings_and_transfer_ticket() -> None:
     assert parse_findings(response) == [
         "Steuernummer: Bitte machen Sie Angaben im Feld 'Steuernummer'."
     ]
+    hint = "<x><Hinweis><Text>nicht schlüssig</Text></Hinweis></x>"
+    assert parse_findings(hint, "Hinweis") == ["nicht schlüssig"]
+    assert parse_findings(hint) == []
     assert parse_findings("") == []
     assert parse_findings("<kaputt") == []
     assert parse_transfer_ticket("", "<a><TransferTicket> tt-1 </TransferTicket></a>") == "tt-1"

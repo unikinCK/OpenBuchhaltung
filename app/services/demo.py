@@ -126,7 +126,7 @@ _DEMO_BLOCKED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^/api/v1/elster/.*(submit|retry)$", "ELSTER-Übermittlung"),
         (r"^/api/v1/companies/\d+/elster-postbox(/|$)", "ELSTER-Postfach"),
         (r"^/elster-postfach(/|$)", "ELSTER-Postfach"),
-        (r"^/ustva/.*(elster-test|elster-senden|retry)$", "ELSTER-Übermittlung"),
+        (r"^/(ustva|zm)/.*(elster-test|elster-senden|retry)$", "ELSTER-Übermittlung"),
         (r"^/api/v1/document-signatures(/|$)", "Versand zur Unterschrift"),
         (r"^/belege/(\d+/unterschrift|unterschriften)(/|$)", "Versand zur Unterschrift"),
         (r"^/api/v1/companies/\d+/elster-certificate(/|$)", "ELSTER-Zertifikat"),

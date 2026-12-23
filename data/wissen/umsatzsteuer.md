@@ -51,7 +51,7 @@ Schlagworte: ZM, Zusammenfassende Meldung, BZSt, 25. Tag, innergemeinschaftliche
 - Abgabe elektronisch beim Bundeszentralamt für Steuern bis zum 25. Tag nach Ablauf des Meldezeitraums; keine Dauerfristverlängerung.
 - Meldezeitraum: Kalendermonat, wenn die ig. Lieferungen und Dreiecksgeschäfte im Quartal oder in einem der vier Vorquartale 50.000 € überschreiten, sonst Kalendervierteljahr. Sonstige Leistungen werden vierteljährlich gemeldet (bei Monatsmeldern mit dem letzten Monat des Quartals oder monatlich).
 - Je Kunde die gültige USt-IdNr. (qualifizierte Bestätigungsabfrage beim BZSt dokumentieren) und die Bemessungsgrundlage in vollen Euro. Fehlende oder ungültige USt-IdNr. gefährdet die Steuerbefreiung der ig. Lieferung (§ 4 Nr. 1b, § 6a Abs. 1 Nr. 4).
-- Die Beträge der ZM müssen zu Kz 41 und Kz 21 der UStVA desselben Zeitraums passen. In OpenBuchhaltung liefert get_zm_report die Meldung; Erlöse ohne EU-USt-IdNr. des Kunden erscheinen unter „missing“ (Partner mit USt-IdNr. der Debitorenzeile zuordnen).
+- Die Beträge der ZM müssen zu Kz 41 und Kz 21 der UStVA desselben Zeitraums passen. In OpenBuchhaltung liefert get_zm_report die Meldung; Erlöse ohne EU-USt-IdNr. des Kunden erscheinen unter „missing“ (Partner mit USt-IdNr. der Debitorenzeile zuordnen). create_zm_return hält die Meldung fest, danach auf der Seite „Umsatzsteuer“ prüfen und über ELSTER senden. Berichtigte Meldungen in Mein ELSTER abgeben.
 
 ## Reverse Charge (§ 13b UStG)
 Schlagworte: Steuerschuldnerschaft des Leistungsempfängers, Reverse Charge, § 13b, Bauleistungen, Gebäudereinigung, ausländischer Unternehmer, EU-Dienstleistung, Kz 46, Kz 47, Kz 84, Kz 85, Kz 67, Nullsumme

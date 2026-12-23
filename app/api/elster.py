@@ -20,8 +20,10 @@ from app.services.elster import (
     get_elster_submission,
     list_elster_submissions,
     preflight_vat_return,
+    preflight_zm_return,
     retry_elster_submission,
     submit_vat_return,
+    submit_zm_return,
 )
 from app.services.elster_certificates import (
     MAX_CERTIFICATE_BYTES,
@@ -46,7 +48,7 @@ from app.services.elster_postbox import (
     serialize_postbox_result,
 )
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
-from domain.models import ElsterSubmission, VatReturn
+from domain.models import ElsterSubmission, VatReturn, ZmReturn
 
 
 def _api_changed_by() -> str:
@@ -61,6 +63,7 @@ def _submission_dict(
         "tenant_id": submission.tenant_id,
         "company_id": submission.company_id,
         "vat_return_id": submission.vat_return_id,
+        "zm_return_id": submission.zm_return_id,
         "procedure": submission.procedure,
         "environment": submission.environment,
         "status": submission.status,
@@ -86,19 +89,20 @@ def _is_annual_vat_return(vat_return: VatReturn) -> bool:
     return vat_return_kind_from_label(vat_return.period_label) == VAT_RETURN_KIND_ANNUAL
 
 
-def _parse_vat_return_submission_payload() -> (
-    tuple[int, str, str, str | None] | tuple[None, None, None, None]
-):
+def _parse_submission_payload(
+    reference: str,
+) -> tuple[int, str, str, str | None] | tuple[None, None, None, None]:
+    """ID der Meldung (Feld ``reference``), Umgebung, Transport und Zertifikats-Alias."""
     payload = request.get_json(silent=True) or {}
     try:
-        vat_return_id = int(payload.get("vat_return_id"))
+        record_id = int(payload.get(reference))
     except (TypeError, ValueError):
         return None, None, None, None
 
     environment = (payload.get("environment") or "test").strip()
     transport = (payload.get("transport") or "mock").strip()
     certificate_alias = (payload.get("certificate_alias") or "").strip() or None
-    return vat_return_id, environment, transport, certificate_alias
+    return record_id, environment, transport, certificate_alias
 
 
 def _parse_annual_inputs() -> dict[str, object]:
@@ -120,8 +124,8 @@ def _submit_vat_return_elster_response(*, require_annual: bool = False):
     if not api_can_write():
         return forbidden()
 
-    vat_return_id, environment, transport, certificate_alias = (
-        _parse_vat_return_submission_payload()
+    vat_return_id, environment, transport, certificate_alias = _parse_submission_payload(
+        "vat_return_id"
     )
     if vat_return_id is None:
         return jsonify({"error": "vat_return_id is required."}), 400
@@ -150,8 +154,8 @@ def _submit_vat_return_elster_response(*, require_annual: bool = False):
 
 
 def _preflight_vat_return_elster_response(*, require_annual: bool = False):
-    vat_return_id, environment, transport, certificate_alias = (
-        _parse_vat_return_submission_payload()
+    vat_return_id, environment, transport, certificate_alias = _parse_submission_payload(
+        "vat_return_id"
     )
     if vat_return_id is None:
         return jsonify({"error": "vat_return_id is required."}), 400
@@ -196,6 +200,7 @@ def list_elster_submissions_via_api():
     if not company_id:
         return jsonify({"error": "company_id is required."}), 400
     vat_return_id = request.args.get("vat_return_id", type=int)
+    zm_return_id = request.args.get("zm_return_id", type=int)
     status = (request.args.get("status") or "").strip() or None
     transport = (request.args.get("transport") or "").strip() or None
     environment = (request.args.get("environment") or "").strip() or None
@@ -209,6 +214,7 @@ def list_elster_submissions_via_api():
                 session=session,
                 company_id=company_id,
                 vat_return_id=vat_return_id,
+                zm_return_id=zm_return_id,
                 status=status,
                 transport=transport,
                 environment=environment,
@@ -221,6 +227,7 @@ def list_elster_submissions_via_api():
                     "company_id": company_id,
                     "filters": {
                         "vat_return_id": vat_return_id,
+                        "zm_return_id": zm_return_id,
                         "status": status,
                         "transport": transport,
                         "environment": environment,
@@ -326,6 +333,47 @@ def submit_vat_annual_return_elster_via_api():
 @api_bp.post("/elster/ust-jahreserklaerung/preflight")
 def preflight_vat_annual_return_elster_via_api():
     return _preflight_vat_return_elster_response(require_annual=True)
+
+
+def _zm_return_elster_response(*, send: bool):
+    """Prüft (``send=False``) oder übermittelt eine festgehaltene Zusammenfassende Meldung."""
+    if send and not api_can_write():
+        return forbidden()
+    zm_return_id, environment, transport, certificate_alias = _parse_submission_payload(
+        "zm_return_id"
+    )
+    if zm_return_id is None:
+        return jsonify({"error": "zm_return_id is required."}), 400
+    with get_session_factory()() as session:
+        zm_return = session.get(ZmReturn, zm_return_id)
+        if zm_return is None or api_scoped_company(session, zm_return.company_id) is None:
+            return jsonify({"error": "ZM return not found."}), 404
+        arguments = {
+            "session": session,
+            "zm_return_id": zm_return.id,
+            "environment": environment,
+            "transport": transport,
+            "certificate_alias": certificate_alias,
+            "config": current_app.config,
+        }
+        if not send:
+            result = preflight_zm_return(requested_by=_api_changed_by(), **arguments)
+            return jsonify(result), 200 if result["ok"] else 422
+        try:
+            submission = submit_zm_return(changed_by=_api_changed_by(), **arguments)
+        except ElsterError as exc:
+            return jsonify({"error": str(exc)}), 422
+        return jsonify(_submission_dict(submission)), 201
+
+
+@api_bp.post("/elster/zm/submit")
+def submit_zm_return_elster_via_api():
+    return _zm_return_elster_response(send=True)
+
+
+@api_bp.post("/elster/zm/preflight")
+def preflight_zm_return_elster_via_api():
+    return _zm_return_elster_response(send=False)
 
 
 # --- Pflichthinweise zu Datenschutz und Protokolldateien --------------------------

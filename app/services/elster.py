@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Mapping, Protocol
+from typing import Callable, Mapping, Protocol, TypeVar
 from xml.etree import ElementTree as ET
 
 from sqlalchemy import select
@@ -47,27 +47,30 @@ from app.services.elster_xml import (
     ustva_datenart_version,
     ustva_period,
 )
+from app.services.elster_zm_xml import ZM_DATENART_VERSION, build_zm_elster_xml
 from app.services.push import notify_elster_submission
 from app.services.vat_returns import (
     VAT_RETURN_KIND_ANNUAL,
     vat_return_display_name,
     vat_return_kind_from_label,
 )
+from app.services.zm import zm_filing_problem
 from app.version import get_version
-from domain.models import ElsterSubmission, VatReturn
+from domain.models import ElsterSubmission, VatReturn, ZmReturn
 
 ELSTER_ENVIRONMENTS = {"test", "production"}
 ELSTER_PAYLOAD_ROOT = "OpenBuchhaltungElster"
 ELSTER_PAYLOAD_VERSION = "1"
 ELSTER_PROCEDURE_USTVA = "ustva"
 ELSTER_PROCEDURE_VAT_ANNUAL = "ust_jahreserklaerung"
+ELSTER_PROCEDURE_ZM = "zm"
+ZM_DISPLAY_NAME = "Zusammenfassende Meldung"
 ELSTER_STATUSES = {"created", "transmitted", "failed"}
 ELSTER_TRANSPORTS = {"mock", "eric"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BUILTIN_ERIC_RUNNER = "app.services.eric_runner"
 ALREADY_FILED_MESSAGE = (
-    "Diese Meldung ist bereits an das Finanzamt übermittelt. Eine Berichtigung geben Sie in "
-    "Mein ELSTER ab."
+    "Diese Meldung ist bereits übermittelt. Eine Berichtigung geben Sie in Mein ELSTER ab."
 )
 
 
@@ -77,6 +80,40 @@ class ElsterError(ValueError):
 
 class ElsterNoticeRequiredError(ElsterError):
     """Der Benutzer hat die ELSTER-Hinweise noch nicht bestätigt."""
+
+
+@dataclass(frozen=True, slots=True)
+class ElsterDeclaration:
+    """Eine festgehaltene Meldung, wie Prüfung, Versand und Protokoll sie brauchen.
+
+    Jede Steuerart beschreibt sich mit einer eigenen Funktion (``vat_declaration``,
+    ``zm_declaration``); alles Weitere ist für alle Meldungen gleich.
+    """
+
+    record: VatReturn | ZmReturn
+    # Audit-Objekt; mit ``_id`` zugleich der Verweis an ``ElsterSubmission``.
+    entity_type: str
+    procedure: str
+    display_name: str
+    datenart_version: str
+    ticket_prefix: str
+    # Amtlicher Datensatz und interne Nutzlast (Mock, gescheiterte Versuche).
+    build_xml: Callable[[ElsterXmlOptions], str]
+    build_internal: Callable[[], str]
+    # Grund, warum die Meldung (noch) nicht verbindlich abgegeben werden darf.
+    filing_error: str | None = None
+    # Angaben des Benutzers, die ein erneuter Versuch wieder braucht.
+    inputs: dict[str, str] | None = None
+    # Hinweise der Plausibilitätsprüfung anzeigen; sie verhindern das Senden nicht.
+    with_hints: bool = False
+
+    @property
+    def reference(self) -> str:
+        return f"{self.entity_type}_id"
+
+    @property
+    def period_label(self) -> str:
+        return self.record.period_label
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +127,7 @@ class ElsterTransport(Protocol):
     name: str
 
     def transmit(
-        self, *, payload_xml: str, payload_hash: str, vat_return: VatReturn
+        self, *, payload_xml: str, payload_hash: str, declaration: ElsterDeclaration
     ) -> ElsterTransportResult:
         """Transmit a prepared payload and return the normalized protocol result."""
 
@@ -100,20 +137,14 @@ class MockElsterTransport:
     name: str = "mock"
 
     def transmit(
-        self, *, payload_xml: str, payload_hash: str, vat_return: VatReturn
+        self, *, payload_xml: str, payload_hash: str, declaration: ElsterDeclaration
     ) -> ElsterTransportResult:
         del payload_xml
-        procedure = vat_return_elster_procedure(vat_return)
-        prefix = (
-            "MOCK-UST-JAHR"
-            if procedure == ELSTER_PROCEDURE_VAT_ANNUAL
-            else "MOCK-USTVA"
-        )
-        display_name = vat_return_display_name(vat_return.period_label)
-        ticket = f"{prefix}-{vat_return.period_label}-{payload_hash[:12].upper()}"
+        period_label = declaration.period_label
+        ticket = f"{declaration.ticket_prefix}-{period_label}-{payload_hash[:12].upper()}"
         protocol = (
-            f"ELSTER mock transport accepted {display_name} "
-            f"{vat_return.period_label}; payload_sha256={payload_hash}; ticket={ticket}"
+            f"ELSTER mock transport accepted {declaration.display_name} "
+            f"{period_label}; payload_sha256={payload_hash}; ticket={ticket}"
         )
         return ElsterTransportResult(
             status="transmitted",
@@ -136,7 +167,7 @@ class EricElsterTransport:
     name: str = "eric"
 
     def transmit(
-        self, *, payload_xml: str, payload_hash: str, vat_return: VatReturn
+        self, *, payload_xml: str, payload_hash: str, declaration: ElsterDeclaration
     ) -> ElsterTransportResult:
         if not self.eric_library_path or not Path(self.eric_library_path).exists():
             raise ElsterError("ERiC library is not configured.")
@@ -147,7 +178,7 @@ class EricElsterTransport:
         response = self.run(
             payload_xml=payload_xml,
             payload_hash=payload_hash,
-            vat_return=vat_return,
+            declaration=declaration,
             mode="send",
         )
         status = str(response.get("status") or "transmitted")
@@ -163,13 +194,13 @@ class EricElsterTransport:
         )
 
     def validate(
-        self, *, payload_xml: str, payload_hash: str, vat_return: VatReturn
+        self, *, payload_xml: str, payload_hash: str, declaration: ElsterDeclaration
     ) -> dict[str, object]:
         """Prüft den Datensatz lokal mit ERiC, ohne zu senden."""
         return self.run(
             payload_xml=payload_xml,
             payload_hash=payload_hash,
-            vat_return=vat_return,
+            declaration=declaration,
             mode="validate",
         )
 
@@ -179,16 +210,18 @@ class EricElsterTransport:
         return [sys.executable, "-m", BUILTIN_ERIC_RUNNER]
 
     def run(
-        self, *, payload_xml: str, payload_hash: str, vat_return: VatReturn, mode: str
+        self, *, payload_xml: str, payload_hash: str, declaration: ElsterDeclaration, mode: str
     ) -> dict[str, object]:
         return self.execute(
             mode=mode,
             payload_xml=payload_xml,
-            datenart_version=_datenart_version(vat_return),
+            datenart_version=declaration.datenart_version,
             extra_env={
                 "ELSTER_PAYLOAD_SHA256": payload_hash,
-                "ELSTER_VAT_RETURN_ID": str(vat_return.id),
-                "ELSTER_PERIOD_LABEL": vat_return.period_label,
+                # ELSTER_VAT_RETURN_ID, ELSTER_ZM_RETURN_ID …
+                f"ELSTER_{declaration.reference.upper()}": str(declaration.record.id),
+                "ELSTER_PERIOD_LABEL": declaration.period_label,
+                "ELSTER_ERIC_HINTS": "1" if declaration.with_hints else "",
             },
         )
 
@@ -288,7 +321,7 @@ class EricElsterTransport:
         return response
 
 
-def _datenart_version(vat_return: VatReturn) -> str:
+def _vat_datenart_version(vat_return: VatReturn) -> str:
     try:
         if vat_return_elster_procedure(vat_return) == ELSTER_PROCEDURE_VAT_ANNUAL:
             return annual_datenart_version(annual_year(vat_return))
@@ -500,6 +533,31 @@ def build_ustva_payload(vat_return: VatReturn) -> str:
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
+def build_zm_payload(zm_return: ZmReturn) -> str:
+    """Interne Nutzlast der ZM für den Mock und für Versuche ohne amtlichen Datensatz."""
+    root = ET.Element(
+        ELSTER_PAYLOAD_ROOT,
+        {"version": ELSTER_PAYLOAD_VERSION, "procedure": ELSTER_PROCEDURE_ZM},
+    )
+    declaration = ET.SubElement(root, "ZmReturn")
+    for tag, value in (
+        ("TenantId", zm_return.tenant_id),
+        ("CompanyId", zm_return.company_id),
+        ("ZmReturnId", zm_return.id),
+        ("Period", zm_return.period_label),
+        ("Version", zm_return.version),
+        ("DateFrom", zm_return.date_from.isoformat()),
+        ("DateTo", zm_return.date_to.isoformat()),
+    ):
+        ET.SubElement(declaration, tag).text = str(value)
+    rows = ET.SubElement(declaration, "Rows")
+    for row in zm_return.rows:
+        item = ET.SubElement(rows, "Row", {"kind": str(row["kind"]), "vatId": str(row["vat_id"])})
+        item.text = str(row["amount_euro"])
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
 def elster_xml_options(*, environment: str, config: Mapping[str, object]) -> ElsterXmlOptions:
     return ElsterXmlOptions(
         hersteller_id=str(config.get("ELSTER_HERSTELLER_ID") or "").strip(),
@@ -559,37 +617,73 @@ def _annual_inputs(values: Mapping[str, object] | None) -> AnnualInputs:
         raise ElsterError(str(exc)) from exc
 
 
-def _year_not_over(vat_return: VatReturn) -> str | None:
-    if is_annual_vat_return(vat_return) and vat_return.date_to >= date.today():
-        return (
-            f"Das Jahr {vat_return.period_label} ist noch nicht zu Ende; die Jahreserklärung "
-            "lässt sich erst danach abgeben."
-        )
-    return None
+def _not_over(record: VatReturn | ZmReturn, text: str) -> str | None:
+    return text if record.date_to >= date.today() else None
 
 
-def build_submission_payload(
-    vat_return: VatReturn,
-    *,
-    environment: str,
-    transport: str,
-    config: Mapping[str, object],
-    annual_inputs: AnnualInputs | None = None,
-) -> str:
-    """Interne Nutzlast für den Mock, amtlicher ElsterXML-Datensatz für ERiC."""
-    if transport != "eric":
-        return build_ustva_payload(vat_return)
-    if is_annual_vat_return(vat_return):
-        return build_annual_elster_xml(
-            vat_return=vat_return,
-            company=vat_return.company,
-            options=elster_xml_options(environment=environment, config=config),
-            inputs=annual_inputs or AnnualInputs(),
+def vat_declaration(
+    vat_return: VatReturn, inputs: AnnualInputs | None = None
+) -> ElsterDeclaration:
+    """UStVA oder USt-Jahreserklärung; ``inputs`` ergänzt nur die Jahreserklärung."""
+    procedure = vat_return_elster_procedure(vat_return)
+    if procedure == ELSTER_PROCEDURE_VAT_ANNUAL:
+        annual_inputs = inputs or AnnualInputs()
+        return ElsterDeclaration(
+            record=vat_return,
+            entity_type="vat_return",
+            procedure=procedure,
+            display_name=vat_return_display_name(vat_return.period_label),
+            datenart_version=_vat_datenart_version(vat_return),
+            ticket_prefix="MOCK-UST-JAHR",
+            build_xml=lambda options: build_annual_elster_xml(
+                vat_return=vat_return,
+                company=vat_return.company,
+                options=options,
+                inputs=annual_inputs,
+            ),
+            build_internal=lambda: build_ustva_payload(vat_return),
+            filing_error=_not_over(
+                vat_return,
+                f"Das Jahr {vat_return.period_label} ist noch nicht zu Ende; die "
+                "Jahreserklärung lässt sich erst danach abgeben.",
+            ),
+            inputs=annual_inputs.as_json(),
         )
-    return build_ustva_elster_xml(
-        vat_return=vat_return,
-        company=vat_return.company,
-        options=elster_xml_options(environment=environment, config=config),
+    return ElsterDeclaration(
+        record=vat_return,
+        entity_type="vat_return",
+        procedure=procedure,
+        display_name=vat_return_display_name(vat_return.period_label),
+        datenart_version=_vat_datenart_version(vat_return),
+        ticket_prefix="MOCK-USTVA",
+        build_xml=lambda options: build_ustva_elster_xml(
+            vat_return=vat_return, company=vat_return.company, options=options
+        ),
+        build_internal=lambda: build_ustva_payload(vat_return),
+    )
+
+
+def zm_declaration(session: Session, zm_return: ZmReturn) -> ElsterDeclaration:
+    """Zusammenfassende Meldung an das Bundeszentralamt für Steuern."""
+    return ElsterDeclaration(
+        record=zm_return,
+        entity_type="zm_return",
+        procedure=ELSTER_PROCEDURE_ZM,
+        display_name=ZM_DISPLAY_NAME,
+        datenart_version=ZM_DATENART_VERSION,
+        ticket_prefix="MOCK-ZM",
+        build_xml=lambda options: build_zm_elster_xml(
+            zm_return=zm_return, company=zm_return.company, options=options
+        ),
+        build_internal=lambda: build_zm_payload(zm_return),
+        filing_error=zm_filing_problem(session, zm_return)
+        or _not_over(
+            zm_return,
+            f"Der Meldezeitraum {zm_return.period_label} ist noch nicht zu Ende; die Meldung "
+            "lässt sich erst danach abgeben.",
+        ),
+        # Eine unschlüssige USt-IdNr. meldet ERiC nur als Hinweis.
+        with_hints=True,
     )
 
 
@@ -616,6 +710,37 @@ def _company_certificate_material(
         raise ElsterError(str(exc)) from exc
 
 
+_Record = TypeVar("_Record", VatReturn, ZmReturn)
+
+
+def _checked_mode(environment: str, transport: str) -> tuple[str, str, list[str]]:
+    """Normalisierte Umgebung und Transport samt Fehlern."""
+    environment = environment.strip().lower()
+    transport = transport.strip().lower()
+    errors: list[str] = []
+    if environment not in ELSTER_ENVIRONMENTS:
+        errors.append("environment must be 'test' or 'production'.")
+    if transport not in ELSTER_TRANSPORTS:
+        errors.append("transport must be 'mock' or 'eric'.")
+    if transport == "mock" and environment != "test":
+        errors.append("Mock transport is only allowed for the test environment.")
+    return environment, transport, errors
+
+
+def _record_for_submission(
+    session: Session, model: type[_Record], record_id: int, environment: str, transport: str
+) -> _Record | None:
+    environment, transport, errors = _checked_mode(environment, transport)
+    if errors:
+        raise ElsterError(errors[0])
+    # Echte Meldungen sperren den Snapshot bis zum Ergebnis: Ein zweiter, gleichzeitiger
+    # Aufruf wartet und sieht danach die erste Übermittlung.
+    is_filing = transport == "eric" and environment == "production"
+    return session.get(
+        model, record_id, with_for_update=is_filing, populate_existing=is_filing
+    )
+
+
 def submit_vat_return(
     *,
     session: Session,
@@ -628,55 +753,86 @@ def submit_vat_return(
     annual_inputs: Mapping[str, object] | None = None,
 ) -> ElsterSubmission:
     """Übermittelt den Snapshot; ``annual_inputs`` ergänzt nur die Jahreserklärung über ERiC."""
-    config = config or {}
     inputs = _annual_inputs(annual_inputs)
-    environment = environment.strip().lower()
-    transport = transport.strip().lower()
-    if environment not in ELSTER_ENVIRONMENTS:
-        raise ElsterError("environment must be 'test' or 'production'.")
-    if transport not in ELSTER_TRANSPORTS:
-        raise ElsterError("transport must be 'mock' or 'eric'.")
-    if transport == "mock" and environment != "test":
-        raise ElsterError("Mock transport is only allowed for the test environment.")
-
-    is_filing = transport == "eric" and environment == "production"
-    # Echte Meldungen sperren den Snapshot bis zum Ergebnis: Ein zweiter, gleichzeitiger
-    # Aufruf wartet und sieht danach die erste Übermittlung.
-    vat_return = session.get(
-        VatReturn, vat_return_id, with_for_update=is_filing, populate_existing=is_filing
-    )
+    vat_return = _record_for_submission(session, VatReturn, vat_return_id, environment, transport)
     if vat_return is None:
         raise ElsterError("VAT return not found.")
+    return _submit(
+        session=session,
+        declaration=vat_declaration(vat_return, inputs),
+        environment=environment,
+        transport=transport,
+        changed_by=changed_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
+def submit_zm_return(
+    *,
+    session: Session,
+    zm_return_id: int,
+    environment: str,
+    transport: str,
+    changed_by: str,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> ElsterSubmission:
+    """Übermittelt eine festgehaltene Zusammenfassende Meldung."""
+    zm_return = _record_for_submission(session, ZmReturn, zm_return_id, environment, transport)
+    if zm_return is None:
+        raise ElsterError("ZM return not found.")
+    return _submit(
+        session=session,
+        declaration=zm_declaration(session, zm_return),
+        environment=environment,
+        transport=transport,
+        changed_by=changed_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
+def _submit(
+    *,
+    session: Session,
+    declaration: ElsterDeclaration,
+    environment: str,
+    transport: str,
+    changed_by: str,
+    certificate_alias: str | None,
+    config: Mapping[str, object] | None,
+) -> ElsterSubmission:
+    """Baut, sendet und protokolliert eine Meldung (``_record_for_submission`` geht voraus)."""
+    config = config or {}
+    environment, transport, _ = _checked_mode(environment, transport)
+    is_filing = transport == "eric" and environment == "production"
+    record = declaration.record
     if transport == "eric" and eric_notice_missing(session, changed_by, config):
         # Vor jeder Nutzung; es gab keinen Versuch, also wird auch keiner protokolliert.
         raise ElsterNoticeRequiredError(NOTICE_REQUIRED_MESSAGE)
-    if is_filing and filed_submission(session, vat_return) is not None:
+    if is_filing and filed_submission(session, record) is not None:
         raise ElsterError(ALREADY_FILED_MESSAGE)
-
-    if is_filing and (year_error := _year_not_over(vat_return)):
-        raise ElsterError(year_error)
-    recorded_inputs = (
-        inputs.as_json() if transport == "eric" and is_annual_vat_return(vat_return) else None
-    )
+    if is_filing and declaration.filing_error:
+        raise ElsterError(declaration.filing_error)
 
     payload_error: str | None = None
-    try:
-        payload_xml = build_submission_payload(
-            vat_return,
-            environment=environment,
-            transport=transport,
-            config=config,
-            annual_inputs=inputs,
-        )
-    except ElsterXmlError as exc:
-        # Protokolliert wird der Snapshot, der nicht in einen Datensatz übersetzt werden konnte.
-        payload_error = str(exc)
-        payload_xml = build_ustva_payload(vat_return)
+    if transport == "eric":
+        try:
+            payload_xml = declaration.build_xml(
+                elster_xml_options(environment=environment, config=config)
+            )
+        except ElsterXmlError as exc:
+            # Protokolliert wird der Snapshot, der sich nicht in einen Datensatz übersetzen ließ.
+            payload_error = str(exc)
+            payload_xml = declaration.build_internal()
+    else:
+        payload_xml = declaration.build_internal()
     payload_hash = hashlib.sha256(payload_xml.encode("utf-8")).hexdigest()
     certificate: CertificateMaterial | None = None
     if transport == "eric" and payload_error is None:
         try:
-            certificate = _company_certificate_material(session, vat_return.company_id, config)
+            certificate = _company_certificate_material(session, record.company_id, config)
         except ElsterError as exc:
             payload_error = str(exc)
     if is_filing and payload_error is None and not _is_production_instance(config):
@@ -698,12 +854,12 @@ def submit_vat_return(
         if payload_error is not None:
             raise ElsterError(payload_error)
         result = transport_adapter.transmit(
-            payload_xml=payload_xml, payload_hash=payload_hash, vat_return=vat_return
+            payload_xml=payload_xml, payload_hash=payload_hash, declaration=declaration
         )
     except ElsterError as exc:
         submission = _record_submission(
             session=session,
-            vat_return=vat_return,
+            declaration=declaration,
             environment=environment,
             transport=transport,
             certificate_alias=effective_certificate_alias,
@@ -713,7 +869,6 @@ def submit_vat_return(
             response_protocol=str(exc),
             transfer_ticket=None,
             changed_by=changed_by,
-            annual_inputs=recorded_inputs,
         )
         session.commit()
         session.refresh(submission)
@@ -721,7 +876,7 @@ def submit_vat_return(
 
     submission = _record_submission(
         session=session,
-        vat_return=vat_return,
+        declaration=declaration,
         environment=environment,
         transport=transport,
         certificate_alias=effective_certificate_alias,
@@ -731,24 +886,23 @@ def submit_vat_return(
         response_protocol=result.response_protocol,
         transfer_ticket=result.transfer_ticket,
         changed_by=changed_by,
-        annual_inputs=recorded_inputs,
     )
     if result.status != "transmitted":
         session.commit()
         session.refresh(submission)
         return submission
 
-    if transport != "eric" or is_filing:
-        # Ein ERiC-Testfall ist beim Finanzamt nicht abgegeben.
-        vat_return.status = "uebermittelt"
+    # Testfälle sind nicht abgegeben. Nur der Mock der Umsatzsteuer setzt den Status seit jeher.
+    if is_filing or (transport == "mock" and isinstance(record, VatReturn)):
+        record.status = "uebermittelt"
         session.flush()
 
     log_audit_event(
         session=session,
-        tenant_id=vat_return.tenant_id,
-        company_id=vat_return.company_id,
-        entity_type="vat_return",
-        entity_id=str(vat_return.id),
+        tenant_id=record.tenant_id,
+        company_id=record.company_id,
+        entity_type=declaration.entity_type,
+        entity_id=str(record.id),
         action="elster_transmitted",
         changed_by=changed_by,
         payload={
@@ -767,12 +921,19 @@ def _is_production_instance(config: Mapping[str, object]) -> bool:
     return str(config.get("ELSTER_ENVIRONMENT") or "").strip().lower() == "production"
 
 
-def filed_submission(session: Session, vat_return: VatReturn) -> ElsterSubmission | None:
+def filed_submission(
+    session: Session, record: VatReturn | ZmReturn
+) -> ElsterSubmission | None:
     """Die angenommene echte Übermittlung dieses Snapshots, falls es sie gibt."""
+    reference = (
+        ElsterSubmission.zm_return_id
+        if isinstance(record, ZmReturn)
+        else ElsterSubmission.vat_return_id
+    )
     return session.scalars(
         select(ElsterSubmission)
         .where(
-            ElsterSubmission.vat_return_id == vat_return.id,
+            reference == record.id,
             ElsterSubmission.transport == "eric",
             ElsterSubmission.environment == "production",
             ElsterSubmission.status == "transmitted",
@@ -798,22 +959,12 @@ def preflight_vat_return(
     Fehlt bei der Jahreserklärung das Vorauszahlungssoll, rechnet die Prüfung mit dem Vorschlag
     aus den festgehaltenen Voranmeldungen; zum Senden muss es angegeben werden.
     """
-    environment = environment.strip().lower()
-    transport = transport.strip().lower()
-    errors: list[str] = []
-    if environment not in ELSTER_ENVIRONMENTS:
-        errors.append("environment must be 'test' or 'production'.")
-    if transport not in ELSTER_TRANSPORTS:
-        errors.append("transport must be 'mock' or 'eric'.")
-    if transport == "mock" and environment != "test":
-        errors.append("Mock transport is only allowed for the test environment.")
-
     vat_return = session.get(VatReturn, vat_return_id)
     if vat_return is None:
-        errors.append("VAT return not found.")
+        environment, transport, errors = _checked_mode(environment, transport)
         return {
             "ok": False,
-            "errors": errors,
+            "errors": [*errors, "VAT return not found."],
             "warnings": [],
             "vat_return_id": vat_return_id,
             "environment": environment,
@@ -825,29 +976,35 @@ def preflight_vat_return(
             "readiness": elster_readiness(config or {}),
         }
 
-    payload_xml = build_ustva_payload(vat_return)
-    payload_bytes = payload_xml.encode("utf-8")
-    payload = _payload_diagnostics(payload_xml)
-    readiness = elster_readiness(
-        config or {}, _company_certificate_status(session, vat_return.company_id)
+    payload = _payload_diagnostics(build_ustva_payload(vat_return))
+    errors = _vat_payload_errors(vat_return, payload)
+    inputs = AnnualInputs()
+    annual: dict[str, object] | None = None
+    if transport.strip().lower() == "eric" and is_annual_vat_return(vat_return):
+        try:
+            inputs, annual = _annual_overview(session, vat_return, annual_inputs)
+        except ElsterError as exc:
+            errors.append(str(exc))
+    result = _preflight(
+        session=session,
+        declaration=vat_declaration(vat_return, inputs),
+        environment=environment,
+        transport=transport,
+        requested_by=requested_by,
+        certificate_alias=certificate_alias,
+        config=config,
+        extra_errors=errors,
     )
-    warnings = list(readiness["warnings"])
-    max_payload_bytes = int((config or {}).get("ELSTER_MAX_PAYLOAD_BYTES") or 0)
-    if transport == "eric" and not readiness["eric_transport_available"]:
-        errors.append("ERiC transport is not configured.")
-    if environment == "production" and not readiness["production_ready"]:
-        errors.append("Production ELSTER is not ready.")
-    if environment != readiness["environment"]:
-        warnings.append("Requested ELSTER environment differs from configured environment.")
-    if vat_return.status == "uebermittelt":
-        display_name = vat_return_display_name(vat_return.period_label)
-        warnings.append(f"{display_name} was already transmitted.")
-    if (
-        transport == "eric"
-        and environment == "production"
-        and filed_submission(session, vat_return) is not None
-    ):
-        errors.append(ALREADY_FILED_MESSAGE)
+    return {
+        **result,
+        "payload": payload,
+        "declaration_type": vat_return_kind_from_label(vat_return.period_label),
+        "annual": annual,
+    }
+
+
+def _vat_payload_errors(vat_return: VatReturn, payload: Mapping[str, object]) -> list[str]:
+    errors: list[str] = []
     if payload["root_tag"] != ELSTER_PAYLOAD_ROOT:
         errors.append("ELSTER payload root is invalid.")
     if payload["version"] != ELSTER_PAYLOAD_VERSION:
@@ -864,52 +1021,99 @@ def preflight_vat_return(
         errors.append("ELSTER payload contains no Kennzahlen.")
     if "83" not in payload["kennzahl_codes"]:
         errors.append("ELSTER payload must contain Kennzahl 83.")
+    return errors
+
+
+def preflight_zm_return(
+    *,
+    session: Session,
+    zm_return_id: int,
+    environment: str,
+    transport: str,
+    requested_by: str | None = None,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Prüft eine festgehaltene Zusammenfassende Meldung, ohne zu senden."""
+    zm_return = session.get(ZmReturn, zm_return_id)
+    if zm_return is None:
+        raise ElsterError("ZM return not found.")
+    return _preflight(
+        session=session,
+        declaration=zm_declaration(session, zm_return),
+        environment=environment,
+        transport=transport,
+        requested_by=requested_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
+def _preflight(
+    *,
+    session: Session,
+    declaration: ElsterDeclaration,
+    environment: str,
+    transport: str,
+    requested_by: str | None,
+    certificate_alias: str | None,
+    config: Mapping[str, object] | None,
+    extra_errors: list[str] | None = None,
+) -> dict[str, object]:
+    """Gemeinsame Prüfung aller Meldungen: Bereitschaft, Abgabe, Datensatz, ERiC."""
+    config = config or {}
+    environment, transport, errors = _checked_mode(environment, transport)
+    record = declaration.record
+    is_filing = transport == "eric" and environment == "production"
+    payload_bytes = declaration.build_internal().encode("utf-8")
+    readiness = elster_readiness(config, _company_certificate_status(session, record.company_id))
+    warnings = list(readiness["warnings"])
+    if transport == "eric" and not readiness["eric_transport_available"]:
+        errors.append("ERiC transport is not configured.")
+    if environment == "production" and not readiness["production_ready"]:
+        errors.append("Production ELSTER is not ready.")
+    if environment != readiness["environment"]:
+        warnings.append("Requested ELSTER environment differs from configured environment.")
+    if record.status == "uebermittelt":
+        warnings.append(f"{declaration.display_name} was already transmitted.")
+    if is_filing and filed_submission(session, record) is not None:
+        errors.append(ALREADY_FILED_MESSAGE)
+    errors.extend(extra_errors or [])
+    max_payload_bytes = int(config.get("ELSTER_MAX_PAYLOAD_BYTES") or 0)
     if max_payload_bytes and len(payload_bytes) > max_payload_bytes:
         errors.append("ELSTER payload exceeds ELSTER_MAX_PAYLOAD_BYTES.")
+    if is_filing and declaration.filing_error:
+        errors.append(declaration.filing_error)
     elster_xml_info: dict[str, object] | None = None
     eric_validation: dict[str, object] | None = None
-    annual: dict[str, object] | None = None
     if transport == "eric":
-        inputs = AnnualInputs()
-        if is_annual_vat_return(vat_return):
-            try:
-                inputs, annual = _annual_overview(session, vat_return, annual_inputs)
-            except ElsterError as exc:
-                errors.append(str(exc))
-            if environment == "production" and (year_error := _year_not_over(vat_return)):
-                errors.append(year_error)
-        notice_missing = eric_notice_missing(session, requested_by, config or {})
+        notice_missing = eric_notice_missing(session, requested_by, config)
         if notice_missing:
             errors.append(NOTICE_REQUIRED_MESSAGE)
         elster_xml_info, eric_validation = _preflight_elster_xml(
-            vat_return=vat_return,
+            declaration=declaration,
             environment=environment,
             certificate_alias=certificate_alias,
             readiness=readiness,
-            config=config or {},
+            config=config,
             errors=errors,
             run_eric=not notice_missing,
-            annual_inputs=inputs,
         )
 
     return {
         "ok": not errors,
         "errors": errors,
         "warnings": warnings,
-        "vat_return_id": vat_return.id,
+        declaration.reference: record.id,
         "environment": environment,
         "transport": transport,
-        "certificate_alias": certificate_alias
-        or readiness.get("certificate_alias"),
-        "payload": payload,
+        "certificate_alias": certificate_alias or readiness.get("certificate_alias"),
         "payload_hash": hashlib.sha256(payload_bytes).hexdigest(),
         "payload_size": len(payload_bytes),
-        "period_label": vat_return.period_label,
-        "declaration_type": vat_return_kind_from_label(vat_return.period_label),
+        "period_label": declaration.period_label,
         "readiness": readiness,
         "elster_xml": elster_xml_info,
         "eric_validation": eric_validation,
-        "annual": annual,
     }
 
 
@@ -941,23 +1145,18 @@ def _annual_overview(
 
 def _preflight_elster_xml(
     *,
-    vat_return: VatReturn,
+    declaration: ElsterDeclaration,
     environment: str,
     certificate_alias: str | None,
     readiness: Mapping[str, object],
     config: Mapping[str, object],
     errors: list[str],
     run_eric: bool,
-    annual_inputs: AnnualInputs,
 ) -> tuple[dict[str, object], dict[str, object] | None]:
     """Baut den ElsterXML-Datensatz und prüft ihn – falls ERiC eingebunden ist – lokal."""
     try:
-        elster_xml = build_submission_payload(
-            vat_return,
-            environment=environment,
-            transport="eric",
-            config=config,
-            annual_inputs=annual_inputs,
+        elster_xml = declaration.build_xml(
+            elster_xml_options(environment=environment, config=config)
         )
     except ElsterXmlError as exc:
         errors.append(str(exc))
@@ -966,7 +1165,7 @@ def _preflight_elster_xml(
     elster_hash = hashlib.sha256(elster_bytes).hexdigest()
     info: dict[str, object] = {
         "ok": True,
-        "datenart_version": _datenart_version(vat_return),
+        "datenart_version": declaration.datenart_version,
         "testmerker": environment != "production",
         "payload_hash": elster_hash,
         "payload_size": len(elster_bytes),
@@ -978,17 +1177,19 @@ def _preflight_elster_xml(
     )
     try:
         response = adapter.validate(
-            payload_xml=elster_xml, payload_hash=elster_hash, vat_return=vat_return
+            payload_xml=elster_xml, payload_hash=elster_hash, declaration=declaration
         )
     except ElsterError as exc:
         errors.append(f"ERiC-Prüfung nicht möglich: {exc}")
-        return info, {"status": "error", "response_protocol": str(exc), "findings": []}
+        return info, {"status": "error", "response_protocol": str(exc), "findings": [], "hints": []}
     findings = [str(item) for item in response.get("findings") or []]
     validation = {
         "status": str(response.get("status") or ""),
         "eric_code": response.get("eric_code"),
         "response_protocol": str(response.get("response_protocol") or ""),
         "findings": findings,
+        # Verhindern das Senden nicht, z. B. eine unschlüssige USt-IdNr.
+        "hints": [str(item) for item in response.get("hints") or []],
     }
     if validation["status"] != "validated":
         detail = "; ".join(findings) or validation["response_protocol"]
@@ -1009,22 +1210,27 @@ def retry_elster_submission(
         raise ElsterError("ELSTER submission not found.")
     if submission.status != "failed":
         raise ElsterError("Only failed ELSTER submissions can be retried.")
+    repeated = {
+        "session": session,
+        "environment": submission.environment,
+        "transport": submission.transport,
+        "certificate_alias": submission.certificate_alias,
+        "changed_by": changed_by,
+        "config": config,
+    }
+    if submission.zm_return_id is not None:
+        return submit_zm_return(zm_return_id=submission.zm_return_id, **repeated)
     return submit_vat_return(
-        session=session,
         vat_return_id=submission.vat_return_id,
-        environment=submission.environment,
-        transport=submission.transport,
-        certificate_alias=submission.certificate_alias,
-        changed_by=changed_by,
-        config=config,
         annual_inputs=submission.annual_inputs,
+        **repeated,
     )
 
 
 def _record_submission(
     *,
     session: Session,
-    vat_return: VatReturn,
+    declaration: ElsterDeclaration,
     environment: str,
     transport: str,
     certificate_alias: str | None,
@@ -1034,24 +1240,24 @@ def _record_submission(
     response_protocol: str | None,
     transfer_ticket: str | None,
     changed_by: str,
-    annual_inputs: dict[str, str] | None = None,
 ) -> ElsterSubmission:
+    record = declaration.record
     submission = ElsterSubmission(
-        tenant_id=vat_return.tenant_id,
-        company_id=vat_return.company_id,
-        vat_return_id=vat_return.id,
-        procedure=vat_return_elster_procedure(vat_return),
+        tenant_id=record.tenant_id,
+        company_id=record.company_id,
+        procedure=declaration.procedure,
         environment=environment,
         status=status,
         transport=transport,
         certificate_alias=certificate_alias,
         payload_hash=payload_hash,
         payload_xml=payload_xml,
-        annual_inputs=annual_inputs,
+        annual_inputs=declaration.inputs if transport == "eric" else None,
         response_protocol=response_protocol,
         transfer_ticket=transfer_ticket,
         submitted_at=datetime.now(timezone.utc) if status == "transmitted" else None,
         created_by=changed_by,
+        **{declaration.reference: record.id},
     )
     session.add(submission)
     session.flush()
@@ -1069,8 +1275,8 @@ def _record_submission(
             "environment": submission.environment,
             "transport": submission.transport,
             "status": submission.status,
-            "vat_return_id": vat_return.id,
-            "period_label": vat_return.period_label,
+            declaration.reference: record.id,
+            "period_label": declaration.period_label,
             "payload_hash": submission.payload_hash,
             "transfer_ticket": submission.transfer_ticket,
         },
@@ -1079,8 +1285,8 @@ def _record_submission(
         notify_elster_submission(
             session,
             company_id=submission.company_id,
-            document=vat_return_display_name(vat_return.period_label),
-            period_label=vat_return.period_label,
+            document=declaration.display_name,
+            period_label=declaration.period_label,
             status=status,
         )
     return submission
@@ -1091,6 +1297,7 @@ def list_elster_submissions(
     session: Session,
     company_id: int,
     vat_return_id: int | None = None,
+    zm_return_id: int | None = None,
     status: str | None = None,
     transport: str | None = None,
     environment: str | None = None,
@@ -1112,6 +1319,8 @@ def list_elster_submissions(
     )
     if vat_return_id is not None:
         stmt = stmt.where(ElsterSubmission.vat_return_id == vat_return_id)
+    if zm_return_id is not None:
+        stmt = stmt.where(ElsterSubmission.zm_return_id == zm_return_id)
     if status is not None:
         stmt = stmt.where(ElsterSubmission.status == status)
     if transport is not None:
@@ -1159,7 +1368,7 @@ def get_elster_submission(
 
 
 def elster_payload_filename(submission: ElsterSubmission) -> str:
-    period_label = submission.vat_return.period_label.replace("/", "-")
+    period_label = submission.period_label.replace("/", "-")
     return f"elster-{submission.procedure}-{period_label}-{submission.id}.xml"
 
 

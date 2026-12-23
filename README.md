@@ -113,6 +113,8 @@ Wichtig zur Einordnung:
   Meldungen nur mit `ELSTER_ENVIRONMENT=production` und je Meldung einmal. „Als Test senden“ prüft dort die
   Übermittlung mit Testmerker, ohne etwas abzugeben. Das gilt auch für die
   USt-Jahreserklärung (2023 bis 2026); dort geben Sie das Vorauszahlungssoll selbst an.
+  Die Zusammenfassende Meldung geht genauso als Erstmeldung an das Bundeszentralamt für Steuern;
+  berichtigte Meldungen geben Sie in Mein ELSTER ab.
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
@@ -1694,8 +1696,20 @@ mindern. Kunde ist der Geschäftspartner der Buchung (in der Regel auf der
 Debitorenzeile), seine USt-IdNr. (Ländercode aus dem Präfix) wird gemeldet. Wie in der
 UStVA entfallen Centbeträge (die BZSt-Vorgabe dazu ist hier nicht amtlich belegt, das
 österreichische BMF verlangt dasselbe). Zeilen ohne Partner oder ohne EU-USt-IdNr.
-erscheinen unter `missing`. Die Übermittlung an das BZSt (ELSTER) erfolgt außerhalb von
-OpenBuchhaltung.
+erscheinen unter `missing`.
+
+Zum Abgeben wird die Meldung festgehalten (UStVA-Seite → „festhalten“, `POST /api/v1/zm-returns`,
+MCP `create_zm_return`). Das geht erst, wenn unter `missing` nichts mehr steht; ohne meldepflichtige
+Umsätze gibt es nichts abzugeben. Ein festgehaltener Stand ändert sich nicht. Bis zur Abgabe ersetzt
+ihn eine neue Fassung, etwa nach einer korrigierten USt-IdNr. „Mit ELSTER prüfen und senden“ prüft
+mit ERiC und sendet nach Bestätigung an das Bundeszentralamt für Steuern (REST
+`/elster/zm/preflight` und `/elster/zm/submit`, MCP `preflight_zm_return_elster` und
+`submit_zm_return_elster`). Dafür braucht die Gesellschaft ihre eigene USt-IdNr. und die Anschrift in
+den Firmendaten. Eine unschlüssige Kunden-USt-IdNr. meldet ERiC als Hinweis; ob sie wirklich vergeben
+ist, zeigt nur die Bestätigungsabfrage beim BZSt. Verbindlich senden lässt sich ein Zeitraum erst nach
+seinem Ende und nur einmal, auch nicht zusätzlich als Monat und Quartal. Nicht abgebildet sind
+berichtigte Meldungen, Zweimonatsmeldungen und die Anzeige, künftig monatlich zu melden
+(§ 18a Abs. 1 UStG).
 
 ## Leistungsdatum und Ergänzen offener Buchungen
 
