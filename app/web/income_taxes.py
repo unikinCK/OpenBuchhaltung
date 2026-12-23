@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
-from flask import flash, redirect, render_template, request, url_for
+from flask import current_app, flash, redirect, render_template, request, url_for
 from sqlalchemy import select
 
+from app.services.elster import elster_readiness
 from app.services.income_taxes import (
     DECLARATION_TYPE_DECLARATION,
     TAX_TYPE_CORPORATE_INCOME,
@@ -17,6 +18,7 @@ from app.services.income_taxes import (
     list_income_tax_returns,
     save_income_tax_return,
 )
+from app.services.trade_tax import trade_tax_inputs_json
 from app.web.blueprint import main_bp
 from app.web.helpers import (
     changed_by,
@@ -115,6 +117,15 @@ def income_taxes_page():
         fiscal_years=fiscal_years,
         display_tax_type=display_tax_type,
         display_declaration_type=display_declaration_type,
+        # Ausgefüllte Gewerbesteuererklärungen; gesendet wird nur die neueste Fassung.
+        declared_ids={item.id for item in snapshots if trade_tax_inputs_json(item) is not None},
+        newest_ids=set(
+            {
+                (item.tax_type, item.declaration_type, item.period_label): item.id
+                for item in sorted(snapshots, key=lambda item: item.version)
+            }.values()
+        ),
+        eric_available=elster_readiness(current_app.config)["eric_validation_available"],
     )
 
 

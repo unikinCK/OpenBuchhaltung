@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from flask import jsonify, request
 
 from app.api.blueprint import api_bp
@@ -23,6 +25,12 @@ from app.services.income_taxes import (
     list_income_tax_returns,
     save_income_tax_return,
 )
+from app.services.trade_tax import (
+    compute_trade_tax_declaration,
+    save_trade_tax_declaration,
+    trade_tax_declaration_proposal,
+    trade_tax_inputs_json,
+)
 
 
 def _payload() -> dict[str, object]:
@@ -41,7 +49,10 @@ def _income_tax_return_payload(item) -> dict[str, object]:
         "period_label": item.period_label,
         "date_from": item.date_from.isoformat(),
         "date_to": item.date_to.isoformat(),
+        "version": item.version,
         "status": item.status,
+        # Nur eine ausgefüllte Gewerbesteuererklärung lässt sich über ELSTER senden.
+        "elster_ready": trade_tax_inputs_json(item) is not None,
         "calculation": item.calculation,
         "created_at": item.created_at.isoformat(),
         "created_by": item.created_by,
@@ -168,3 +179,67 @@ def create_income_tax_return_via_api():
         except IncomeTaxError as exc:
             return jsonify({"error": str(exc)}), 422
         return jsonify(_income_tax_return_payload(item)), 201
+
+
+# --- Gewerbesteuererklärung mit den Angaben des amtlichen Vordrucks -----------------
+
+
+def _trade_tax_response(values, handle: Callable, *, status: int = 200):
+    """Liest Gesellschaft und Zeitraum, prüft den Zugriff und übersetzt Fehler."""
+    try:
+        company_id = int(values.get("company_id"))
+        fiscal_year_id = int(values.get("fiscal_year_id") or 0) or None
+    except (TypeError, ValueError):
+        return jsonify({"error": "company_id and year/fiscal_year_id are required."}), 400
+    year = values.get("year")
+    if year in (None, "") and fiscal_year_id is None:
+        return jsonify({"error": "year or fiscal_year_id is required."}), 400
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        try:
+            result = handle(
+                session=session, company_id=company_id, year=year, fiscal_year_id=fiscal_year_id
+            )
+        except IncomeTaxConflict as exc:
+            return jsonify({"error": str(exc)}), 409
+        except IncomeTaxError as exc:
+            return jsonify({"error": str(exc)}), 422
+        return jsonify(result), status
+
+
+def _trade_tax_inputs() -> dict[str, object]:
+    inputs = _payload().get("inputs")
+    return inputs if isinstance(inputs, dict) else {}
+
+
+@api_bp.get("/income-tax-returns/trade-tax-declaration")
+def get_trade_tax_declaration_proposal_via_api():
+    return _trade_tax_response(request.args, trade_tax_declaration_proposal)
+
+
+@api_bp.post("/income-tax-returns/trade-tax-declaration/preview")
+def preview_trade_tax_declaration_via_api():
+    inputs = _trade_tax_inputs()
+    return _trade_tax_response(
+        _payload(), lambda **scope: compute_trade_tax_declaration(values=inputs, **scope)
+    )
+
+
+@api_bp.post("/income-tax-returns/trade-tax-declaration")
+def create_trade_tax_declaration_via_api():
+    if not api_can_write():
+        return forbidden()
+    inputs = _trade_tax_inputs()
+    return _trade_tax_response(
+        _payload(),
+        lambda **scope: _income_tax_return_payload(
+            save_trade_tax_declaration(
+                values=inputs,
+                confirmed=_payload().get("confirmed") is True,
+                changed_by=(current_api_user() or {}).get("username", "api"),
+                **scope,
+            )
+        ),
+        status=201,
+    )

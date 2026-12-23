@@ -19,10 +19,12 @@ from app.services.elster import (
     elster_submission_summary,
     get_elster_submission,
     list_elster_submissions,
+    preflight_trade_tax_return,
     preflight_vat_return,
     preflight_wage_tax_return,
     preflight_zm_return,
     retry_elster_submission,
+    submit_trade_tax_return,
     submit_vat_return,
     submit_wage_tax_return,
     submit_zm_return,
@@ -50,7 +52,13 @@ from app.services.elster_postbox import (
     serialize_postbox_result,
 )
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
-from domain.models import ElsterSubmission, VatReturn, WageTaxReturn, ZmReturn
+from domain.models import (
+    ElsterSubmission,
+    IncomeTaxReturn,
+    VatReturn,
+    WageTaxReturn,
+    ZmReturn,
+)
 
 
 def _api_changed_by() -> str:
@@ -67,6 +75,7 @@ def _submission_dict(
         "vat_return_id": submission.vat_return_id,
         "zm_return_id": submission.zm_return_id,
         "wage_tax_return_id": submission.wage_tax_return_id,
+        "income_tax_return_id": submission.income_tax_return_id,
         "procedure": submission.procedure,
         "environment": submission.environment,
         "status": submission.status,
@@ -205,6 +214,7 @@ def list_elster_submissions_via_api():
     vat_return_id = request.args.get("vat_return_id", type=int)
     zm_return_id = request.args.get("zm_return_id", type=int)
     wage_tax_return_id = request.args.get("wage_tax_return_id", type=int)
+    income_tax_return_id = request.args.get("income_tax_return_id", type=int)
     status = (request.args.get("status") or "").strip() or None
     transport = (request.args.get("transport") or "").strip() or None
     environment = (request.args.get("environment") or "").strip() or None
@@ -220,6 +230,7 @@ def list_elster_submissions_via_api():
                 vat_return_id=vat_return_id,
                 zm_return_id=zm_return_id,
                 wage_tax_return_id=wage_tax_return_id,
+                income_tax_return_id=income_tax_return_id,
                 status=status,
                 transport=transport,
                 environment=environment,
@@ -234,6 +245,7 @@ def list_elster_submissions_via_api():
                         "vat_return_id": vat_return_id,
                         "zm_return_id": zm_return_id,
                         "wage_tax_return_id": wage_tax_return_id,
+                        "income_tax_return_id": income_tax_return_id,
                         "status": status,
                         "transport": transport,
                         "environment": environment,
@@ -342,7 +354,7 @@ def preflight_vat_annual_return_elster_via_api():
 
 
 def _return_elster_response(model, reference: str, name: str, *, check=None, submit=None):
-    """Prüft oder (mit ``submit``) übermittelt eine festgehaltene ZM oder LSt-Anmeldung."""
+    """Prüft oder (mit ``submit``) übermittelt eine festgehaltene Meldung außer der USt."""
     if submit is not None and not api_can_write():
         return forbidden()
     record_id, environment, transport, certificate_alias = _parse_submission_payload(reference)
@@ -360,10 +372,10 @@ def _return_elster_response(model, reference: str, name: str, *, check=None, sub
             "certificate_alias": certificate_alias,
             "config": current_app.config,
         }
-        if submit is None:
-            result = check(requested_by=_api_changed_by(), **arguments)
-            return jsonify(result), 200 if result["ok"] else 422
         try:
+            if submit is None:
+                result = check(requested_by=_api_changed_by(), **arguments)
+                return jsonify(result), 200 if result["ok"] else 422
             submission = submit(changed_by=_api_changed_by(), **arguments)
         except ElsterError as exc:
             return jsonify({"error": str(exc)}), 422
@@ -393,6 +405,26 @@ def submit_wage_tax_return_elster_via_api():
 def preflight_wage_tax_return_elster_via_api():
     return _return_elster_response(
         WageTaxReturn, "wage_tax_return_id", "Wage tax return", check=preflight_wage_tax_return
+    )
+
+
+@api_bp.post("/elster/gewst/submit")
+def submit_trade_tax_return_elster_via_api():
+    return _return_elster_response(
+        IncomeTaxReturn,
+        "income_tax_return_id",
+        "Income tax return",
+        submit=submit_trade_tax_return,
+    )
+
+
+@api_bp.post("/elster/gewst/preflight")
+def preflight_trade_tax_return_elster_via_api():
+    return _return_elster_response(
+        IncomeTaxReturn,
+        "income_tax_return_id",
+        "Income tax return",
+        check=preflight_trade_tax_return,
     )
 
 

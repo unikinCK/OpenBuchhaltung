@@ -39,6 +39,7 @@ from app.services.elster_certificates import (
     get_company_elster_certificate,
     serialize_company_elster_certificate,
 )
+from app.services.elster_gewst_xml import build_gewst_elster_xml, gewst_datenart_version
 from app.services.elster_lsta_xml import build_lsta_elster_xml, lsta_datenart_version
 from app.services.elster_notices import NOTICE_REQUIRED_MESSAGE, eric_notice_missing
 from app.services.elster_xml import (
@@ -49,7 +50,9 @@ from app.services.elster_xml import (
     ustva_period,
 )
 from app.services.elster_zm_xml import ZM_DATENART_VERSION, build_zm_elster_xml
+from app.services.income_taxes import DECLARATION_TYPE_DECLARATION, TAX_TYPE_TRADE_TAX
 from app.services.push import notify_elster_submission
+from app.services.trade_tax import trade_tax_filing_problem, trade_tax_inputs_json
 from app.services.vat_returns import (
     VAT_RETURN_KIND_ANNUAL,
     vat_return_display_name,
@@ -58,7 +61,13 @@ from app.services.vat_returns import (
 from app.services.wage_tax_returns import wage_tax_filing_problem
 from app.services.zm import zm_filing_problem
 from app.version import get_version
-from domain.models import ElsterSubmission, VatReturn, WageTaxReturn, ZmReturn
+from domain.models import (
+    ElsterSubmission,
+    IncomeTaxReturn,
+    VatReturn,
+    WageTaxReturn,
+    ZmReturn,
+)
 
 ELSTER_ENVIRONMENTS = {"test", "production"}
 ELSTER_PAYLOAD_ROOT = "OpenBuchhaltungElster"
@@ -67,8 +76,10 @@ ELSTER_PROCEDURE_USTVA = "ustva"
 ELSTER_PROCEDURE_VAT_ANNUAL = "ust_jahreserklaerung"
 ELSTER_PROCEDURE_ZM = "zm"
 ELSTER_PROCEDURE_LSTA = "lsta"
+ELSTER_PROCEDURE_GEWST = "gewst"
 ZM_DISPLAY_NAME = "Zusammenfassende Meldung"
 LSTA_DISPLAY_NAME = "Lohnsteuer-Anmeldung"
+GEWST_DISPLAY_NAME = "Gewerbesteuererklärung"
 ELSTER_STATUSES = {"created", "transmitted", "failed"}
 ELSTER_TRANSPORTS = {"mock", "eric"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -94,10 +105,11 @@ class ElsterDeclaration:
     """Eine festgehaltene Meldung, wie Prüfung, Versand und Protokoll sie brauchen.
 
     Jede Steuerart beschreibt sich mit einer eigenen Funktion (``vat_declaration``,
-    ``zm_declaration``, ``wage_tax_declaration``); alles Weitere ist für alle Meldungen gleich.
+    ``zm_declaration``, ``wage_tax_declaration``, ``trade_tax_declaration``);
+    alles Weitere ist für alle Meldungen gleich.
     """
 
-    record: VatReturn | ZmReturn | WageTaxReturn
+    record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn
     # Audit-Objekt; mit ``_id`` zugleich der Verweis an ``ElsterSubmission``.
     entity_type: str
     procedure: str
@@ -598,6 +610,35 @@ def build_lsta_payload(wage_tax_return: WageTaxReturn) -> str:
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
+def build_gewst_payload(income_tax_return: IncomeTaxReturn) -> str:
+    """Interne Nutzlast der Gewerbesteuererklärung für den Mock und gescheiterte Versuche."""
+    root = ET.Element(
+        ELSTER_PAYLOAD_ROOT,
+        {"version": ELSTER_PAYLOAD_VERSION, "procedure": ELSTER_PROCEDURE_GEWST},
+    )
+    declaration = ET.SubElement(root, "IncomeTaxReturn")
+    for tag, value in (
+        ("TenantId", income_tax_return.tenant_id),
+        ("CompanyId", income_tax_return.company_id),
+        ("IncomeTaxReturnId", income_tax_return.id),
+        ("TaxType", income_tax_return.tax_type),
+        ("Period", income_tax_return.period_label),
+        ("Version", income_tax_return.version),
+        ("DateFrom", income_tax_return.date_from.isoformat()),
+        ("DateTo", income_tax_return.date_to.isoformat()),
+        # Angaben für den Vordruck; leer, wenn der Stand nur eine Berechnung ist.
+        (
+            "Inputs",
+            json.dumps(
+                trade_tax_inputs_json(income_tax_return) or {}, ensure_ascii=False, sort_keys=True
+            ),
+        ),
+    ):
+        ET.SubElement(declaration, tag).text = str(value)
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
 def elster_xml_options(*, environment: str, config: Mapping[str, object]) -> ElsterXmlOptions:
     return ElsterXmlOptions(
         hersteller_id=str(config.get("ELSTER_HERSTELLER_ID") or "").strip(),
@@ -754,6 +795,37 @@ def wage_tax_declaration(
     )
 
 
+def trade_tax_declaration(
+    session: Session, income_tax_return: IncomeTaxReturn
+) -> ElsterDeclaration:
+    """Gewerbesteuererklärung einer Kapitalgesellschaft mit einer Betriebsstättengemeinde."""
+    year = income_tax_return.date_to.year
+    # Maßgeblich ist das Kalenderjahr, auch wenn das Wirtschaftsjahr früher endet.
+    year_open = date(year, 12, 31) >= date.today()
+    return ElsterDeclaration(
+        record=income_tax_return,
+        entity_type="income_tax_return",
+        procedure=ELSTER_PROCEDURE_GEWST,
+        display_name=GEWST_DISPLAY_NAME,
+        datenart_version=gewst_datenart_version(year),
+        ticket_prefix="MOCK-GEWST",
+        build_xml=lambda options: build_gewst_elster_xml(
+            income_tax_return=income_tax_return,
+            company=income_tax_return.company,
+            options=options,
+        ),
+        build_internal=lambda: build_gewst_payload(income_tax_return),
+        filing_error=trade_tax_filing_problem(session, income_tax_return)
+        or (
+            f"Das Kalenderjahr {year} ist noch nicht zu Ende; die Gewerbesteuererklärung lässt "
+            "sich erst danach abgeben."
+            if year_open
+            else None
+        ),
+        with_hints=True,
+    )
+
+
 def _company_certificate_status(session: Session, company_id: int) -> dict[str, object]:
     return serialize_company_elster_certificate(
         get_company_elster_certificate(session, company_id), company_id=company_id
@@ -777,7 +849,7 @@ def _company_certificate_material(
         raise ElsterError(str(exc)) from exc
 
 
-_Record = TypeVar("_Record", VatReturn, ZmReturn, WageTaxReturn)
+_Record = TypeVar("_Record", VatReturn, ZmReturn, WageTaxReturn, IncomeTaxReturn)
 
 
 def _checked_mode(environment: str, transport: str) -> tuple[str, str, list[str]]:
@@ -879,6 +951,47 @@ def submit_wage_tax_return(
     return _submit(
         session=session,
         declaration=wage_tax_declaration(session, wage_tax_return),
+        environment=environment,
+        transport=transport,
+        changed_by=changed_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
+def _check_trade_tax_return(income_tax_return: IncomeTaxReturn | None) -> IncomeTaxReturn:
+    if income_tax_return is None:
+        raise ElsterError("Income tax return not found.")
+    if (
+        income_tax_return.tax_type != TAX_TYPE_TRADE_TAX
+        or income_tax_return.declaration_type != DECLARATION_TYPE_DECLARATION
+    ):
+        raise ElsterError(
+            "Über ELSTER geht hier nur die Gewerbesteuererklärung, keine Körperschaftsteuer und "
+            "keine Anpassung der Vorauszahlungen."
+        )
+    return income_tax_return
+
+
+def submit_trade_tax_return(
+    *,
+    session: Session,
+    income_tax_return_id: int,
+    environment: str,
+    transport: str,
+    changed_by: str,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> ElsterSubmission:
+    """Übermittelt eine festgehaltene Gewerbesteuererklärung."""
+    income_tax_return = _check_trade_tax_return(
+        _record_for_submission(
+            session, IncomeTaxReturn, income_tax_return_id, environment, transport
+        )
+    )
+    return _submit(
+        session=session,
+        declaration=trade_tax_declaration(session, income_tax_return),
         environment=environment,
         transport=transport,
         changed_by=changed_by,
@@ -1016,10 +1129,12 @@ def _is_production_instance(config: Mapping[str, object]) -> bool:
 
 
 def filed_submission(
-    session: Session, record: VatReturn | ZmReturn | WageTaxReturn
+    session: Session, record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn
 ) -> ElsterSubmission | None:
     """Die angenommene echte Übermittlung dieses Snapshots, falls es sie gibt."""
-    if isinstance(record, WageTaxReturn):
+    if isinstance(record, IncomeTaxReturn):
+        reference = ElsterSubmission.income_tax_return_id
+    elif isinstance(record, WageTaxReturn):
         reference = ElsterSubmission.wage_tax_return_id
     elif isinstance(record, ZmReturn):
         reference = ElsterSubmission.zm_return_id
@@ -1161,6 +1276,29 @@ def preflight_wage_tax_return(
     return _preflight(
         session=session,
         declaration=wage_tax_declaration(session, wage_tax_return),
+        environment=environment,
+        transport=transport,
+        requested_by=requested_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
+def preflight_trade_tax_return(
+    *,
+    session: Session,
+    income_tax_return_id: int,
+    environment: str,
+    transport: str,
+    requested_by: str | None = None,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Prüft eine festgehaltene Gewerbesteuererklärung, ohne zu senden."""
+    income_tax_return = _check_trade_tax_return(session.get(IncomeTaxReturn, income_tax_return_id))
+    return _preflight(
+        session=session,
+        declaration=trade_tax_declaration(session, income_tax_return),
         environment=environment,
         transport=transport,
         requested_by=requested_by,
@@ -1344,6 +1482,10 @@ def retry_elster_submission(
         return submit_wage_tax_return(
             wage_tax_return_id=submission.wage_tax_return_id, **repeated
         )
+    if submission.income_tax_return_id is not None:
+        return submit_trade_tax_return(
+            income_tax_return_id=submission.income_tax_return_id, **repeated
+        )
     return submit_vat_return(
         vat_return_id=submission.vat_return_id,
         annual_inputs=submission.annual_inputs,
@@ -1423,6 +1565,7 @@ def list_elster_submissions(
     vat_return_id: int | None = None,
     zm_return_id: int | None = None,
     wage_tax_return_id: int | None = None,
+    income_tax_return_id: int | None = None,
     status: str | None = None,
     transport: str | None = None,
     environment: str | None = None,
@@ -1448,6 +1591,8 @@ def list_elster_submissions(
         stmt = stmt.where(ElsterSubmission.zm_return_id == zm_return_id)
     if wage_tax_return_id is not None:
         stmt = stmt.where(ElsterSubmission.wage_tax_return_id == wage_tax_return_id)
+    if income_tax_return_id is not None:
+        stmt = stmt.where(ElsterSubmission.income_tax_return_id == income_tax_return_id)
     if status is not None:
         stmt = stmt.where(ElsterSubmission.status == status)
     if transport is not None:

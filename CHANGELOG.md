@@ -8,6 +8,20 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Gewerbesteuererklärung
+- **Neu:** Kapitalgesellschaften mit einer Betriebsstättengemeinde können die Gewerbesteuererklärung (2022 bis 2025)
+  ausfüllen, zur Probe berechnen, festhalten, mit ERiC prüfen, als Test senden und verbindlich an das Finanzamt
+  übermitteln (Ertragsteuern → „Gewerbesteuererklärung ausfüllen“, REST `/income-tax-returns/trade-tax-declaration` und
+  `/elster/gewst/…`, MCP `get_trade_tax_declaration_proposal`, `preview_trade_tax_declaration`,
+  `create_trade_tax_declaration`, `preflight_trade_tax_return_elster`, `submit_trade_tax_return_elster`).
+  Transferticket und Protokoll werden gespeichert. Migration 0078.
+- **Neu:** Die Probeberechnung kennt den Freibetrag nach § 8 Nr. 1 GewStG, den Spendenhöchstbetrag und die
+  Mindestbesteuerung beim Verlustabzug. Steuern im Aufwand rechnet sie dem Gewinn hinzu.
+- **Neu:** Zerlegung, Organschaft, Personengesellschaften und andere nicht abgebildete Fälle lehnt OpenBuchhaltung vor
+  dem Festhalten ab.
+- **Unverändert:** Die bisherige Schätzung samt REST und MCP. Sie lässt sich nicht über ELSTER senden.
+- **Hinweis:** Berichtigungen und Grundbesitz bis 2024 gehören in Mein ELSTER. Für 2026 braucht es ERiC 45.
+
 ### ELSTER: Lohnsteuer-Anmeldung
 - **Neu:** Die festgehaltene Lohnsteuer-Anmeldung (2021 bis 2026) lässt sich mit ERiC prüfen, als Test senden und
   verbindlich an das Finanzamt übermitteln, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“, REST

@@ -494,7 +494,10 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Hinzurechnungen/Kürzungen (GewStG §§ 8, 9), Verlustvortrag,
       Gewerbesteuer-Messzahl 3,5 %, gemeindlichen Hebesatz, Vorauszahlungen
       und Prüferexport auf. UI/API/MCP umgesetzt; amtliche ELSTER-Formularlogik
-      bleibt Folgeausbau.)*
+      bleibt Folgeausbau. Erklärung mit den Angaben des Vordrucks GewSt 1 A für
+      Kapitalgesellschaften mit einer Gemeinde, Versand über ERiC 2022–2025
+      [ADR-011, Migration 0078]; offen: 2026 mit ERiC 45, Zerlegung,
+      Berichtigung.)*
 - [x] **Körperschaftsteuer** *(Sprint AC: KSt-Erklärung und
       Vorauszahlungsanpassung als festhaltbare Ertragsteuer-Snapshots.
       Berechnung startet beim GuV-Jahresergebnis, nimmt steuerliche

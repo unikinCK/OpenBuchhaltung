@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Gewerbesteuererklärung {{ proposal.period_label }} – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  {% macro amount(name, label, hint="", required=False) %}
+    <div class="field">
+      <label for="{{ name }}">{{ label }}</label>
+      <input id="{{ name }}" name="{{ name }}" inputmode="decimal" value="{{ values[name] }}"{% if required %} required{% endif %} />
+      {% if hint %}<small class="muted">{{ hint }}</small>{% endif %}
+    </div>
+  {% endmacro %}
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Gewerbesteuererklärung {{ proposal.assessment_year }}</h1>
+      <p class="page-subtitle">Wirtschaftsjahr {{ proposal.date_from | datum }} bis {{ proposal.date_to | datum }}</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.income_taxes_page', company_id=selected_company_id) }}">Zurück zu den Ertragsteuern</a>
+    </div>
+  </div>
+
+  {% if error %}<ul class="flash-list"><li class="error">{{ error }}</li></ul>{% endif %}
+
+  {% if fiscal_years | length > 1 %}
+    <form method="get" class="inline-form">
+      <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+      <label for="fiscal_year_select">Wirtschaftsjahr</label>
+      <select id="fiscal_year_select" name="fiscal_year_id" style="width:auto;">
+        {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == proposal.fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="secondary">Wechseln</button>
+    </form>
+  {% endif %}
+
+  {% if proposal.latest_return_id %}
+    <section class="card">
+      <h2>Festgehaltener Stand</h2>
+      <p>Fassung {{ proposal.latest_version }}{% if proposal.latest_status == "uebermittelt" %} <span class="badge badge-success">abgegeben</span>. Eine Berichtigung geben Sie in Mein ELSTER ab.{% else %} ist festgehalten, aber nicht abgegeben. Festhalten mit geänderten Angaben ersetzt sie.{% endif %}</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.trade_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>
+    </section>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('main.trade_tax_declaration_page') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+    <input type="hidden" name="fiscal_year_id" value="{{ fiscal_year_id or '' }}" />
+    <input type="hidden" name="year" value="{{ year }}" />
+
+    <section class="card">
+      <h2>Unternehmen und Gemeinde</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="legal_form">Rechtsform</label>
+          <select id="legal_form" name="legal_form" required>
+            <option value="">Bitte wählen</option>
+            {% for key, label in proposal.legal_forms.items() %}<option value="{{ key }}"{% if values.legal_form == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="business_purpose">Gegenstand des Unternehmens</label>
+          <input id="business_purpose" name="business_purpose" maxlength="{{ max_purpose_length }}" value="{{ values.business_purpose }}" required />
+          <small class="muted">Höchstens {{ max_purpose_length }} Zeichen</small>
+        </div>
+        <div class="field">
+          <label for="municipality_postal_code">Postleitzahl der Betriebsstätte</label>
+          <input id="municipality_postal_code" name="municipality_postal_code" inputmode="numeric" maxlength="5" value="{{ values.municipality_postal_code }}" required />
+        </div>
+        <div class="field">
+          <label for="municipality_city">Ort der Betriebsstätte</label>
+          <input id="municipality_city" name="municipality_city" value="{{ values.municipality_city }}" required />
+        </div>
+        {{ amount("municipality_multiplier", "Hebesatz der Gemeinde in %", "Nur für die Probeberechnung", True) }}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Gewinn aus Gewerbebetrieb</h2>
+      <p>Laut GuV mit Abschlussbuchungen beträgt das Jahresergebnis {{ proposal.booked_net_income | betrag }} €. Prüfen Sie den Vorschlag, etwa bei einer abweichenden Steuerbilanz. Spenden tragen Sie weiter unten ein, sie werden dem Gewinn von selbst hinzugerechnet.</p>
+      <div class="form-grid">
+        {{ amount("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", "", True) }}
+        {{ amount("income_tax_expense", "Körperschaftsteuer und Soli im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
+        {{ amount("trade_tax_expense", "Gewerbesteuer im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
+        {{ amount("other_non_deductible", "Weitere nicht abziehbare Aufwendungen", "Z. B. 30 % der Bewirtung, Bußgelder, verdeckte Gewinnausschüttungen") }}
+        {{ amount("tax_free_income", "Steuerfreie Erträge und andere Abzüge", "Z. B. steuerfreie Zulagen") }}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Hinzurechnungen nach § 8 Nr. 1 GewStG</h2>
+      <p>Tragen Sie die vollen Beträge ein, die den Gewinn gemindert haben. Anteile und Freibetrag von 200.000 € werden berücksichtigt.</p>
+      <div class="form-grid">
+        {% for key, label in financing_items %}{{ amount(key, label) }}{% endfor %}
+        {{ amount("licence_fees_50a", "In Rechte und Lizenzen enthalten: Vergütungen mit Steuerabzug nach § 50a EStG") }}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Kürzungen und Vorträge</h2>
+      <div class="form-grid">
+        {% if with_property_tax %}
+          {{ amount("property_tax", "Als Betriebsausgabe erfasste Grundsteuer", "Nur für eigenen Grundbesitz im Betriebsvermögen") }}
+        {% endif %}
+        {{ amount("loss_carryforward", "Gewerbeverlust, zum Vorjahresende festgestellt", "Laut Bescheid") }}
+        {{ amount("donation_carryforward", "Spendenvortrag, zum Vorjahresende festgestellt", "Laut Bescheid") }}
+        {{ amount("prepayments", "Vorauszahlungen an die Gemeinde", "Nur für die Probeberechnung") }}
+      </div>
+      {% if not with_property_tax %}<p class="muted">Eigener Grundbesitz: Bis 2024 kürzt der Vordruck nach dem Einheitswert. Das bildet OpenBuchhaltung nicht ab, bitte nutzen Sie dafür Mein ELSTER.</p>{% endif %}
+      <h3 style="margin-top:1.5rem;">Spenden für steuerbegünstigte Zwecke</h3>
+      <table data-no-sort>
+        <thead><tr><th style="width:55%;">Empfänger laut Bestätigung</th><th>Betrag</th><th>EU-/EWR-Ausland</th></tr></thead>
+        <tbody>
+          {% for index in range(values.donations | length + empty_donation_rows) %}
+            {% set item = values.donations[index] if index < values.donations | length else {} %}
+            <tr>
+              <td><input name="donation_recipient" style="width:100%;" aria-label="Empfänger der Spende {{ index + 1 }}" value="{{ item.recipient or '' }}" /></td>
+              <td><input name="donation_amount" aria-label="Betrag der Spende {{ index + 1 }}" inputmode="decimal" value="{{ item.amount or '' }}" /></td>
+              <td><input type="checkbox" name="donation_abroad" aria-label="Empfänger der Spende {{ index + 1 }} im EU-/EWR-Ausland" value="{{ index }}"{% if item.abroad %} checked{% endif %} style="width:auto;" /></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted">„Berechnen“ fügt bei Bedarf leere Zeilen an.</p>
+      <div class="form-grid">
+        {{ amount("revenue_and_wages", "Summe der Umsätze, Löhne und Gehälter", "Nur bei Spenden: 4 ‰ davon sind mindestens abziehbar") }}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Sonderfälle</h2>
+      <p>Trifft einer dieser Fälle zu, kreuzen Sie ihn an. Die Erklärung gehört dann in Mein ELSTER.</p>
+      {% for key, label in proposal.special_cases.items() %}
+        <div><label class="check"><input type="checkbox" name="special_case" value="{{ key }}"{% if key in values.special_cases %} checked{% endif %} /> {{ label }}</label></div>
+      {% endfor %}
+    </section>
+
+    {% if preview %}
+      <section class="card" id="probe">
+        <h2>Probeberechnung</h2>
+        {% include "_gewst_probe.html" %}
+      </section>
+    {% endif %}
+
+    <section class="card">
+      {% if proposal.latest_status == "uebermittelt" %}
+        <button type="submit" name="action" value="preview" class="secondary">Berechnen</button>
+      {% else %}
+        <label class="check"><input type="checkbox" name="confirmed" value="1" /> Ich habe die Angaben geprüft, sie sind vollständig, und keiner der Sonderfälle trifft zu.</label>
+        <p>
+          <button type="submit" name="action" value="preview" class="secondary">Berechnen</button>
+          <button type="submit" name="action" value="save">Festhalten</button>
+        </p>
+        <p class="muted">Festhalten sendet nichts. Prüfen und abgeben können Sie danach.</p>
+      {% endif %}
+    </section>
+  </form>
+{% endblock %}

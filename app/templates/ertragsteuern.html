@@ -5,8 +5,17 @@
 {% block content %}
   <h1 class="page-title">Ertragsteuern</h1>
 
+  {% if selected_company_id %}
+    <section class="card" id="gewerbesteuererklaerung">
+      <h2>Gewerbesteuererklärung für ELSTER</h2>
+      <p>Für GmbH, UG, AG und SE mit einer Betriebsstättengemeinde. Sie füllen die Angaben des Vordrucks aus, OpenBuchhaltung rechnet zur Probe, prüft mit ERiC und sendet.</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.trade_tax_declaration_page', company_id=selected_company_id, fiscal_year_id=params.fiscal_year_id, year=params.year) }}">Gewerbesteuererklärung ausfüllen</a>
+    </section>
+  {% endif %}
+
   <section class="card">
-    <h2>Berechnung</h2>
+    <h2>Schätzung</h2>
+    <p class="muted">Schnelle Berechnung mit Summen, z. B. für Vorauszahlungen. Über ELSTER lässt sie sich nicht senden.</p>
     {% if not selected_company_id %}
       <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>
     {% else %}
@@ -124,6 +133,7 @@
               <th class="num">Steuer gesamt</th>
               <th class="num">Zahllast</th>
               <th>Festgehalten</th>
+              <th>Aktion</th>
             </tr>
           </thead>
           <tbody>
@@ -131,11 +141,17 @@
               <tr>
                 <td>{{ display_tax_type(item.tax_type) }}</td>
                 <td>{{ display_declaration_type(item.declaration_type) }}</td>
-                <td>{{ item.period_label }}</td>
-                <td>{{ item.status }}</td>
+                <td>{{ item.period_label }}{% if item.version > 1 %} <span class="muted">Fassung {{ item.version }}</span>{% endif %}</td>
+                <td>{{ "abgegeben" if item.status == "uebermittelt" else item.status }}</td>
                 <td class="num">{{ item.calculation.calculation.tax_total | betrag }}</td>
                 <td class="num">{{ item.calculation.calculation.payable | betrag }}</td>
                 <td>{{ item.created_at | datum_zeit }} ({{ item.created_by }})</td>
+                <td>
+                  {% if item.id not in declared_ids %}<span class="muted">Schätzung</span>
+                  {% elif item.id not in newest_ids %}<span class="muted">ersetzt</span>
+                  {% elif eric_available %}<a class="button-secondary btn-sm" href="{{ url_for('main.trade_tax_elster_send_page', income_tax_return_id=item.id) }}">{{ "Protokoll ansehen" if item.status == "uebermittelt" else "Prüfen und senden" }}</a>
+                  {% else %}<span class="muted">ERiC ist nicht eingerichtet</span>{% endif %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>

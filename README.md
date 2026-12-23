@@ -116,7 +116,8 @@ Wichtig zur Einordnung:
   USt-Jahreserklärung (2023 bis 2026); dort geben Sie das Vorauszahlungssoll selbst an.
   Die Zusammenfassende Meldung geht genauso als Erstmeldung an das Bundeszentralamt für Steuern;
   berichtigte Meldungen geben Sie in Mein ELSTER ab. Die Lohnsteuer-Anmeldung (2021 bis 2026) geht ans
-  Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“).
+  Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“). Die Gewerbesteuererklärung (2022 bis 2025) von
+  Kapitalgesellschaften mit einer Gemeinde füllen Sie unter Ertragsteuern aus.
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
@@ -1671,6 +1672,32 @@ In Mein ELSTER gehören weiterhin Anmeldungen mit pauschaler Lohn- oder Kirchens
 sonstigen Bezügen, BAV-Förderbetrag (45, 90), Seeschifffahrt (33), weiteren Religionsgemeinschaften
 (65 bis 78), negativen Beträgen oder Kammerbeiträgen (Saarland, Bremen). Die Steuernummer kommt aus den
 Firmendaten; eine eigene Nummer für die Lohnsteuer oder mehrere Betriebsstätten gibt es nicht.
+
+## Gewerbesteuererklärung über ELSTER
+
+Für GmbH, UG, AG und SE mit Betriebsstätten in nur einer Gemeinde, Erklärungsjahre 2022 bis 2025.
+Festhalten lässt sich auch 2026; senden geht dafür erst mit ERiC 45.
+
+1. **Ausfüllen** (Ertragsteuern → „Gewerbesteuererklärung ausfüllen“, REST
+   `GET /api/v1/income-tax-returns/trade-tax-declaration`, MCP `get_trade_tax_declaration_proposal`).
+   Vorgeschlagen werden das Jahresergebnis laut GuV mit Abschlussbuchungen und die Anschrift, beim nächsten
+   Mal die zuletzt festgehaltenen Angaben. Steuern im Aufwand, Zinsen, Mieten, Spenden und festgestellte
+   Vorträge tragen Sie selbst ein; aus Kontennamen leitet OpenBuchhaltung nichts ab.
+2. **Berechnen** (`POST …/trade-tax-declaration/preview`, MCP `preview_trade_tax_declaration`). Die
+   Probeberechnung berücksichtigt den Freibetrag von 200.000 € (§ 8 Nr. 1 GewStG), den Spendenhöchstbetrag
+   (§ 9 Nr. 5), die Mindestbesteuerung beim Verlustabzug (§ 10a) und den Hebesatz. ELSTER erhält nur die
+   Angaben; Messbetrag und Verlust stellt das Finanzamt fest.
+3. **Festhalten** (`POST …/trade-tax-declaration` mit `confirmed: true`, MCP `create_trade_tax_declaration`).
+   Bis zur Abgabe ersetzt eine neue Fassung die alte.
+4. **Prüfen und senden** (`POST /api/v1/elster/gewst/preflight` und `/elster/gewst/submit` mit
+   `income_tax_return_id`, MCP `preflight_trade_tax_return_elster` und `submit_trade_tax_return_elster`).
+
+Verbindlich gesendet wird nur im Echtbetrieb, nach Ende des Kalenderjahres und je Jahr einmal. Hat sich das
+Jahresergebnis der Buchhaltung seit dem Festhalten geändert, lehnt OpenBuchhaltung die Abgabe ab.
+
+In Mein ELSTER gehören Berichtigungen, mehrere Gemeinden (Zerlegung), Organschaft, Personengesellschaften,
+Grundbesitz bis 2024 (Einheitswert) und die übrigen Sonderfälle, die das Formular abfragt. Die bisherige
+Schätzung mit Summen bleibt erhalten, lässt sich aber nicht senden.
 
 ## UStVA: EU-Umsätze, Reverse Charge und Zusammenfassende Meldung
 

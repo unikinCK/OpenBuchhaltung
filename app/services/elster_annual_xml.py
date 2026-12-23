@@ -23,17 +23,18 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from xml.etree import ElementTree as ET
 
+from app.services.elster_declaration_xml import (
+    add_form_fields,
+    build_declaration_envelope,
+    require_company_address,
+)
 from app.services.elster_xml import (
-    _PLZ_RE,
-    ELSTER_TESTMERKER,
     ElsterXmlError,
     ElsterXmlOptions,
     _clip,
     _decimal,
     _split_street,
     _sub,
-    _transfer_datenlieferant,
-    build_elster_envelope,
     check_hersteller_id,
     elster_tax_number,
 )
@@ -464,11 +465,7 @@ def build_annual_elster_xml(
             f"OpenBuchhaltung in der Jahreserklärung nicht ab. {MANUAL_HINT}"
         )
     tax_number = elster_tax_number(company.tax_number, company.tax_office_number)
-    postal_code = (company.postal_code or "").strip()
-    if not (company.street and company.city and _PLZ_RE.match(postal_code)):
-        raise ElsterXmlError(
-            "Für die Jahreserklärung braucht ELSTER Straße, Postleitzahl und Ort (Firmendaten)."
-        )
+    postal_code = require_company_address(company, "Jahreserklärung")
     method = annual_taxation_method(company, year)
     figures = annual_figures(vat_return, inputs)
 
@@ -495,42 +492,17 @@ def build_annual_elster_xml(
         _sub(contact, f"{n}E3001301", _clip(company.email, 999))
     _sub(ET.SubElement(general, f"{n}Best_Art"), f"{n}E3002203", method)
 
-    for *path, codes in _LAYOUT:
-        present = [code for code in codes if code in figures.fields]
-        if not present:
-            continue
-        parent = form
-        for tag in path:
-            child = parent.find(f"{n}{tag}")
-            parent = child if child is not None else ET.SubElement(parent, f"{n}{tag}")
-        for code in present:
-            _sub(parent, f"{n}{code}", _format_field(code, figures.fields[code]))
+    add_form_fields(form, namespace, _LAYOUT, figures.fields, _format_field)
 
-    header = ET.SubElement(root, f"{n}Vorsatz")
-    for tag, value in (
-        ("Unterfallart", "50"),
-        ("Vorgang", "01"),
-        ("StNr", tax_number),
-        ("Zeitraum", str(year)),
-        ("AbsName", _clip(company.name, 45)),
-        ("AbsStr", _clip(company.street, 30)),
-        ("AbsPlz", postal_code),
-        ("AbsOrt", _clip(company.city, 29)),
-        ("Copyright", _clip(options.product_name, 50)),
-        ("OrdNrArt", "S"),
-    ):
-        _sub(header, f"{n}{tag}", value)
-    # Bescheiddaten nicht anfordern; der Bescheid selbst kommt über das ELSTER-Postfach.
-    _sub(ET.SubElement(header, f"{n}Rueckuebermittlung"), f"{n}Bescheid", "2")
-
-    return build_elster_envelope(
-        verfahren="ElsterErklaerung",
+    return build_declaration_envelope(
+        root=root,
+        namespace=namespace,
         datenart="USt",
-        testmerker=ELSTER_TESTMERKER if options.test else None,
-        empfaenger=("F", tax_number[:4]),
+        unterfallart="50",
+        year=year,
+        tax_number=tax_number,
+        postal_code=postal_code,
         ticket=str(vat_return.id),
-        datenlieferant=_transfer_datenlieferant(company),
+        company=company,
         options=options,
-        payload=root,
-        payload_namespace=namespace,
     )
