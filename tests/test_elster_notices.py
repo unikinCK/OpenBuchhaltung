@@ -27,7 +27,7 @@ from app.services.elster_notices import (
     notices_sha256,
 )
 from app.services.vat_returns import save_vat_return
-from domain.models import AuditLog, Base, ElsterNoticeAcknowledgement, User
+from domain.models import AuditLog, Base, Company, ElsterNoticeAcknowledgement, User
 from tests.test_vat_returns import (
     _acknowledge_notices,
     _create_test_app,
@@ -262,3 +262,32 @@ def test_notices_web(tmp_path: Path) -> None:
     assert "Sie haben diese Fassung" in client.get("/ustva/elster-hinweise").get_data(as_text=True)
     ustva = client.get(f"/ustva?company_id={company_id}").get_data(as_text=True)
     assert "Bevor Sie über ELSTER prüfen oder übermitteln" not in ustva
+
+
+def test_notices_keep_the_company(tmp_path: Path) -> None:
+    app, client, (_, _, company_id) = _login_app(tmp_path)
+    with app.extensions["db_session_factory"]() as db:
+        tenant_id = db.get(Company, company_id).tenant_id
+        other = Company(tenant_id=tenant_id, name="AAA zuerst", currency_code="EUR")
+        db.add(other)
+        db.commit()
+        other_id = other.id
+    page = client.get(f"/ustva/elster-hinweise?company_id={company_id}").get_data(as_text=True)
+    assert f'name="company_id" value="{company_id}"' in page
+    # Ein zweiter Tab zeigt inzwischen eine andere Gesellschaft.
+    ustva = client.get(f"/ustva?company_id={other_id}").get_data(as_text=True)
+    assert "AAA zuerst · Umgebung" in ustva
+
+    data = {"version": NOTICE_VERSION, "company_id": company_id}
+    refused = client.post("/ustva/elster-hinweise", data=data)
+    assert refused.location == f"/ustva/elster-hinweise?company_id={company_id}"
+    accepted = client.post("/ustva/elster-hinweise", data={**data, "confirmed": "1"})
+    assert accepted.location == f"/ustva?company_id={company_id}"
+
+
+def test_configuration_names_company_without_certificate(tmp_path: Path) -> None:
+    app, client, (_, _, company_id) = _login_app(tmp_path)
+    app.config["ELSTER_CERTIFICATE_PATH"] = ""
+    page = client.get(f"/ustva?company_id={company_id}").get_data(as_text=True)
+    assert "fehlt ein gültiges ELSTER-Zertifikat" in page
+    assert f"/verwaltung/firmendaten?company_id={company_id}#elster-zertifikat" in page

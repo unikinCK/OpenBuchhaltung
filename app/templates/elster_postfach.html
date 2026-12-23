@@ -25,7 +25,7 @@
         <li class="info"><strong>Testmodus:</strong> Abgefragt wird das ELSTER-Testpostfach. Echte Bescheide erscheinen erst im Echtbetrieb.</li>
       {% endif %}
       {% if notice_missing %}
-        <li class="warning">Bestätigen Sie vor dem ersten Abruf bitte die <a href="{{ url_for('main.elster_notices_page') }}">ELSTER-Hinweise</a>.</li>
+        <li class="warning">Bestätigen Sie vor dem ersten Abruf bitte die <a href="{{ url_for('main.elster_notices_page', company_id=company.id) }}">ELSTER-Hinweise</a>.</li>
       {% endif %}
       {% if not readiness.eric_validation_available %}
         <li class="warning">ERiC oder die Hersteller-ID ist auf diesem Server nicht eingerichtet. Ohne sie ist kein Abruf möglich.</li>

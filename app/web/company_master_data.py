@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 
 from app.services.company_master_data import (
@@ -37,8 +40,16 @@ _FORM_FIELDS = (
 )
 
 
-@main_bp.get("/verwaltung/firmendaten")
-def company_master_data_page():
+def _form_values(company: Company, submitted: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Feldinhalte des Formulars: abgelehnte Eingaben vor den gespeicherten Werten."""
+    submitted = submitted or {}
+    return {
+        field: submitted.get(field, getattr(company, field))
+        for field in (*_FORM_FIELDS, "is_small_business")
+    }
+
+
+def _render_master_data_page(submitted: Mapping[str, Any] | None = None) -> str:
     session_factory = get_session_factory()
     with session_factory() as session:
         companies, selected_company_id = company_context(session)
@@ -48,6 +59,7 @@ def company_master_data_page():
             companies=companies,
             selected_company_id=selected_company_id,
             company=company,
+            values=_form_values(company, submitted) if company else None,
             seller=resolve_seller(company) if company else None,
             elster_certificate=serialize_company_elster_certificate(
                 get_company_elster_certificate(session, company.id), company_id=company.id
@@ -55,6 +67,11 @@ def company_master_data_page():
             if company
             else None,
         )
+
+
+@main_bp.get("/verwaltung/firmendaten")
+def company_master_data_page():
+    return _render_master_data_page()
 
 
 @main_bp.post("/verwaltung/firmendaten")
@@ -74,7 +91,8 @@ def update_company_master_data_action():
         except CompanyMasterDataError as exc:
             session.rollback()
             flash(str(exc), "error")
-            return redirect(url_for("main.company_master_data_page", company_id=company_id))
+            # Kein Redirect: Sonst wären alle Eingaben des langen Formulars verloren.
+            return _render_master_data_page(fields), 422
         session.commit()
     flash("Firmendaten gespeichert." if changed else "Keine Änderung.", "success")
     return redirect(url_for("main.company_master_data_page", company_id=company_id))

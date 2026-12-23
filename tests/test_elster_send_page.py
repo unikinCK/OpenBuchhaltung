@@ -186,9 +186,9 @@ def test_unconfirmed_notices_lead_to_the_notices(tmp_path: Path) -> None:
     other = app.test_client()
     other.post("/auth/login", data={"username": "neu", "password": "admin123"})
     url = f"/ustva/{vat_return_id}/elster-senden"
-    assert other.get(url).location.endswith("/ustva/elster-hinweise")
+    assert other.get(url).location.startswith("/ustva/elster-hinweise?company_id=")
     sent = other.post(url, data={"environment": "test", "confirmed": "1"})
-    assert sent.location.endswith("/ustva/elster-hinweise")
+    assert sent.location.startswith("/ustva/elster-hinweise?company_id=")
     assert _state(app, vat_return_id) == ("erstellt", [])
 
 

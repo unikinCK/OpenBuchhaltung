@@ -8,6 +8,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER-Einrichtung: drei Korrekturen
+- **Behoben:** Lehnt OpenBuchhaltung eine Angabe in den Firmendaten ab, bleiben alle Eingaben im Formular stehen.
+- **Behoben:** Nach der Bestätigung der ELSTER-Hinweise geht es mit derselben Gesellschaft weiter, auch wenn mehrere
+  Tabs mit verschiedenen Gesellschaften offen sind.
+- **Geändert:** Die ELSTER-Konfiguration unter „Umsatzsteuer“ nennt die geprüfte Gesellschaft und verweist bei fehlendem
+  Zertifikat auf deren Firmendaten.
+
 ### Gewählte Gesellschaft bleibt erhalten
 - **Behoben:** Die Oberfläche sprang auf die alphabetisch erste Gesellschaft, sobald ein Aufruf keine Gesellschaft
   mitgab (Klick aufs Logo, Audit, MCP-Server, nach dem Anmelden, manche Weiterleitungen). Sie merkt sich jetzt je

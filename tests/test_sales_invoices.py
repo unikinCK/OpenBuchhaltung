@@ -2195,10 +2195,25 @@ def test_ui_master_data_page_and_dunning_sender(tmp_path: Path) -> None:
 
     bad = client.post(
         "/verwaltung/firmendaten",
-        data={"company_id": company_id, "email": "kaputt"},
-        follow_redirects=True,
+        data={
+            "company_id": company_id,
+            "email": "kaputt",
+            "city": "Kassel",
+            "is_small_business": "1",
+        },
     )
-    assert "E-Mail" in bad.get_data(as_text=True)
+    # Abgelehnt: Alle Eingaben stehen noch im Formular, gespeichert ist nichts.
+    assert bad.status_code == 422
+    text_bad = bad.get_data(as_text=True)
+    assert "Ungültige E-Mail-Adresse: kaputt" in text_bad
+    assert 'value="kaputt"' in text_bad
+    assert 'value="Kassel"' in text_bad
+    assert 'name="is_small_business" value="1" checked' in text_bad
+    assert 'value="Neue Straße 5"' in text_bad
+    with app.extensions["db_session_factory"]() as db:
+        company = db.get(Company, company_id)
+        assert (company.city, company.email) == ("Potsdam", "neu@example.org")
+        assert company.is_small_business is False
 
     letter = client.get(f"/mahnwesen/{item_id}/schreiben").get_data(as_text=True)
     assert "Neue Straße 5" in letter

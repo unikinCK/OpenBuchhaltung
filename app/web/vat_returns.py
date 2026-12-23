@@ -262,6 +262,9 @@ def vat_returns_page():
         "ustva.html",
         companies=companies,
         selected_company_id=selected_company_id,
+        company_name=next(
+            (item.name for item in companies if item.id == selected_company_id), None
+        ),
         vat_method=vat_method,
         period_label=period_label,
         include_closing_entries=include_closing_entries,
@@ -384,7 +387,9 @@ def elster_send_page(vat_return_id: int):
         vat_return = _scoped_vat_return(session, vat_return_id)
         if eric_notice_missing(session, changed_by(), current_app.config):
             flash(NOTICE_REQUIRED_MESSAGE, "warning")
-            return redirect(url_for("main.elster_notices_page"))
+            return redirect(
+                url_for("main.elster_notices_page", company_id=vat_return.company_id)
+            )
         environment = elster_readiness(current_app.config)["environment"]
         result = preflight_vat_return(
             session=session,
@@ -476,7 +481,9 @@ def elster_send_action(vat_return_id: int):
             )
         except ElsterNoticeRequiredError as exc:
             flash(str(exc), "warning")
-            return redirect(url_for("main.elster_notices_page"))
+            return redirect(
+                url_for("main.elster_notices_page", company_id=vat_return.company_id)
+            )
         except ElsterError as exc:
             # Protokollierte Versuche tragen den eigentlichen Fehler als Ursache.
             flash(f"Nicht übermittelt: {_elster_error_text(str(exc.__cause__ or exc))}", "error")
@@ -545,7 +552,9 @@ def retry_elster_submission_action(submission_id: int):
             )
         except ElsterNoticeRequiredError as exc:
             flash(str(exc), "error")
-            return redirect(url_for("main.elster_notices_page"))
+            return redirect(
+                url_for("main.elster_notices_page", company_id=company_id)
+            )
         except ElsterError as exc:
             flash(f"ELSTER-Retry fehlgeschlagen: {exc}", "error")
             return redirect(
@@ -602,11 +611,14 @@ def set_company_vat_method_action():
 def elster_notices_page():
     """Pflichthinweise zu Datenschutz und Protokolldateien, mit Bestätigung je Benutzer."""
     with get_session_factory()() as session:
+        companies, selected_company_id = company_context(session)
         acknowledgement = get_acknowledgement(session, changed_by())
         status = serialize_notice_status(acknowledgement)
         acknowledged_at = acknowledgement.acknowledged_at if acknowledgement else None
     return render_template(
         "elster_hinweise.html",
+        companies=companies,
+        selected_company_id=selected_company_id,
         status=status,
         acknowledged_at=acknowledged_at,
         notices=[{**item, "blocks": notice_blocks(item["text"])} for item in elster_notices()],
@@ -619,6 +631,7 @@ def acknowledge_elster_notices_action():
     if user is None:
         abort(403)
     with get_session_factory()() as session:
+        _, company_id = company_context(session)
         try:
             acknowledge_notices(
                 session=session,
@@ -629,7 +642,7 @@ def acknowledge_elster_notices_action():
         except ElsterNoticeError as exc:
             session.rollback()
             flash(str(exc), "error")
-            return redirect(url_for("main.elster_notices_page"))
+            return redirect(url_for("main.elster_notices_page", company_id=company_id))
         session.commit()
     flash("Ihre Kenntnisnahme der ELSTER-Hinweise ist gespeichert.", "success")
-    return redirect(url_for("main.vat_returns_page"))
+    return redirect(url_for("main.vat_returns_page", company_id=company_id))
