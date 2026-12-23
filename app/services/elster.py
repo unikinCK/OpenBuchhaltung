@@ -39,6 +39,7 @@ from app.services.elster_certificates import (
     get_company_elster_certificate,
     serialize_company_elster_certificate,
 )
+from app.services.elster_lsta_xml import build_lsta_elster_xml, lsta_datenart_version
 from app.services.elster_notices import NOTICE_REQUIRED_MESSAGE, eric_notice_missing
 from app.services.elster_xml import (
     ElsterXmlError,
@@ -54,9 +55,10 @@ from app.services.vat_returns import (
     vat_return_display_name,
     vat_return_kind_from_label,
 )
+from app.services.wage_tax_returns import wage_tax_filing_problem
 from app.services.zm import zm_filing_problem
 from app.version import get_version
-from domain.models import ElsterSubmission, VatReturn, ZmReturn
+from domain.models import ElsterSubmission, VatReturn, WageTaxReturn, ZmReturn
 
 ELSTER_ENVIRONMENTS = {"test", "production"}
 ELSTER_PAYLOAD_ROOT = "OpenBuchhaltungElster"
@@ -64,14 +66,19 @@ ELSTER_PAYLOAD_VERSION = "1"
 ELSTER_PROCEDURE_USTVA = "ustva"
 ELSTER_PROCEDURE_VAT_ANNUAL = "ust_jahreserklaerung"
 ELSTER_PROCEDURE_ZM = "zm"
+ELSTER_PROCEDURE_LSTA = "lsta"
 ZM_DISPLAY_NAME = "Zusammenfassende Meldung"
+LSTA_DISPLAY_NAME = "Lohnsteuer-Anmeldung"
 ELSTER_STATUSES = {"created", "transmitted", "failed"}
 ELSTER_TRANSPORTS = {"mock", "eric"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BUILTIN_ERIC_RUNNER = "app.services.eric_runner"
-ALREADY_FILED_MESSAGE = (
-    "Diese Meldung ist bereits übermittelt. Eine Berichtigung geben Sie in Mein ELSTER ab."
+ALREADY_FILED = "Diese Meldung ist bereits übermittelt."
+CORRECTION_NOTE = "Eine Berichtigung geben Sie in Mein ELSTER ab."
+LSTA_CORRECTION_NOTE = (
+    "Eine Änderung halten Sie unter „Lohn“ als Berichtigung (Kz 10) fest und senden sie."
 )
+ALREADY_FILED_MESSAGE = f"{ALREADY_FILED} {CORRECTION_NOTE}"
 
 
 class ElsterError(ValueError):
@@ -87,10 +94,10 @@ class ElsterDeclaration:
     """Eine festgehaltene Meldung, wie Prüfung, Versand und Protokoll sie brauchen.
 
     Jede Steuerart beschreibt sich mit einer eigenen Funktion (``vat_declaration``,
-    ``zm_declaration``); alles Weitere ist für alle Meldungen gleich.
+    ``zm_declaration``, ``wage_tax_declaration``); alles Weitere ist für alle Meldungen gleich.
     """
 
-    record: VatReturn | ZmReturn
+    record: VatReturn | ZmReturn | WageTaxReturn
     # Audit-Objekt; mit ``_id`` zugleich der Verweis an ``ElsterSubmission``.
     entity_type: str
     procedure: str
@@ -106,6 +113,12 @@ class ElsterDeclaration:
     inputs: dict[str, str] | None = None
     # Hinweise der Plausibilitätsprüfung anzeigen; sie verhindern das Senden nicht.
     with_hints: bool = False
+    # Wie eine abgegebene Meldung berichtigt wird.
+    correction_note: str = CORRECTION_NOTE
+
+    @property
+    def already_filed_message(self) -> str:
+        return f"{ALREADY_FILED} {self.correction_note}"
 
     @property
     def reference(self) -> str:
@@ -558,6 +571,33 @@ def build_zm_payload(zm_return: ZmReturn) -> str:
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
+def build_lsta_payload(wage_tax_return: WageTaxReturn) -> str:
+    """Interne Nutzlast der Lohnsteuer-Anmeldung für den Mock und gescheiterte Versuche."""
+    root = ET.Element(
+        ELSTER_PAYLOAD_ROOT,
+        {"version": ELSTER_PAYLOAD_VERSION, "procedure": ELSTER_PROCEDURE_LSTA},
+    )
+    declaration = ET.SubElement(root, "WageTaxReturn")
+    for tag, value in (
+        ("TenantId", wage_tax_return.tenant_id),
+        ("CompanyId", wage_tax_return.company_id),
+        ("WageTaxReturnId", wage_tax_return.id),
+        ("Period", wage_tax_return.period_label),
+        ("CorrectionNumber", wage_tax_return.correction_number),
+        ("IsCorrection", str(wage_tax_return.is_correction).lower()),
+        ("DateFrom", wage_tax_return.date_from.isoformat()),
+        ("DateTo", wage_tax_return.date_to.isoformat()),
+    ):
+        ET.SubElement(declaration, tag).text = str(value)
+    values = ET.SubElement(declaration, "Kennzahlen")
+    for row in wage_tax_return.kennzahlen:
+        item = ET.SubElement(values, "Kennzahl", {"code": str(row["kennzahl"])})
+        ET.SubElement(item, "Label").text = str(row["label"])
+        ET.SubElement(item, "Amount").text = str(row["amount"])
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
 def elster_xml_options(*, environment: str, config: Mapping[str, object]) -> ElsterXmlOptions:
     return ElsterXmlOptions(
         hersteller_id=str(config.get("ELSTER_HERSTELLER_ID") or "").strip(),
@@ -617,7 +657,7 @@ def _annual_inputs(values: Mapping[str, object] | None) -> AnnualInputs:
         raise ElsterError(str(exc)) from exc
 
 
-def _not_over(record: VatReturn | ZmReturn, text: str) -> str | None:
+def _not_over(record: VatReturn | ZmReturn | WageTaxReturn, text: str) -> str | None:
     return text if record.date_to >= date.today() else None
 
 
@@ -687,6 +727,33 @@ def zm_declaration(session: Session, zm_return: ZmReturn) -> ElsterDeclaration:
     )
 
 
+def wage_tax_declaration(
+    session: Session, wage_tax_return: WageTaxReturn
+) -> ElsterDeclaration:
+    """Lohnsteuer-Anmeldung, auch als Nullmeldung oder berichtigte Anmeldung (Kz 10)."""
+    return ElsterDeclaration(
+        record=wage_tax_return,
+        entity_type="wage_tax_return",
+        procedure=ELSTER_PROCEDURE_LSTA,
+        display_name=LSTA_DISPLAY_NAME,
+        datenart_version=lsta_datenart_version(wage_tax_return.date_to.year),
+        ticket_prefix="MOCK-LSTA",
+        build_xml=lambda options: build_lsta_elster_xml(
+            wage_tax_return=wage_tax_return, company=wage_tax_return.company, options=options
+        ),
+        build_internal=lambda: build_lsta_payload(wage_tax_return),
+        filing_error=wage_tax_filing_problem(session, wage_tax_return)
+        or _not_over(
+            wage_tax_return,
+            f"Der Anmeldungszeitraum {wage_tax_return.period_label} ist noch nicht zu Ende; die "
+            "Anmeldung lässt sich erst danach abgeben.",
+        ),
+        # Zum Beispiel bei einer Nullmeldung.
+        with_hints=True,
+        correction_note=LSTA_CORRECTION_NOTE,
+    )
+
+
 def _company_certificate_status(session: Session, company_id: int) -> dict[str, object]:
     return serialize_company_elster_certificate(
         get_company_elster_certificate(session, company_id), company_id=company_id
@@ -710,7 +777,7 @@ def _company_certificate_material(
         raise ElsterError(str(exc)) from exc
 
 
-_Record = TypeVar("_Record", VatReturn, ZmReturn)
+_Record = TypeVar("_Record", VatReturn, ZmReturn, WageTaxReturn)
 
 
 def _checked_mode(environment: str, transport: str) -> tuple[str, str, list[str]]:
@@ -793,6 +860,33 @@ def submit_zm_return(
     )
 
 
+def submit_wage_tax_return(
+    *,
+    session: Session,
+    wage_tax_return_id: int,
+    environment: str,
+    transport: str,
+    changed_by: str,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> ElsterSubmission:
+    """Übermittelt eine festgehaltene Lohnsteuer-Anmeldung."""
+    wage_tax_return = _record_for_submission(
+        session, WageTaxReturn, wage_tax_return_id, environment, transport
+    )
+    if wage_tax_return is None:
+        raise ElsterError("Wage tax return not found.")
+    return _submit(
+        session=session,
+        declaration=wage_tax_declaration(session, wage_tax_return),
+        environment=environment,
+        transport=transport,
+        changed_by=changed_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
 def _submit(
     *,
     session: Session,
@@ -812,7 +906,7 @@ def _submit(
         # Vor jeder Nutzung; es gab keinen Versuch, also wird auch keiner protokolliert.
         raise ElsterNoticeRequiredError(NOTICE_REQUIRED_MESSAGE)
     if is_filing and filed_submission(session, record) is not None:
-        raise ElsterError(ALREADY_FILED_MESSAGE)
+        raise ElsterError(declaration.already_filed_message)
     if is_filing and declaration.filing_error:
         raise ElsterError(declaration.filing_error)
 
@@ -922,14 +1016,15 @@ def _is_production_instance(config: Mapping[str, object]) -> bool:
 
 
 def filed_submission(
-    session: Session, record: VatReturn | ZmReturn
+    session: Session, record: VatReturn | ZmReturn | WageTaxReturn
 ) -> ElsterSubmission | None:
     """Die angenommene echte Übermittlung dieses Snapshots, falls es sie gibt."""
-    reference = (
-        ElsterSubmission.zm_return_id
-        if isinstance(record, ZmReturn)
-        else ElsterSubmission.vat_return_id
-    )
+    if isinstance(record, WageTaxReturn):
+        reference = ElsterSubmission.wage_tax_return_id
+    elif isinstance(record, ZmReturn):
+        reference = ElsterSubmission.zm_return_id
+    else:
+        reference = ElsterSubmission.vat_return_id
     return session.scalars(
         select(ElsterSubmission)
         .where(
@@ -1049,6 +1144,31 @@ def preflight_zm_return(
     )
 
 
+def preflight_wage_tax_return(
+    *,
+    session: Session,
+    wage_tax_return_id: int,
+    environment: str,
+    transport: str,
+    requested_by: str | None = None,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Prüft eine festgehaltene Lohnsteuer-Anmeldung, ohne zu senden."""
+    wage_tax_return = session.get(WageTaxReturn, wage_tax_return_id)
+    if wage_tax_return is None:
+        raise ElsterError("Wage tax return not found.")
+    return _preflight(
+        session=session,
+        declaration=wage_tax_declaration(session, wage_tax_return),
+        environment=environment,
+        transport=transport,
+        requested_by=requested_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
 def _preflight(
     *,
     session: Session,
@@ -1077,7 +1197,7 @@ def _preflight(
     if record.status == "uebermittelt":
         warnings.append(f"{declaration.display_name} was already transmitted.")
     if is_filing and filed_submission(session, record) is not None:
-        errors.append(ALREADY_FILED_MESSAGE)
+        errors.append(declaration.already_filed_message)
     errors.extend(extra_errors or [])
     max_payload_bytes = int(config.get("ELSTER_MAX_PAYLOAD_BYTES") or 0)
     if max_payload_bytes and len(payload_bytes) > max_payload_bytes:
@@ -1220,6 +1340,10 @@ def retry_elster_submission(
     }
     if submission.zm_return_id is not None:
         return submit_zm_return(zm_return_id=submission.zm_return_id, **repeated)
+    if submission.wage_tax_return_id is not None:
+        return submit_wage_tax_return(
+            wage_tax_return_id=submission.wage_tax_return_id, **repeated
+        )
     return submit_vat_return(
         vat_return_id=submission.vat_return_id,
         annual_inputs=submission.annual_inputs,
@@ -1298,6 +1422,7 @@ def list_elster_submissions(
     company_id: int,
     vat_return_id: int | None = None,
     zm_return_id: int | None = None,
+    wage_tax_return_id: int | None = None,
     status: str | None = None,
     transport: str | None = None,
     environment: str | None = None,
@@ -1321,6 +1446,8 @@ def list_elster_submissions(
         stmt = stmt.where(ElsterSubmission.vat_return_id == vat_return_id)
     if zm_return_id is not None:
         stmt = stmt.where(ElsterSubmission.zm_return_id == zm_return_id)
+    if wage_tax_return_id is not None:
+        stmt = stmt.where(ElsterSubmission.wage_tax_return_id == wage_tax_return_id)
     if status is not None:
         stmt = stmt.where(ElsterSubmission.status == status)
     if transport is not None:

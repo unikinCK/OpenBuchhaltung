@@ -161,14 +161,11 @@ def _with_download_link(schema: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _zm_elster_schema() -> dict[str, Any]:
+def _return_elster_schema(reference: str, source: str) -> dict[str, Any]:
     return {
         "type": "object",
         "properties": {
-            "zm_return_id": {
-                "type": "integer",
-                "description": "ID aus create_zm_return oder list_zm_returns.",
-            },
+            reference: {"type": "integer", "description": f"ID aus {source}."},
             "environment": {
                 "type": "string",
                 "description": "test (mit Testmerker, keine Abgabe, auch im Echtbetrieb) oder "
@@ -185,7 +182,7 @@ def _zm_elster_schema() -> dict[str, Any]:
                 "description": "Optionaler Zertifikats-/Schlüssel-Alias.",
             },
         },
-        "required": ["zm_return_id"],
+        "required": [reference],
         "additionalProperties": False,
     }
 
@@ -6127,6 +6124,10 @@ TOOLS: list[ToolSpec] = [
                     "type": "integer",
                     "description": "Optional: nur Protokolle dieser Zusammenfassenden Meldung.",
                 },
+                "wage_tax_return_id": {
+                    "type": "integer",
+                    "description": "Optional: nur Protokolle dieser Lohnsteuer-Anmeldung.",
+                },
                 "status": {
                     "type": "string",
                     "description": "Optional: created, transmitted oder failed.",
@@ -6527,7 +6528,9 @@ TOOLS: list[ToolSpec] = [
             "Zeitraum nur einmal möglich: vorher preflight_zm_return_elster aufrufen und die "
             "Zeilen vom Benutzer ausdrücklich bestätigen lassen."
         ),
-        input_schema=_zm_elster_schema(),
+        input_schema=_return_elster_schema(
+            "zm_return_id", "create_zm_return oder list_zm_returns"
+        ),
         http_method="POST",
         path="/elster/zm/submit",
         arg_location="json",
@@ -6539,9 +6542,41 @@ TOOLS: list[ToolSpec] = [
             "transport=eric prüft ERiC den amtlichen Datensatz; eric_validation.hints nennt "
             "z. B. unschlüssige USt-IdNrn."
         ),
-        input_schema=_zm_elster_schema(),
+        input_schema=_return_elster_schema(
+            "zm_return_id", "create_zm_return oder list_zm_returns"
+        ),
         http_method="POST",
         path="/elster/zm/preflight",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="submit_wage_tax_return_elster",
+        description=(
+            "Übermittelt eine festgehaltene Lohnsteuer-Anmeldung über ELSTER an das Finanzamt. "
+            "environment=production ist verbindlich und je Anmeldung nur einmal möglich: vorher "
+            "preflight_wage_tax_return_elster aufrufen und die Kennzahlen vom Benutzer "
+            "ausdrücklich bestätigen lassen. Eine Änderung danach mit create_wage_tax_return "
+            "(correction=true) festhalten und senden."
+        ),
+        input_schema=_return_elster_schema(
+            "wage_tax_return_id", "create_wage_tax_return oder list_wage_tax_returns"
+        ),
+        http_method="POST",
+        path="/elster/lsta/submit",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="preflight_wage_tax_return_elster",
+        description=(
+            "Prüft eine festgehaltene Lohnsteuer-Anmeldung, ohne zu senden. Mit transport=eric "
+            "prüft ERiC den amtlichen Datensatz. Nicht enthalten sind pauschale Lohnsteuer, "
+            "sonstige Bezüge, BAV-Förderbetrag und Kirchensteuer der Kennzahlen 65 bis 78."
+        ),
+        input_schema=_return_elster_schema(
+            "wage_tax_return_id", "create_wage_tax_return oder list_wage_tax_returns"
+        ),
+        http_method="POST",
+        path="/elster/lsta/preflight",
         arg_location="json",
     ),
     ToolSpec(
@@ -6997,8 +7032,9 @@ TOOLS: list[ToolSpec] = [
         name="create_wage_tax_return",
         description=(
             "Haelt die Lohnsteuer-Anmeldung eines Zeitraums als unveraenderlichen Snapshot fest. "
-            "Gibt es fuer den Zeitraum schon eine, nur mit correction=true (Berichtigung, Kz 10). "
-            "Eine Uebermittlung an ELSTER erfolgt nicht."
+            "Vor der Abgabe ersetzt ein erneuter Aufruf mit geaenderten Werten den Stand durch "
+            "eine neue Fassung; correction=true (Berichtigung, Kz 10), wenn dem Finanzamt schon "
+            "eine Anmeldung vorliegt. Gesendet wird hier nichts."
         ),
         input_schema={
             "type": "object",
@@ -7011,7 +7047,7 @@ TOOLS: list[ToolSpec] = [
                 "correction": {
                     "type": "boolean",
                     "description": (
-                        "Berichtigte Anmeldung fuer einen schon festgehaltenen Zeitraum."
+                        "Berichtigung einer schon abgegebenen Anmeldung dieses Zeitraums (Kz 10)."
                     ),
                 },
             },

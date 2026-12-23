@@ -518,8 +518,11 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
 - [x] **Lohnsteuer-Anmeldung – Berechnung und Festhalten** *(2026-11-22: Kennzahlen aus
       gebuchten Lohnläufen nach Zahlungsdatum mit Einzelaufstellung nach Jahren,
       Fälligkeit, Abgleich, Berichtigung; UI/API/MCP, Prüferexport)*
-- [ ] **Lohnsteuer – ELSTER**: LStA-Datensatz und Übermittlung über ERiC *(setzt
-      ADR-011 und die Hersteller-ID voraus)*, jährliche LSt-Bescheinigungen
+- [x] **Lohnsteuer-Anmeldung über ELSTER** *(2026-12-23, ADR-011: Datensatz `LStA`
+      2021–2026, prüfen, testen und senden, Nullmeldung und Berichtigung; UI/API/MCP,
+      Migration 0077, Testübermittlung angenommen; offen: nicht berechnete Kennzahlen,
+      siehe ADR-013)*
+- [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027
 
 ## Phase 4 – Internes Rechnungswesen (Backlog)

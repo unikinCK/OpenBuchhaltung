@@ -191,7 +191,8 @@ TABLE_DESCRIPTIONS = {
     "vat_returns": "Festgehaltene Umsatzsteuer-Voranmeldungen und Jahreserklärungen.",
     "zm_returns": "Festgehaltene Zusammenfassende Meldungen mit Fassung und Zeilen.",
     "wage_tax_returns": (
-        "Festgehaltene Lohnsteuer-Anmeldungen mit Kennzahlen, Berichtigungsnummer und Lohnläufen."
+        "Festgehaltene Lohnsteuer-Anmeldungen mit Kennzahlen, Fassung (correction_number), "
+        "Kennzeichen der Berichtigung (is_correction) und Lohnläufen."
     ),
     "income_tax_returns": "Festgehaltene Körperschaft- und Gewerbesteuerberechnungen.",
     "elster_submissions": "ELSTER-Nutzdaten und Übermittlungsprotokolle.",

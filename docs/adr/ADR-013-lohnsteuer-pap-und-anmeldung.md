@@ -39,9 +39,12 @@ Jahr und Folgejahr auf; Kz 48 ist 41 + 42 + 44 − 33 − 45, Kz 83 die Summe au
    abgerundet. Lohnlaufzeilen halten das Kirchensteuermerkmal fest.
 6. **Lohnsteuer-Anmeldung aus gebuchten Lohnläufen nach Zahlungsdatum** (§ 38 Abs. 3, § 41a EStG), Einzelaufstellung
    nach dem Jahr des Lohnmonats. Zeiträume Monat, Quartal, Jahr. Festgehalten wird ein unveränderlicher Snapshot
-   (`wage_tax_return`); eine Änderung ist eine Berichtigung mit fortlaufender `correction_number` (Kz 10). Kirchensteuer
+   (`wage_tax_return`); jede weitere Fassung bekommt eine fortlaufende `correction_number`. Ob sie eine
+   Berichtigung ist (Kz 10), steht seit Migration 0077 in `is_correction`: nur, wenn dem Finanzamt schon eine Anmeldung
+   vorliegt. Kirchensteuer
    ohne bekanntes Merkmal blockiert das Festhalten. Die Anmeldung gleicht den Gesamtbetrag mit dem Haben der
    Lohnbuchungen auf den Lohnsteuer-Verbindlichkeitskonten ab.
+7. **Übermittlung über ERiC** wie bei den anderen Meldungen (ADR-011, Punkt 14).
 
 ## Konsequenzen
 - Positiv: Amtlich korrekte Lohnsteuer für laufenden Monatslohn, nachvollziehbar (Eingaben, Ausgaben, PAP-Version
@@ -52,7 +55,10 @@ Jahr und Folgejahr auf; Kz 48 ist 41 + 42 + 44 − 33 − 45, Kz 83 die Summe au
   sind nicht abgebildet, obwohl der PAP sie rechnen kann. Kirchensteuer-Kappung und Mindestkirchensteuer fehlen.
   Die Fälligkeit berücksichtigt Wochenenden, keine Feiertage. Sozialversicherung bleibt bei Raten.
 - Offene Punkte:
-  - ElsterXML-Datensatz der LStA und Übermittlung über ERiC (setzt ADR-011 und die Hersteller-ID voraus).
+  - Kammerbeiträge (Saarland Kz 70, Bremen Kz 68), jüdische Kultussteuer in Hessen (Kz 64 oder 74 je Gemeinde) und
+    Erstattungen aus dem Lohnsteuer-Jahresausgleich (negative Beträge, Kz 92 ab 2026). Bis dahin lehnt der Datensatzbau
+    diese Fälle ab.
+  - Entwürfe von Lohnläufen lassen sich nicht löschen. Wird ein Entwurf nie gezahlt, sperrt er die Abgabe des Zeitraums.
   - PAP 2027 einbinden, sobald veröffentlicht; Prüfwerte gegen die BMF-Schnittstelle ergänzen.
   - Weitere Kirchensteuermerkmale (Kz 65–78), sonstige Bezüge, Lohnsteuerbescheinigung (ElsterLohn2), ELStAM.
 

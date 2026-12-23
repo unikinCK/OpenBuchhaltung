@@ -20,9 +20,11 @@ from app.services.elster import (
     get_elster_submission,
     list_elster_submissions,
     preflight_vat_return,
+    preflight_wage_tax_return,
     preflight_zm_return,
     retry_elster_submission,
     submit_vat_return,
+    submit_wage_tax_return,
     submit_zm_return,
 )
 from app.services.elster_certificates import (
@@ -48,7 +50,7 @@ from app.services.elster_postbox import (
     serialize_postbox_result,
 )
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
-from domain.models import ElsterSubmission, VatReturn, ZmReturn
+from domain.models import ElsterSubmission, VatReturn, WageTaxReturn, ZmReturn
 
 
 def _api_changed_by() -> str:
@@ -64,6 +66,7 @@ def _submission_dict(
         "company_id": submission.company_id,
         "vat_return_id": submission.vat_return_id,
         "zm_return_id": submission.zm_return_id,
+        "wage_tax_return_id": submission.wage_tax_return_id,
         "procedure": submission.procedure,
         "environment": submission.environment,
         "status": submission.status,
@@ -201,6 +204,7 @@ def list_elster_submissions_via_api():
         return jsonify({"error": "company_id is required."}), 400
     vat_return_id = request.args.get("vat_return_id", type=int)
     zm_return_id = request.args.get("zm_return_id", type=int)
+    wage_tax_return_id = request.args.get("wage_tax_return_id", type=int)
     status = (request.args.get("status") or "").strip() or None
     transport = (request.args.get("transport") or "").strip() or None
     environment = (request.args.get("environment") or "").strip() or None
@@ -215,6 +219,7 @@ def list_elster_submissions_via_api():
                 company_id=company_id,
                 vat_return_id=vat_return_id,
                 zm_return_id=zm_return_id,
+                wage_tax_return_id=wage_tax_return_id,
                 status=status,
                 transport=transport,
                 environment=environment,
@@ -228,6 +233,7 @@ def list_elster_submissions_via_api():
                     "filters": {
                         "vat_return_id": vat_return_id,
                         "zm_return_id": zm_return_id,
+                        "wage_tax_return_id": wage_tax_return_id,
                         "status": status,
                         "transport": transport,
                         "environment": environment,
@@ -335,32 +341,30 @@ def preflight_vat_annual_return_elster_via_api():
     return _preflight_vat_return_elster_response(require_annual=True)
 
 
-def _zm_return_elster_response(*, send: bool):
-    """Prüft (``send=False``) oder übermittelt eine festgehaltene Zusammenfassende Meldung."""
-    if send and not api_can_write():
+def _return_elster_response(model, reference: str, name: str, *, check=None, submit=None):
+    """Prüft oder (mit ``submit``) übermittelt eine festgehaltene ZM oder LSt-Anmeldung."""
+    if submit is not None and not api_can_write():
         return forbidden()
-    zm_return_id, environment, transport, certificate_alias = _parse_submission_payload(
-        "zm_return_id"
-    )
-    if zm_return_id is None:
-        return jsonify({"error": "zm_return_id is required."}), 400
+    record_id, environment, transport, certificate_alias = _parse_submission_payload(reference)
+    if record_id is None:
+        return jsonify({"error": f"{reference} is required."}), 400
     with get_session_factory()() as session:
-        zm_return = session.get(ZmReturn, zm_return_id)
-        if zm_return is None or api_scoped_company(session, zm_return.company_id) is None:
-            return jsonify({"error": "ZM return not found."}), 404
+        record = session.get(model, record_id)
+        if record is None or api_scoped_company(session, record.company_id) is None:
+            return jsonify({"error": f"{name} not found."}), 404
         arguments = {
             "session": session,
-            "zm_return_id": zm_return.id,
+            reference: record.id,
             "environment": environment,
             "transport": transport,
             "certificate_alias": certificate_alias,
             "config": current_app.config,
         }
-        if not send:
-            result = preflight_zm_return(requested_by=_api_changed_by(), **arguments)
+        if submit is None:
+            result = check(requested_by=_api_changed_by(), **arguments)
             return jsonify(result), 200 if result["ok"] else 422
         try:
-            submission = submit_zm_return(changed_by=_api_changed_by(), **arguments)
+            submission = submit(changed_by=_api_changed_by(), **arguments)
         except ElsterError as exc:
             return jsonify({"error": str(exc)}), 422
         return jsonify(_submission_dict(submission)), 201
@@ -368,12 +372,28 @@ def _zm_return_elster_response(*, send: bool):
 
 @api_bp.post("/elster/zm/submit")
 def submit_zm_return_elster_via_api():
-    return _zm_return_elster_response(send=True)
+    return _return_elster_response(ZmReturn, "zm_return_id", "ZM return", submit=submit_zm_return)
 
 
 @api_bp.post("/elster/zm/preflight")
 def preflight_zm_return_elster_via_api():
-    return _zm_return_elster_response(send=False)
+    return _return_elster_response(
+        ZmReturn, "zm_return_id", "ZM return", check=preflight_zm_return
+    )
+
+
+@api_bp.post("/elster/lsta/submit")
+def submit_wage_tax_return_elster_via_api():
+    return _return_elster_response(
+        WageTaxReturn, "wage_tax_return_id", "Wage tax return", submit=submit_wage_tax_return
+    )
+
+
+@api_bp.post("/elster/lsta/preflight")
+def preflight_wage_tax_return_elster_via_api():
+    return _return_elster_response(
+        WageTaxReturn, "wage_tax_return_id", "Wage tax return", check=preflight_wage_tax_return
+    )
 
 
 # --- Pflichthinweise zu Datenschutz und Protokolldateien --------------------------

@@ -272,28 +272,14 @@ def build_elster_envelope(
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n"
 
 
-def build_ustva_elster_xml(
-    *,
-    vat_return: VatReturn,
-    company: Company,
-    options: ElsterXmlOptions,
-    created_on: date | None = None,
-) -> str:
-    """Erzeugt den ElsterXML-Datensatz (Vorgang ``send-Auth``) einer UStVA."""
-    check_hersteller_id(options)
-    period = ustva_period(vat_return.period_label)
-    if not USTVA_MIN_YEAR <= period.year <= USTVA_MAX_YEAR:
-        raise ElsterXmlError(
-            f"Für die UStVA {period.year} ist kein ERiC-Prüfmodul eingebunden "
-            f"({USTVA_MIN_YEAR}–{USTVA_MAX_YEAR})."
-        )
-    tax_number = elster_tax_number(company.tax_number, company.tax_office_number)
-    kennzahlen = ustva_kennzahl_values(list(vat_return.kennzahlen))
-    created_on = created_on or date.today()
+def add_company_blocks(
+    anmeldung: ET.Element, namespace: str, company: Company, created_on: date
+) -> ET.Element:
+    """Kopf aller Anmeldungssteuern (UStVA, LStA): Datum, Datenlieferant und Unternehmer.
 
-    ustva_ns = USTVA_NS_TEMPLATE.format(year=period.year)
-    u = f"{{{ustva_ns}}}"
-    anmeldung = ET.Element(f"{u}Anmeldungssteuern", {"version": str(period.year)})
+    Gibt den ``Steuerfall`` zurück, der die eigentliche Anmeldung aufnimmt.
+    """
+    u = f"{{{namespace}}}"
     _sub(anmeldung, f"{u}Erstellungsdatum", created_on.strftime("%Y%m%d"))
 
     lieferant = ET.SubElement(anmeldung, f"{u}DatenLieferant")
@@ -316,6 +302,31 @@ def build_ustva_elster_xml(
     _sub(unternehmer, f"{u}PLZ", postal_code if _PLZ_RE.match(postal_code) else None)
     _sub(unternehmer, f"{u}Telefon", _clip(company.phone, 20))
     _sub(unternehmer, f"{u}Email", _clip(company.email, 70))
+    return steuerfall
+
+
+def build_ustva_elster_xml(
+    *,
+    vat_return: VatReturn,
+    company: Company,
+    options: ElsterXmlOptions,
+    created_on: date | None = None,
+) -> str:
+    """Erzeugt den ElsterXML-Datensatz (Vorgang ``send-Auth``) einer UStVA."""
+    check_hersteller_id(options)
+    period = ustva_period(vat_return.period_label)
+    if not USTVA_MIN_YEAR <= period.year <= USTVA_MAX_YEAR:
+        raise ElsterXmlError(
+            f"Für die UStVA {period.year} ist kein ERiC-Prüfmodul eingebunden "
+            f"({USTVA_MIN_YEAR}–{USTVA_MAX_YEAR})."
+        )
+    tax_number = elster_tax_number(company.tax_number, company.tax_office_number)
+    kennzahlen = ustva_kennzahl_values(list(vat_return.kennzahlen))
+
+    ustva_ns = USTVA_NS_TEMPLATE.format(year=period.year)
+    u = f"{{{ustva_ns}}}"
+    anmeldung = ET.Element(f"{u}Anmeldungssteuern", {"version": str(period.year)})
+    steuerfall = add_company_blocks(anmeldung, ustva_ns, company, created_on or date.today())
 
     voranmeldung = ET.SubElement(steuerfall, f"{u}Umsatzsteuervoranmeldung")
     _sub(voranmeldung, f"{u}Jahr", str(period.year))

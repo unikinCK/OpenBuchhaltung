@@ -153,6 +153,11 @@ def compute_wage_tax_return(
     warnings: list[str] = []
     for run in posted:
         run_year = int(run.period_label[:4])
+        if abs(run_year - year) > 1:
+            issues.append(
+                f"Lohnlauf {run.period_label}: Die Anmeldung kennt nur Vorjahr, laufendes Jahr "
+                "und Folgejahr. Bitte prüfen Sie das Zahlungsdatum."
+            )
         part = "lfdJahr" if run_year == year else ("Vorjahr" if run_year < year else "Folgejahr")
         for line in run.lines:
             employees.add(line.employee_id)
@@ -178,6 +183,10 @@ def compute_wage_tax_return(
         warnings.append(
             f"Lohnlauf {run.period_label} (Zahlung {run.payment_date.isoformat()}) ist noch nicht "
             "gebucht und fehlt in der Anmeldung."
+        )
+    if not posted:
+        warnings.append(
+            "Im Zeitraum ist kein Lohnlauf gebucht; festgehalten würde eine Nullmeldung."
         )
     if date_to >= date.today():
         warnings.append("Der Anmeldungszeitraum ist noch nicht abgelaufen.")
@@ -219,6 +228,145 @@ def compute_wage_tax_return(
     )
 
 
+def _latest_return(
+    session: Session, company_id: int, period_label: str, *, lock: bool = False
+) -> WageTaxReturn | None:
+    stmt = (
+        select(WageTaxReturn)
+        .where(
+            WageTaxReturn.company_id == company_id, WageTaxReturn.period_label == period_label
+        )
+        .order_by(WageTaxReturn.correction_number.desc())
+        .limit(1)
+    )
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return session.scalars(stmt).first()
+
+
+def _filed_returns(
+    session: Session, company_id: int, date_from: date, date_to: date
+) -> list[WageTaxReturn]:
+    """Abgegebene Anmeldungen, deren Zeitraum sich mit diesem überschneidet."""
+    return list(
+        session.scalars(
+            select(WageTaxReturn)
+            .where(
+                WageTaxReturn.company_id == company_id,
+                WageTaxReturn.status == "uebermittelt",
+                WageTaxReturn.date_from <= date_to,
+                WageTaxReturn.date_to >= date_from,
+            )
+            .order_by(WageTaxReturn.id)
+        )
+    )
+
+
+def _filing_conflict(
+    session: Session,
+    company_id: int,
+    period_label: str,
+    date_from: date,
+    date_to: date,
+    *,
+    is_correction: bool,
+) -> str | None:
+    """Warum frühere Abgaben gegen eine weitere Anmeldung dieses Zeitraums sprechen."""
+    filed = _filed_returns(session, company_id, date_from, date_to)
+    other = next((item for item in filed if item.period_label != period_label), None)
+    if other is not None:
+        return (
+            f"Für {other.period_label} ist schon eine Lohnsteuer-Anmeldung abgegeben, deren "
+            f"Zeitraum sich mit {period_label} überschneidet."
+        )
+    if filed and not is_correction:
+        return (
+            f"Für {period_label} ist schon eine Lohnsteuer-Anmeldung abgegeben; eine Änderung "
+            "bitte als Berichtigung (Kz 10) festhalten."
+        )
+    return None
+
+
+def wage_tax_period_filed(session: Session, company_id: int, period_label: str) -> bool:
+    """Ob OpenBuchhaltung für genau diesen Zeitraum schon eine Anmeldung abgegeben hat."""
+    date_from, date_to, canonical = wage_tax_period_bounds(period_label)
+    return any(
+        item.period_label == canonical
+        for item in _filed_returns(session, company_id, date_from, date_to)
+    )
+
+
+def wage_tax_values_changed(item: WageTaxReturn, result: WageTaxReturnResult) -> bool:
+    """Ob die Lohnläufe inzwischen etwas anderes ergeben als festgehalten."""
+
+    def values(rows: list[dict[str, Any]]) -> dict[str, Decimal]:
+        return {
+            str(row["kennzahl"]): Decimal(str(row["amount"]))
+            for row in rows
+            if Decimal(str(row["amount"])) != ZERO
+        }
+
+    return values(item.kennzahlen) != values(serialize_rows(result.rows))
+
+
+def wage_tax_filing_problem(session: Session, item: WageTaxReturn) -> str | None:
+    """Warum dieser Stand nicht verbindlich abgegeben werden darf (sonst ``None``)."""
+    latest = _latest_return(session, item.company_id, item.period_label)
+    if latest is not None and latest.id != item.id:
+        return "Für diesen Zeitraum gibt es eine neuere Fassung der Lohnsteuer-Anmeldung."
+    if item.status == "uebermittelt":
+        # Die erneute Abgabe desselben Stands verhindert schon ``filed_submission``.
+        return None
+    conflict = _filing_conflict(
+        session,
+        item.company_id,
+        item.period_label,
+        item.date_from,
+        item.date_to,
+        is_correction=item.is_correction,
+    )
+    if conflict:
+        return conflict
+    result = compute_wage_tax_return(
+        session=session, company_id=item.company_id, period_label=item.period_label
+    )
+    if result.draft_runs:
+        labels = ", ".join(str(run["period_label"]) for run in result.draft_runs)
+        return (
+            f"Im Zeitraum gibt es noch nicht gebuchte Lohnläufe ({labels}); sie fehlen in der "
+            "Anmeldung. Bitte buchen Sie sie und halten Sie die Anmeldung neu fest. Wird ein "
+            "Lohnlauf nicht gezahlt, geben Sie die Anmeldung in Mein ELSTER ab."
+        )
+    if result.issues:
+        return " ".join(result.issues)
+    if wage_tax_values_changed(item, result):
+        return (
+            "Die gebuchten Lohnläufe ergeben inzwischen andere Werte. Bitte halten Sie die "
+            "Anmeldung neu fest."
+        )
+    return None
+
+
+def _with_dropped_church_taxes(
+    session: Session, rows: list[dict[str, Any]], company_id: int, period_label: str
+) -> list[dict[str, Any]]:
+    """Ergänzt für eine Berichtigung früher gemeldete, jetzt entfallene Kirchensteuern mit 0."""
+    earlier = session.scalars(
+        select(WageTaxReturn.kennzahlen).where(
+            WageTaxReturn.company_id == company_id, WageTaxReturn.period_label == period_label
+        )
+    )
+    reported = {str(row["kennzahl"]) for snapshot in earlier for row in snapshot}
+    current = {row["kennzahl"] for row in rows}
+    dropped = [
+        {"kennzahl": code, "label": f"{label} (entfallen)", "amount": str(ZERO)}
+        for code, label in CHURCH_TAX_KENNZAHLEN.items()
+        if code in reported - current
+    ]
+    # Kz 83 (Gesamtbetrag) steht am Ende.
+    return [*rows[:-1], *dropped, rows[-1]]
+
+
 def save_wage_tax_return(
     *,
     session: Session,
@@ -227,37 +375,53 @@ def save_wage_tax_return(
     changed_by: str,
     correction: bool = False,
 ) -> WageTaxReturn:
-    """Hält die Anmeldung als unveränderlichen Snapshot fest; Berichtigung mit ``correction``."""
+    """Hält die Anmeldung als unveränderlichen Snapshot fest.
+
+    Vor der Abgabe ersetzt eine neue Fassung die alte. ``correction`` (Kz 10) ist für Zeiträume,
+    deren Anmeldung dem Finanzamt schon vorliegt, auch wenn sie außerhalb abgegeben wurde.
+    """
+    # Festhalten läuft je Gesellschaft nacheinander, sonst bekämen zwei dieselbe Nummer.
+    session.execute(
+        select(Company.id).where(Company.id == company_id).with_for_update(key_share=True)
+    )
     company = session.get(Company, company_id)
     if company is None:
         raise WageTaxReturnError("Gesellschaft nicht gefunden.")
+    date_from, date_to, period_label = wage_tax_period_bounds(period_label)
+    # Wartet auf eine laufende Abgabe der letzten Fassung und sieht danach ihr Ergebnis.
+    latest = _latest_return(session, company_id, period_label, lock=True)
     result = compute_wage_tax_return(
         session=session, company_id=company_id, period_label=period_label
     )
-    if result.date_from > date.today():
+    if date_from > date.today():
         raise WageTaxReturnError(
             "Ein Anmeldungszeitraum in der Zukunft kann nicht festgehalten werden."
         )
     if result.issues:
         raise WageTaxReturnError(" ".join(result.issues))
-
-    latest = session.execute(
-        select(func.max(WageTaxReturn.correction_number)).where(
-            WageTaxReturn.company_id == company_id,
-            WageTaxReturn.period_label == result.period_label,
-        )
-    ).scalar_one_or_none()
-    if latest is not None and not correction:
-        raise WageTaxReturnError(
-            f"Für {result.period_label} ist bereits eine Lohnsteuer-Anmeldung festgehalten; "
-            "für eine Änderung bitte als Berichtigung festhalten."
-        )
     if latest is None and correction:
         raise WageTaxReturnError(
-            f"Für {result.period_label} gibt es noch keine Anmeldung, "
-            "die berichtigt werden könnte."
+            f"Für {period_label} gibt es noch keine Anmeldung, die berichtigt werden könnte."
         )
-    correction_number = 0 if latest is None else latest + 1
+    conflict = _filing_conflict(
+        session, company_id, period_label, date_from, date_to, is_correction=correction
+    )
+    if conflict:
+        raise WageTaxReturnError(conflict)
+    if (
+        latest is not None
+        and latest.is_correction == correction
+        and not wage_tax_values_changed(latest, result)
+    ):
+        raise WageTaxReturnError(
+            f"Die Lohnsteuer-Anmeldung {period_label} ist mit genau diesen Werten schon "
+            "festgehalten. Liegt dem Finanzamt schon eine andere Anmeldung vor, bitte als "
+            "Berichtigung (Kz 10) festhalten."
+        )
+    correction_number = 0 if latest is None else latest.correction_number + 1
+    rows = serialize_rows(result.rows)
+    if correction:
+        rows = _with_dropped_church_taxes(session, rows, company_id, period_label)
 
     wage_tax_return = WageTaxReturn(
         tenant_id=company.tenant_id,
@@ -266,8 +430,9 @@ def save_wage_tax_return(
         date_from=result.date_from,
         date_to=result.date_to,
         correction_number=correction_number,
+        is_correction=correction,
         employee_count=result.employee_count,
-        kennzahlen=serialize_rows(result.rows),
+        kennzahlen=rows,
         payroll_run_ids=[run["id"] for run in result.payroll_runs],
         status="erstellt",
         created_by=changed_by,
@@ -285,6 +450,7 @@ def save_wage_tax_return(
         payload={
             "period_label": wage_tax_return.period_label,
             "correction_number": correction_number,
+            "is_correction": correction,
             "date_from": result.date_from.isoformat(),
             "date_to": result.date_to.isoformat(),
             "kennzahlen": wage_tax_return.kennzahlen,

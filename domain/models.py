@@ -1719,13 +1719,14 @@ class ElsterSubmission(Base):
     __tablename__ = "elster_submission"
     __table_args__ = (
         CheckConstraint(
-            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm')",
+            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta')",
             name="ck_elster_submission_procedure_known",
         ),
         # Genau eine Meldung je Übermittlung.
         CheckConstraint(
             "(CASE WHEN vat_return_id IS NULL THEN 0 ELSE 1 END)"
-            " + (CASE WHEN zm_return_id IS NULL THEN 0 ELSE 1 END) = 1",
+            " + (CASE WHEN zm_return_id IS NULL THEN 0 ELSE 1 END)"
+            " + (CASE WHEN wage_tax_return_id IS NULL THEN 0 ELSE 1 END) = 1",
             name="ck_elster_submission_one_declaration",
         ),
         CheckConstraint(
@@ -1754,6 +1755,9 @@ class ElsterSubmission(Base):
     zm_return_id: Mapped[int | None] = mapped_column(
         ForeignKey("zm_return.id", ondelete="CASCADE"), index=True
     )
+    wage_tax_return_id: Mapped[int | None] = mapped_column(
+        ForeignKey("wage_tax_return.id", ondelete="CASCADE"), index=True
+    )
     procedure: Mapped[str] = mapped_column(String(20), nullable=False, default="ustva")
     environment: Mapped[str] = mapped_column(String(20), nullable=False, default="test")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="created")
@@ -1775,10 +1779,13 @@ class ElsterSubmission(Base):
     company: Mapped[Company] = relationship()
     vat_return: Mapped[VatReturn | None] = relationship(back_populates="elster_submissions")
     zm_return: Mapped[ZmReturn | None] = relationship(back_populates="elster_submissions")
+    wage_tax_return: Mapped[WageTaxReturn | None] = relationship(
+        back_populates="elster_submissions"
+    )
 
     @property
     def period_label(self) -> str:
-        return (self.vat_return or self.zm_return).period_label
+        return (self.vat_return or self.zm_return or self.wage_tax_return).period_label
 
 
 class IncomeTaxReturn(Base):
@@ -2079,8 +2086,9 @@ class PayrollRunLine(Base):
 class WageTaxReturn(Base):
     """Festgehaltene Lohnsteuer-Anmeldung (Kennzahlen-Snapshot je Anmeldungszeitraum).
 
-    Eine Berichtigung desselben Zeitraums bekommt die nächste ``correction_number``
-    (Kz 10); die ursprüngliche Anmeldung bleibt unverändert erhalten.
+    Ein Snapshot ändert sich nie; jeder weitere desselben Zeitraums bekommt die nächste
+    ``correction_number``. ``is_correction`` (Kz 10) unterscheidet die Berichtigung einer
+    abgegebenen Anmeldung von einer neuen Fassung vor der Abgabe.
     """
 
     __tablename__ = "wage_tax_return"
@@ -2115,6 +2123,9 @@ class WageTaxReturn(Base):
     correction_number: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
+    is_correction: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     employee_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Liste von {kennzahl, label, amount} zum Zeitpunkt des Festhaltens.
     kennzahlen: Mapped[list[Any]] = mapped_column(JSON, nullable=False)
@@ -2127,6 +2138,9 @@ class WageTaxReturn(Base):
     created_by: Mapped[str] = mapped_column(String(120), nullable=False)
 
     company: Mapped[Company] = relationship()
+    elster_submissions: Mapped[list[ElsterSubmission]] = relationship(
+        back_populates="wage_tax_return", cascade="all, delete-orphan"
+    )
 
 
 class User(Base):

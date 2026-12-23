@@ -584,4 +584,4 @@ def test_wage_tax_ui_flow(tmp_path: Path) -> None:
     with app.extensions["db_session_factory"]() as session:
         assert session.execute(select(WageTaxReturn)).scalar_one().period_label == "2026-03"
     listing = client.get("/lohn", query_string={"company_id": company_id})
-    assert "Erstanmeldung" in listing.get_data(as_text=True)
+    assert "ERiC ist nicht eingerichtet" in listing.get_data(as_text=True)

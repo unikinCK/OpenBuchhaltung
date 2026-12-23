@@ -149,7 +149,7 @@ def _wage_tax_return_dict(item: WageTaxReturn) -> dict[str, object]:
         "date_from": item.date_from.isoformat(),
         "date_to": item.date_to.isoformat(),
         "correction_number": item.correction_number,
-        "is_correction": item.correction_number > 0,
+        "is_correction": item.is_correction,
         "employee_count": item.employee_count,
         "kennzahlen": item.kennzahlen,
         "payroll_run_ids": item.payroll_run_ids,
