@@ -135,6 +135,7 @@ CHAT_BLOCKED_TOOL_NAMES = {
 CHAT_READ_ONLY_POST_TOOLS = {
     "preview_income_tax_return",
     "preview_trade_tax_declaration",
+    "preview_corporate_tax_declaration",
     "calculate_wage_tax",
     "recognize_partner",
     "preview_einvoice",
@@ -183,6 +184,9 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "get_trade_tax_declaration_proposal",
             "preview_trade_tax_declaration",
             "create_trade_tax_declaration",
+            "get_corporate_tax_declaration_proposal",
+            "preview_corporate_tax_declaration",
+            "create_corporate_tax_declaration",
         ),
     ),
     "controlling": (

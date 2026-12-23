@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from xml.etree import ElementTree as ET
 
+from app.services.annual_declaration import LEGAL_FORMS
 from app.services.elster_declaration_xml import (
     add_form_fields,
     build_declaration_envelope,
@@ -37,7 +38,6 @@ from app.services.elster_xml import (
 from app.services.income_taxes import IncomeTaxError
 from app.services.tax_profit import euro_ceil, euro_floor
 from app.services.trade_tax import (
-    LEGAL_FORMS,
     PROPERTY_TAX_FROM_YEAR,
     TradeTaxInputs,
     trade_tax_inputs_json,

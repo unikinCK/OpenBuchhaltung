@@ -18,24 +18,31 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.services.annual_declaration import (
+    DeclarationKind,
+    adjustment_rows,
+    adjustment_total,
+    amount_text,
+    booked_net_income,
+    check_special_cases,
+    company_and_period,
+    declared_inputs,
+    filing_problem,
+    german_amount,
+    latest_declaration,
+    parse_legal_form,
+    proposal_header,
+    save_declaration,
+    several_fiscal_years,
+)
 from app.services.income_taxes import (
     DECLARATION_TYPE_DECLARATION,
     TAX_TYPE_TRADE_TAX,
-    IncomeTaxConflict,
     IncomeTaxError,
-    IncomeTaxPeriod,
-    compute_income_tax_return,
-    filed_income_tax_return,
-    income_tax_versions,
-    lock_company_for_snapshot,
-    resolve_income_tax_period,
-    store_income_tax_return,
     trade_tax_from_income,
 )
 from app.services.tax_profit import (
@@ -48,10 +55,11 @@ from app.services.tax_profit import (
     euro_floor,
     parse_donations,
 )
-from domain.models import Company, FiscalYear, IncomeTaxReturn
+from domain.models import IncomeTaxReturn
 
 # Vordruck, dessen Angaben ein Stand enthält; Schätzungen ohne diese Angaben sind nicht sendbar.
 TRADE_TAX_FORM = "GewSt1A"
+KIND = DeclarationKind(TAX_TYPE_TRADE_TAX, TRADE_TAX_FORM, "Gewerbesteuererklärung")
 # Ab 2022 führt der Vordruck den vortragsfähigen Verlust des Vorjahres.
 TRADE_TAX_MIN_YEAR = 2022
 # Ab 2025 wird die gebuchte Grundsteuer gekürzt, vorher 1,2 % des Einheitswerts (§ 9 Nr. 1).
@@ -64,14 +72,7 @@ MIN_MULTIPLIER = Decimal("200")
 MAX_MULTIPLIER = Decimal("9999")
 MAX_PURPOSE_LENGTH = 25
 
-LEGAL_FORMS = {
-    "gmbh": "GmbH",
-    "ug": "UG (haftungsbeschränkt)",
-    "ag": "AG",
-    "se": "SE",
-}
-
-USE_MEIN_ELSTER = "Bitte geben Sie diese Gewerbesteuererklärung in Mein ELSTER ab."
+USE_MEIN_ELSTER = KIND.use_mein_elster
 
 # Fälle, die weitere Zeilen, Anlagen oder eine Zerlegungserklärung brauchen.
 SPECIAL_CASES = {
@@ -146,13 +147,8 @@ class TradeTaxInputs:
                 f"Die Gewerbesteuererklärung gibt es hier ab {TRADE_TAX_MIN_YEAR}. "
                 f"{USE_MEIN_ELSTER}"
             )
-        _check_special_cases(values)
-        legal_form = str(values.get("legal_form") or "").strip().lower()
-        if legal_form not in LEGAL_FORMS:
-            raise IncomeTaxError(
-                "Rechtsform: Möglich sind GmbH, UG (haftungsbeschränkt), AG und SE (gmbh, ug, ag, "
-                f"se). Bei anderen Rechtsformen: {USE_MEIN_ELSTER}"
-            )
+        check_special_cases(values, SPECIAL_CASES, KIND)
+        legal_form = parse_legal_form(values, KIND)
         purpose = " ".join(str(values.get("business_purpose") or "").split())
         if not purpose or len(purpose) > MAX_PURPOSE_LENGTH:
             raise IncomeTaxError(
@@ -232,24 +228,6 @@ class TradeTaxInputs:
         }
 
 
-def _check_special_cases(values: Mapping[str, object]) -> None:
-    cases = values.get("special_cases")
-    if not isinstance(cases, list):
-        raise IncomeTaxError(
-            "special_cases: Bitte angeben, welche Sonderfälle zutreffen; eine leere Liste, wenn "
-            "keiner zutrifft."
-        )
-    unknown = [str(case) for case in cases if str(case) not in SPECIAL_CASES]
-    if unknown:
-        raise IncomeTaxError(
-            f"special_cases: Unbekannt ist {', '.join(unknown)}. Möglich sind "
-            f"{', '.join(SPECIAL_CASES)}."
-        )
-    if cases:
-        names = "; ".join(SPECIAL_CASES[str(case)] for case in cases)
-        raise IncomeTaxError(f"Nicht abgebildet: {names}. {USE_MEIN_ELSTER}")
-
-
 @dataclass(frozen=True, slots=True)
 class TradeTaxResult:
     """Probeberechnung vom Gewinn bis zum neuen Verlustvortrag (volle Euro)."""
@@ -299,34 +277,6 @@ def calculate_trade_tax(inputs: TradeTaxInputs) -> TradeTaxResult:
     )
 
 
-def _company_and_period(
-    session: Session, company_id: int, year: object, fiscal_year_id: int | None
-) -> tuple[Company, IncomeTaxPeriod]:
-    company = session.get(Company, company_id)
-    if company is None:
-        raise IncomeTaxError("Gesellschaft nicht gefunden.")
-    period = resolve_income_tax_period(
-        session=session,
-        company=company,
-        year=year,
-        fiscal_year_id=fiscal_year_id,
-    )
-    return company, period
-
-
-def _booked_net_income(session: Session, company_id: int, year: int, fiscal_year_id) -> str:
-    """Jahresergebnis laut GuV einschließlich der Abschlussbuchungen."""
-    result = compute_income_tax_return(
-        session=session,
-        company_id=company_id,
-        year=year,
-        fiscal_year_id=fiscal_year_id,
-        tax_type=TAX_TYPE_TRADE_TAX,
-        include_closing_entries=True,
-    )
-    return result["basis"]["net_income"]
-
-
 def trade_tax_declaration_proposal(
     *, session: Session, company_id: int, year: object = None, fiscal_year_id: int | None = None
 ) -> dict[str, object]:
@@ -335,38 +285,19 @@ def trade_tax_declaration_proposal(
     Beträge, die OpenBuchhaltung nicht sicher kennt (Steuern im Aufwand, Zinsen, Mieten …), bleiben
     leer; der Benutzer trägt sie ein.
     """
-    company, period = _company_and_period(session, company_id, year, fiscal_year_id)
-    booked = _booked_net_income(
+    company, period = company_and_period(session, company_id, year, fiscal_year_id)
+    booked = booked_net_income(
         session, company_id, period.date_to.year, period.fiscal_year_id
     )
-    latest = next(
-        (
-            item
-            for item in income_tax_versions(
-                session, company_id, TAX_TYPE_TRADE_TAX, DECLARATION_TYPE_DECLARATION, period.label
-            )
-            if trade_tax_inputs_json(item) is not None
-        ),
-        None,
-    )
+    latest = latest_declaration(session, company_id, KIND, period.label)
     inputs = dict(trade_tax_inputs_json(latest) or {}) if latest else {
         "net_income": booked,
         "municipality_postal_code": company.postal_code or "",
         "municipality_city": company.city or "",
     }
     return {
-        "company_id": company.id,
-        "period_label": period.label,
-        "fiscal_year_id": period.fiscal_year_id,
-        "assessment_year": period.date_to.year,
-        "date_from": period.date_from.isoformat(),
-        "date_to": period.date_to.isoformat(),
-        "booked_net_income": booked,
-        "latest_return_id": latest.id if latest else None,
-        "latest_version": latest.version if latest else None,
-        "latest_status": latest.status if latest else None,
+        **proposal_header(company, period, booked, latest),
         "inputs": inputs,
-        "legal_forms": LEGAL_FORMS,
         "special_cases": SPECIAL_CASES,
     }
 
@@ -380,13 +311,13 @@ def compute_trade_tax_declaration(
     fiscal_year_id: int | None = None,
 ) -> dict[str, object]:
     """Probeberechnung zu den Angaben, aufgebaut wie ``compute_income_tax_return``."""
-    company, period = _company_and_period(session, company_id, year, fiscal_year_id)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id)
     assessment_year = period.date_to.year
-    if problem := _several_fiscal_years(session, company.id, assessment_year):
+    if problem := several_fiscal_years(session, company.id, assessment_year, KIND):
         raise IncomeTaxError(problem)
     inputs = TradeTaxInputs.parse(values, year=assessment_year)
     result = calculate_trade_tax(inputs)
-    booked = _booked_net_income(session, company_id, assessment_year, period.fiscal_year_id)
+    booked = booked_net_income(session, company_id, assessment_year, period.fiscal_year_id)
 
     additions = [
         (
@@ -423,17 +354,17 @@ def compute_trade_tax_declaration(
     warnings = []
     if inputs.profit.net_income != Decimal(booked):
         warnings.append(
-            f"Das Jahresergebnis weicht von der GuV ab (dort {_german(Decimal(booked))} €)."
+            f"Das Jahresergebnis weicht von der GuV ab (dort {german_amount(Decimal(booked))} €)."
         )
     if result.donations_carried_forward:
         warnings.append(
-            f"{_german(result.donations_carried_forward)} € Spenden sind in diesem Jahr nicht "
-            "abziehbar und gehen in den Vortrag."
+            f"{german_amount(result.donations_carried_forward)} € Spenden sind in diesem Jahr "
+            "nicht abziehbar und gehen in den Vortrag."
         )
     if result.loss_carried_forward:
         warnings.append(
             "Voraussichtlicher Gewerbeverlust für das Folgejahr: "
-            f"{_german(result.loss_carried_forward)} €. Verbindlich ist der Bescheid."
+            f"{german_amount(result.loss_carried_forward)} €. Verbindlich ist der Bescheid."
         )
     return {
         "company_id": company_id,
@@ -446,13 +377,15 @@ def compute_trade_tax_declaration(
         "include_closing_entries": True,
         "basis": {
             "net_income": str(inputs.profit.net_income),
-            "additions": _adjustments(additions),
-            "additions_total": _total(additions),
-            "reductions": _adjustments(reductions),
-            "reductions_total": _total(reductions),
-            "loss_carryforward": _text(result.loss_used),
-            "taxable_income_before_floor": _text(result.income_before_loss - result.loss_used),
-            "taxable_income": _text(result.taxable_income),
+            "additions": adjustment_rows(additions),
+            "additions_total": adjustment_total(additions),
+            "reductions": adjustment_rows(reductions),
+            "reductions_total": adjustment_total(reductions),
+            "loss_carryforward": amount_text(result.loss_used),
+            "taxable_income_before_floor": amount_text(
+                result.income_before_loss - result.loss_used
+            ),
+            "taxable_income": amount_text(result.taxable_income),
         },
         "calculation": trade_tax_from_income(
             taxable_income=result.taxable_income,
@@ -473,16 +406,16 @@ def compute_trade_tax_declaration(
             "inputs": inputs.as_json(),
             "booked_net_income": booked,
             "result": {
-                "profit": _text(result.profit),
-                "financing_total": _text(result.financing_total),
-                "financing_allowance": _text(FINANCING_ALLOWANCE),
-                "financing_addition": _text(result.financing_addition),
-                "property_tax_reduction": _text(result.property_tax_reduction),
-                "donation_reduction": _text(result.donation_reduction),
-                "donations_carried_forward": _text(result.donations_carried_forward),
-                "income_before_loss": _text(result.income_before_loss),
-                "loss_used": _text(result.loss_used),
-                "loss_carried_forward": _text(result.loss_carried_forward),
+                "profit": amount_text(result.profit),
+                "financing_total": amount_text(result.financing_total),
+                "financing_allowance": amount_text(FINANCING_ALLOWANCE),
+                "financing_addition": amount_text(result.financing_addition),
+                "property_tax_reduction": amount_text(result.property_tax_reduction),
+                "donation_reduction": amount_text(result.donation_reduction),
+                "donations_carried_forward": amount_text(result.donations_carried_forward),
+                "income_before_loss": amount_text(result.income_before_loss),
+                "loss_used": amount_text(result.loss_used),
+                "loss_carried_forward": amount_text(result.loss_carried_forward),
             },
         },
     }
@@ -499,109 +432,24 @@ def save_trade_tax_declaration(
     fiscal_year_id: int | None = None,
 ) -> IncomeTaxReturn:
     """Hält die bestätigten Angaben fest; bis zur Abgabe ersetzt eine neue Fassung die alte."""
-    if confirmed is not True:
-        raise IncomeTaxError("Bitte bestätigen Sie, dass die Angaben geprüft und vollständig sind.")
-    lock_company_for_snapshot(session, company_id)
-    company, period = _company_and_period(session, company_id, year, fiscal_year_id)
-    calculation = compute_trade_tax_declaration(
+    return save_declaration(
         session=session,
+        kind=KIND,
         company_id=company_id,
         values=values,
-        year=period.date_to.year,
-        fiscal_year_id=period.fiscal_year_id,
-    )
-    filed = filed_income_tax_return(
-        session, company_id, TAX_TYPE_TRADE_TAX, period.date_to.year
-    )
-    if filed is not None:
-        raise IncomeTaxConflict(
-            f"Die Gewerbesteuererklärung {period.date_to.year} ist schon abgegeben. Eine "
-            "Berichtigung geben Sie in Mein ELSTER ab."
-        )
-    versions = income_tax_versions(
-        session, company_id, TAX_TYPE_TRADE_TAX, DECLARATION_TYPE_DECLARATION, period.label
-    )
-    if versions and versions[0].calculation == calculation:
-        raise IncomeTaxConflict(
-            f"Die Gewerbesteuererklärung {period.label} ist mit genau diesen Angaben schon "
-            "festgehalten."
-        )
-    return store_income_tax_return(
-        session=session,
-        company=company,
-        period=period,
-        tax_type=TAX_TYPE_TRADE_TAX,
-        declaration_type=DECLARATION_TYPE_DECLARATION,
-        calculation=calculation,
         changed_by=changed_by,
-        version=versions[0].version + 1 if versions else 1,
+        confirmed=confirmed,
+        year=year,
+        fiscal_year_id=fiscal_year_id,
+        compute=compute_trade_tax_declaration,
     )
 
 
 def trade_tax_inputs_json(item: IncomeTaxReturn) -> Mapping[str, object] | None:
     """Festgehaltene Angaben für den Vordruck; ``None`` bei einer reinen Schätzung."""
-    declaration = (item.calculation or {}).get("declaration") or {}
-    if item.tax_type != TAX_TYPE_TRADE_TAX or declaration.get("form") != TRADE_TAX_FORM:
-        return None
-    return declaration.get("inputs")
+    return declared_inputs(item, KIND)
 
 
 def trade_tax_filing_problem(session: Session, item: IncomeTaxReturn) -> str | None:
     """Warum dieser Stand nicht verbindlich abgegeben werden darf (sonst ``None``)."""
-    if trade_tax_inputs_json(item) is None:
-        return None  # Den Grund nennt schon der Bau des Datensatzes.
-    versions = income_tax_versions(
-        session, item.company_id, item.tax_type, item.declaration_type, item.period_label
-    )
-    if versions and versions[0].id != item.id:
-        return "Für diesen Zeitraum gibt es eine neuere Fassung der Gewerbesteuererklärung."
-    year = item.date_to.year
-    filed = filed_income_tax_return(session, item.company_id, item.tax_type, year)
-    if filed is not None and filed.id != item.id:
-        return f"Für {year} ist schon eine Gewerbesteuererklärung abgegeben."
-    if problem := _several_fiscal_years(session, item.company_id, year):
-        return problem
-    booked = _booked_net_income(session, item.company_id, year, item.fiscal_year_id)
-    if booked != item.calculation["declaration"]["booked_net_income"]:
-        return (
-            "Das Jahresergebnis der Buchhaltung hat sich seit dem Festhalten geändert. Bitte die "
-            "Angaben prüfen und neu festhalten."
-        )
-    return None
-
-
-def _several_fiscal_years(session: Session, company_id: int, year: int) -> str | None:
-    count = session.scalar(
-        select(func.count())
-        .select_from(FiscalYear)
-        .where(
-            FiscalYear.company_id == company_id,
-            FiscalYear.end_date.between(date(year, 1, 1), date(year, 12, 31)),
-        )
-    )
-    if (count or 0) < 2:
-        return None
-    return (
-        f"{year} enden mehrere Wirtschaftsjahre; das bildet OpenBuchhaltung in der "
-        f"Gewerbesteuererklärung nicht ab. {USE_MEIN_ELSTER}"
-    )
-
-
-def _text(amount: Decimal) -> str:
-    return str(amount.quantize(ZERO))
-
-
-def _german(amount: Decimal) -> str:
-    return f"{amount:,.2f}".translate(str.maketrans(",.", ".,"))
-
-
-def _adjustments(items: list[tuple[str, str, Decimal]]) -> list[dict[str, str]]:
-    return [
-        {"code": code, "label": label, "amount": _text(amount)}
-        for code, label, amount in items
-        if amount != 0
-    ]
-
-
-def _total(items: list[tuple[str, str, Decimal]]) -> str:
-    return _text(sum((amount for _, _, amount in items), ZERO))
+    return filing_problem(session, item, KIND)

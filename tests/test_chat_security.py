@@ -116,6 +116,8 @@ EXPECTED_BLOCKED_TOOLS = {
     "preflight_wage_tax_return_elster",
     "submit_trade_tax_return_elster",
     "preflight_trade_tax_return_elster",
+    "submit_corporate_tax_return_elster",
+    "preflight_corporate_tax_return_elster",
     # SEPA / Bankdaten von Zahlungsempfängern
     "create_sepa_payment_run",
     "set_company_bank_details",
@@ -190,6 +192,7 @@ def test_read_only_tools_run_without_confirmation() -> None:
         read_only_post = {
             "preview_income_tax_return",
             "preview_trade_tax_declaration",
+            "preview_corporate_tax_declaration",
             "recognize_partner",
             "preview_einvoice",
             "calculate_wage_tax",

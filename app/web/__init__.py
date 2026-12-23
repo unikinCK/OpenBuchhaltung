@@ -17,6 +17,7 @@ from app.web import (  # noqa: F401
     company_master_data,
     consolidation,
     controlling,
+    corporate_tax,
     dashboard,
     document_signatures,
     documents,

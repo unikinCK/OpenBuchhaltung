@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 
-from flask import abort, current_app, flash, redirect, render_template, request, url_for
-from sqlalchemy import select
+from flask import current_app, redirect, request, url_for
 
 from app.services.elster import (
     ELSTER_PROCEDURE_GEWST,
@@ -15,9 +13,9 @@ from app.services.elster import (
     submit_trade_tax_return,
 )
 from app.services.elster_gewst_xml import gewst_display_value, gewst_rows
-from app.services.income_taxes import IncomeTaxError
 from app.services.trade_tax import (
     FINANCING_ITEMS,
+    KIND,
     MAX_PURPOSE_LENGTH,
     PROPERTY_TAX_FROM_YEAR,
     compute_trade_tax_declaration,
@@ -32,15 +30,16 @@ from app.web.elster_sending import (
     notices_redirect,
     render_send_page,
 )
-from app.web.helpers import (
-    changed_by,
-    company_context,
-    get_session_factory,
-    parse_form_amount,
-    require_company_access,
+from app.web.helpers import changed_by, get_session_factory
+from app.web.tax_declarations import (
+    declaration_page,
+    scoped_declaration,
+    service_amount,
+    service_donations,
+    shown_amount,
+    shown_donations,
+    submitted_donations,
 )
-from domain.formatting import format_amount
-from domain.models import FiscalYear, IncomeTaxReturn
 
 TEXT_FIELDS = (
     "legal_form",
@@ -65,163 +64,64 @@ AMOUNT_FIELDS = {
     "donation_carryforward": "Festgestellter Spendenvortrag des Vorjahres",
     "prepayments": "Vorauszahlungen",
 }
-EMPTY_DONATION_ROWS = 3
-# „300.000“ sind hier dreihunderttausend Euro; Beträge mit drei Nachkommastellen gibt es nicht.
-_GROUPED_WHOLE_AMOUNT = re.compile(r"[-−+]?\d{1,3}(\.\d{3})+")
 
 
 def _form_values(inputs: Mapping[str, object]) -> dict[str, object]:
     """Gespeicherte oder vorgeschlagene Angaben, wie sie in den Eingabefeldern stehen."""
-    values: dict[str, object] = {key: inputs.get(key) or "" for key in TEXT_FIELDS}
-    for key in AMOUNT_FIELDS:
-        raw = inputs.get(key)
-        is_empty = raw is None or (key not in REQUIRED_AMOUNTS and float(str(raw)) == 0)
-        values[key] = "" if is_empty else format_amount(raw)
-    values["donations"] = [
-        {**item, "amount": format_amount(item["amount"])} for item in inputs.get("donations") or []
-    ]
-    values["special_cases"] = []
-    return values
+    return {
+        **{key: inputs.get(key) or "" for key in TEXT_FIELDS},
+        **{
+            key: shown_amount(inputs.get(key), keep_zero=key in REQUIRED_AMOUNTS)
+            for key in AMOUNT_FIELDS
+        },
+        "donations": shown_donations(inputs),
+        "special_cases": [],
+    }
 
 
 def _submitted_values() -> dict[str, object]:
     """Eingaben unverändert, damit bei einem Fehler nichts verloren geht."""
     form = request.form
-    values: dict[str, object] = {
-        key: (form.get(key) or "").strip() for key in (*TEXT_FIELDS, *AMOUNT_FIELDS)
+    return {
+        **{key: (form.get(key) or "").strip() for key in (*TEXT_FIELDS, *AMOUNT_FIELDS)},
+        "donations": submitted_donations(),
+        "special_cases": form.getlist("special_case"),
     }
-    abroad = set(form.getlist("donation_abroad"))
-    values["donations"] = [
-        {"recipient": recipient.strip(), "amount": amount.strip(), "abroad": str(index) in abroad}
-        for index, (recipient, amount) in enumerate(
-            zip(form.getlist("donation_recipient"), form.getlist("donation_amount"), strict=False)
-        )
-        if recipient.strip() or amount.strip()
-    ]
-    values["special_cases"] = form.getlist("special_case")
-    return values
 
 
 def _service_values(values: Mapping[str, object]) -> dict[str, object]:
-    """Übersetzt deutsche Beträge; leere Felder bleiben leer und gelten nicht als 0."""
-
-    def amount(raw: str, label: str) -> str:
-        if not raw:
-            return ""
-        if _GROUPED_WHOLE_AMOUNT.fullmatch(raw):
-            raw = raw.replace(".", "")
-        try:
-            return str(parse_form_amount(raw))
-        except ValueError as exc:
-            raise IncomeTaxError(f"{label}: {exc}") from exc
-
     return {
         **values,
-        **{key: amount(str(values[key]), label) for key, label in AMOUNT_FIELDS.items()},
-        "donations": [
-            {**item, "amount": amount(item["amount"], f"Spende an {item['recipient'] or '…'}")}
-            for item in values["donations"]
-        ],
+        **{key: service_amount(str(values[key]), label) for key, label in AMOUNT_FIELDS.items()},
+        "donations": service_donations(values),
     }
 
 
 @main_bp.route("/ertragsteuern/gewerbesteuererklaerung", methods=["GET", "POST"])
 def trade_tax_declaration_page():
-    """Formular mit Vorschlag; ``action=save`` hält fest, sonst wird nur gerechnet."""
-    source = request.form if request.method == "POST" else request.args
-    with get_session_factory()() as session:
-        companies, company_id = company_context(session)
-        if not company_id:
-            return redirect(url_for("main.income_taxes_page"))
-        require_company_access(session, company_id)
-        fiscal_years = session.scalars(
-            select(FiscalYear)
-            .where(FiscalYear.company_id == company_id)
-            .order_by(FiscalYear.end_date.desc())
-        ).all()
-        fiscal_year_id = source.get("fiscal_year_id", type=int)
-        if fiscal_year_id is None and fiscal_years and not source.get("year"):
-            fiscal_year_id = fiscal_years[0].id
-        scope = {
-            "company_id": company_id,
-            "fiscal_year_id": fiscal_year_id,
-            "year": source.get("year"),
-        }
-        try:
-            proposal = trade_tax_declaration_proposal(session=session, **scope)
-        except IncomeTaxError as exc:
-            flash(str(exc), "error")
-            return redirect(url_for("main.income_taxes_page", company_id=company_id))
-
-        error = preview = None
-        values = _form_values(proposal["inputs"])
-        if request.method == "POST":
-            values = _submitted_values()
-            try:
-                service_values = _service_values(values)
-                if request.form.get("action") == "save":
-                    item = save_trade_tax_declaration(
-                        session=session,
-                        values=service_values,
-                        confirmed=request.form.get("confirmed") == "1",
-                        changed_by=changed_by(),
-                        **scope,
-                    )
-                    flash(
-                        f"Gewerbesteuererklärung {item.period_label} festgehalten "
-                        f"(Fassung {item.version}). Abgegeben ist noch nichts.",
-                        "success",
-                    )
-                    return redirect(
-                        url_for(
-                            "main.trade_tax_declaration_page",
-                            company_id=company_id,
-                            fiscal_year_id=fiscal_year_id,
-                            year=scope["year"],
-                        )
-                    )
-                preview = compute_trade_tax_declaration(
-                    session=session, values=service_values, **scope
-                )
-            except IncomeTaxError as exc:
-                session.rollback()
-                error = str(exc)
-        elif proposal["latest_return_id"]:
-            preview = session.get(IncomeTaxReturn, proposal["latest_return_id"]).calculation
-
-        return render_template(
-            "gewerbesteuererklaerung.html",
-            companies=companies,
-            selected_company_id=company_id,
-            fiscal_years=fiscal_years,
-            fiscal_year_id=fiscal_year_id,
-            year=scope["year"] or proposal["assessment_year"],
-            proposal=proposal,
-            values=values,
-            error=error,
-            preview=preview,
-            financing_items=[(key, label) for key, label, _ in FINANCING_ITEMS],
-            with_property_tax=proposal["assessment_year"] >= PROPERTY_TAX_FROM_YEAR,
-            max_purpose_length=MAX_PURPOSE_LENGTH,
-            empty_donation_rows=EMPTY_DONATION_ROWS,
-        )
-
-
-def _scoped_trade_tax_return(session, income_tax_return_id: int) -> IncomeTaxReturn:
-    item = session.get(IncomeTaxReturn, income_tax_return_id)
-    if item is None:
-        abort(404)
-    require_company_access(session, item.company_id)
-    if trade_tax_inputs_json(item) is None:
-        abort(404)
-    return item
+    return declaration_page(
+        kind=KIND,
+        endpoint="main.trade_tax_declaration_page",
+        template="gewerbesteuererklaerung.html",
+        proposal_for=trade_tax_declaration_proposal,
+        compute=compute_trade_tax_declaration,
+        save=save_trade_tax_declaration,
+        form_values=_form_values,
+        submitted_values=_submitted_values,
+        service_values=_service_values,
+        context=lambda proposal: {
+            "financing_items": [(key, label) for key, label, _ in FINANCING_ITEMS],
+            "with_property_tax": proposal["assessment_year"] >= PROPERTY_TAX_FROM_YEAR,
+            "max_purpose_length": MAX_PURPOSE_LENGTH,
+        },
+    )
 
 
 @main_bp.get("/ertragsteuern/gewerbesteuererklaerung/<int:income_tax_return_id>/elster-senden")
 def trade_tax_elster_send_page(income_tax_return_id: int):
     """Prüft die festgehaltene Erklärung mit ERiC (lokal, ohne Senden) und bietet das Senden an."""
     with get_session_factory()() as session:
-        item = _scoped_trade_tax_return(session, income_tax_return_id)
+        item = scoped_declaration(session, income_tax_return_id, KIND)
         if redirection := notices_redirect(session, item.company_id):
             return redirection
         result = preflight_trade_tax_return(
@@ -262,7 +162,7 @@ def trade_tax_elster_send_action(income_tax_return_id: int):
         url_for("main.trade_tax_elster_send_page", income_tax_return_id=income_tax_return_id)
     )
     with get_session_factory()() as session:
-        item = _scoped_trade_tax_return(session, income_tax_return_id)
+        item = scoped_declaration(session, income_tax_return_id, KIND)
         return handle_send(
             page,
             company_id=item.company_id,

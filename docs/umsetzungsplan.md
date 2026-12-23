@@ -503,7 +503,10 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Berechnung startet beim GuV-Jahresergebnis, nimmt steuerliche
       Hinzurechnungen/Kürzungen, Verlustvortrag, KSt 15 %, SolZ 5,5 % auf die
       KSt, Vorauszahlungen und Prüferexport auf. UI/API/MCP umgesetzt;
-      E-Bilanz-Taxonomie/amtliche Übermittlung bleibt Folgeausbau.)*
+      Erklärung KSt 1 mit den Anlagen GK, ZVE, Z, Verluste und WA und KSt 1 F,
+      Versand über ERiC 2022–2025 [ADR-011, Migration 0079], Testübermittlung
+      angenommen [23.12.2026]; offen: 2026 mit ERiC 45, Berichtigung,
+      Zerlegung, E-Bilanz.)*
 - [x] **Lohnbuchhaltung-MVP** *(Sprint Z: Mitarbeiterstamm mit Lohn-/Verbindlichkeits-
       konten, konfigurierbare Abzugsraten, Lohnlauf-Entwurf je Zeitraum,
       automatische FiBu-Buchung [Brutto- und AG-SV-Aufwand an Netto-, Lohnsteuer-

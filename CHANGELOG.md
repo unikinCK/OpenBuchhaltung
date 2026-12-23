@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Körperschaftsteuererklärung
+- **Neu:** GmbH, UG, AG und SE können die Körperschaftsteuererklärung (2022 bis 2025) mit den Anlagen GK, ZVE, Z,
+  Verluste und WA sowie KSt 1 F ausfüllen, berechnen, festhalten, mit ERiC prüfen, als Test senden und verbindlich an
+  das Finanzamt übermitteln (Ertragsteuern → „Körperschaftsteuererklärung ausfüllen“, REST
+  `/income-tax-returns/corporate-tax-declaration` und `/elster/kst/…`, MCP `get_corporate_tax_declaration_proposal`,
+  `preview_corporate_tax_declaration`, `create_corporate_tax_declaration`, `preflight_corporate_tax_return_elster`,
+  `submit_corporate_tax_return_elster`). Transferticket und Protokoll werden gespeichert. Migration 0079.
+- **Neu:** Die Rechnung umfasst Spendenhöchstbetrag, Verlustrücktrag und Mindestbesteuerung, die Anrechnung der Steuer auf
+  Bankzinsen, Gewinnausschüttungen und das steuerliche Einlagekonto.
+- **Neu:** Der Vorschlag übernimmt Endbestände der Vorjahreserklärung und gemeinsame Angaben der
+  Gewerbesteuererklärung. Weichen beide Erklärungen voneinander ab, zeigt OpenBuchhaltung die Unterschiede.
+- **Neu:** Organschaft, Beteiligungserträge, ausländische Einkünfte, schädlicher Anteilserwerb, Umwandlung und andere
+  nicht abgebildete Fälle lehnt OpenBuchhaltung vor dem Festhalten ab.
+- **Hinweis:** Berichtigungen gehören in Mein ELSTER. Für 2026 braucht es ERiC 45.
+
 ### ELSTER: Gewerbesteuererklärung
 - **Neu:** Kapitalgesellschaften mit einer Betriebsstättengemeinde können die Gewerbesteuererklärung (2022 bis 2025)
   ausfüllen, zur Probe berechnen, festhalten, mit ERiC prüfen, als Test senden und verbindlich an das Finanzamt
