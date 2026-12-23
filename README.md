@@ -118,7 +118,7 @@ Wichtig zur Einordnung:
   berichtigte Meldungen geben Sie in Mein ELSTER ab. Die Lohnsteuer-Anmeldung (2021 bis 2026) geht ans
   Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“). Die Gewerbesteuererklärung (2022 bis 2025) von
   Kapitalgesellschaften mit einer Gemeinde und die Körperschaftsteuererklärung (2022 bis 2025) füllen Sie
-  unter Ertragsteuern aus.
+  unter Ertragsteuern aus. Die [E-Bilanz](#e-bilanz-über-elster) entsteht aus der Buchhaltung (Steuern & Berichte → „E-Bilanz“).
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
@@ -1728,6 +1728,35 @@ Für die verbindliche Abgabe gelten dieselben Sperren wie bei der Gewerbesteuere
 Berichtigungen, Organschaft, Erträge aus Beteiligungen und Fonds (§ 8b KStG), ausländische Einkünfte, verdeckte
 Gewinnausschüttungen, schädlicher Anteilserwerb (§ 8c KStG), Umwandlung, Kapitalveränderungen, Zerlegung und die
 übrigen Sonderfälle, die das Formular abfragt.
+
+## E-Bilanz über ELSTER
+
+Für GmbH, UG, AG und SE mit SKR03 oder SKR04, deren Handelsbilanz zugleich Steuerbilanz ist (ADR-015). Maßgeblich ist
+der Beginn des Wirtschaftsjahres: 2025 geht mit Taxonomie 6.8, 2026 mit Taxonomie 6.9.
+
+1. **Konten zuordnen** (Steuern & Berichte → „E-Bilanz“, REST `GET /api/v1/e-balance-sheets/proposal`, MCP
+   `get_e_balance_sheet_proposal`). OpenBuchhaltung schlägt je Konto eine Position nach Nummer, Kontoart und Saldoseite vor.
+   Konten ohne Position stehen einzeln in `problems`. Zuordnen oder ändern:
+   `POST /api/v1/e-balance-sheets/account-position`, MCP `set_e_balance_account_position`; erlaubte Positionen nennt
+   `GET /api/v1/e-balance-sheets/positions`, MCP `list_e_balance_positions`.
+2. **Angaben ergänzen:** Rechtsform, Eigenkapital am Ende des Vorjahres, Ausschüttungen, Einlagen, Sonderfälle und
+   Anlagenspiegel. Vorschläge kommen aus der Buchhaltung oder der letzten Fassung, mit `from_books` nur aus der Buchhaltung.
+3. **Berechnen** (`POST /api/v1/e-balance-sheets/preview`, MCP `preview_e_balance_sheet`). Bilanz und GuV müssen auf den Cent
+   mit den Auswertungen übereinstimmen, der Betriebsvermögensvergleich muss aufgehen. Sonst antwortet REST mit 422 und
+   nennt die Gründe in `problems`.
+4. **Festhalten** (`POST /api/v1/e-balance-sheets` mit `confirmed: true`, MCP `create_e_balance_sheet`). Bis zur Übermittlung
+   ersetzt eine neue Fassung die alte.
+5. **Prüfen und senden** (`POST /api/v1/elster/ebilanz/preflight` und `/elster/ebilanz/submit` mit `e_balance_sheet_id`, MCP
+   `preflight_e_balance_sheet_elster` und `submit_e_balance_sheet_elster`).
+
+Verbindlich senden geht nur, wenn das Geschäftsjahr abgeschlossen ist, die Bücher seit dem Festhalten unverändert sind
+und keine neuere Fassung vorliegt; danach ist die E-Bilanz gesperrt. Ein Test geht auch vorher. Übermittelt werden Bilanz,
+Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren, Ergebnisverwendung (falls gebucht), Betriebsvermögensvergleich,
+Anlagenspiegel und der Kontennachweis mit den Salden aller Konten.
+
+Nicht abgebildet sind abweichende Steuerbilanz und Überleitungsrechnung, Umsatzkostenverfahren, Branchentaxonomien,
+Personengesellschaften, Einzelunternehmen, Konzern, Organschaft, Liquidation, Berichtigungen und die Eröffnungsbilanz als
+eigene Meldung. Diese Fälle übermitteln Sie mit einem anderen Programm oder über Ihre Steuerberatung.
 
 ## UStVA: EU-Umsätze, Reverse Charge und Zusammenfassende Meldung
 

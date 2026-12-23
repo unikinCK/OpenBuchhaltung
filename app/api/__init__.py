@@ -21,6 +21,7 @@ from app.api import (  # noqa: F401
     document_signatures,
     documents,
     downloads,
+    e_balance,
     einvoice,
     elster,
     exchange_rates,

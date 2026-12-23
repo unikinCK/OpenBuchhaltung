@@ -22,6 +22,7 @@ from app.web import (  # noqa: F401
     document_signatures,
     documents,
     dunning,
+    e_balance,
     einvoice,
     elster_postbox,
     exchange_rates,

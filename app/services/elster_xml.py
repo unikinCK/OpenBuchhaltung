@@ -232,10 +232,13 @@ def build_elster_envelope(
     ticket: str,
     datenlieferant: str,
     options: ElsterXmlOptions,
-    payload: ET.Element,
-    payload_namespace: str,
+    payload: ET.Element | str,
+    payload_namespace: str = "",
 ) -> str:
-    """Umschlag (TransferHeader, NutzdatenHeader) um einen Nutzdatenteil, Vorgang ``send-Auth``."""
+    """Umschlag (TransferHeader, NutzdatenHeader) um einen Nutzdatenteil, Vorgang ``send-Auth``.
+
+    Ein Nutzdatenteil als Text wird unverändert eingesetzt (XBRL braucht eigene Präfixe).
+    """
     ns = f"{{{ELSTER_NS}}}"
     root = ET.Element(f"{ns}Elster")
 
@@ -263,9 +266,12 @@ def build_elster_envelope(
 
     # ERiC verlangt Standard-Namensräume ohne Präfix; der Nutzdatenteil bringt seinen eigenen mit.
     ET.indent(root)
-    ET.indent(payload, space="  ", level=4)
     outer = _tostring_default_namespace(root, ELSTER_NS)
-    inner = _tostring_default_namespace(payload, payload_namespace)
+    if isinstance(payload, str):
+        inner = payload
+    else:
+        ET.indent(payload, space="  ", level=4)
+        inner = _tostring_default_namespace(payload, payload_namespace)
     xml = outer.replace(
         _NUTZDATEN_PLACEHOLDER, "\n" + " " * 8 + inner + "\n" + " " * 6, 1
     )

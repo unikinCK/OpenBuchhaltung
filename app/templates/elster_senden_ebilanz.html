@@ -1,0 +1,30 @@
+{% extends "elster_senden.html" %}
+
+{% block values %}
+  <section class="card">
+    <h2>Angaben an das Finanzamt (Fassung {{ record.version }})</h2>
+    <p class="muted">Einheitsbilanz nach Gesamtkostenverfahren, Taxonomie {{ calculation.taxonomy }} · Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+    {% include "_ebilanz_werte.html" %}
+  </section>
+  {% if asset_rows %}
+    <section class="card">
+      <h2>Anlagenspiegel</h2>
+      <table data-no-sort>
+        <thead><tr><th>Position</th><th class="num">Buchwert Beginn</th><th class="num">Zugänge</th><th class="num">Abgänge</th><th class="num">Abschreibungen</th><th class="num">Buchwert Ende</th></tr></thead>
+        <tbody>
+          {% for item in asset_rows %}
+            <tr><td>{{ item.label }}</td><td class="num">{{ item.row.book_value_start | betrag }}</td><td class="num">{{ item.row.cost_additions | betrag }}</td><td class="num">{{ item.row.cost_disposals | betrag }}</td><td class="num">{{ item.row.depreciation_year | betrag }}</td><td class="num">{{ item.row.book_value_end | betrag }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted">Abgänge zu Anschaffungskosten. Gesendet wird die vollständige Entwicklung.</p>
+    </section>
+  {% endif %}
+  <details class="card">
+    <summary>Kontennachweis <span class="summary-hint">{{ accounts | length }} Konten mit Saldo, werden mitgesendet</span></summary>
+    <table>
+      <thead><tr><th>Konto</th><th>Bezeichnung</th><th>Position</th><th class="num">Euro</th></tr></thead>
+      <tbody>{% for account in accounts %}<tr><td>{{ account.code }}</td><td>{{ account.name }}</td><td>{{ account.label }}</td><td class="num">{{ account.amount | betrag }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+{% endblock %}

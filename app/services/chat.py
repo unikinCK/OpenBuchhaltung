@@ -136,6 +136,7 @@ CHAT_READ_ONLY_POST_TOOLS = {
     "preview_income_tax_return",
     "preview_trade_tax_declaration",
     "preview_corporate_tax_declaration",
+    "preview_e_balance_sheet",
     "calculate_wage_tax",
     "recognize_partner",
     "preview_einvoice",
@@ -187,6 +188,18 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "get_corporate_tax_declaration_proposal",
             "preview_corporate_tax_declaration",
             "create_corporate_tax_declaration",
+        ),
+    ),
+    "ebilanz": (
+        "E-Bilanz nach § 5b EStG",
+        (
+            "get_e_balance_sheet_proposal",
+            "preview_e_balance_sheet",
+            "create_e_balance_sheet",
+            "list_e_balance_sheets",
+            "get_e_balance_sheet",
+            "list_e_balance_positions",
+            "set_e_balance_account_position",
         ),
     ),
     "controlling": (

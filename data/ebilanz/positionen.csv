@@ -1,0 +1,817 @@
+position,eltern,gewicht,saldo,pflicht,taxonomien,ersatz_6_8,bezeichnung
+bs.ass,,,debit,S,6.8 6.9,,Aktiva
+bs.ass.fixAss,bs.ass,1,debit,S,6.8 6.9,,Anlagevermögen
+bs.ass.fixAss.intan,bs.ass.fixAss,1,debit,S,6.8 6.9,,Immaterielle Vermögensgegenstände
+bs.ass.fixAss.intan.concessionBrands,bs.ass.fixAss.intan,1,debit,M,6.8 6.9,,"Erworbene Rechte, Lizenzen und Software"
+bs.ass.fixAss.intan.goodwill,bs.ass.fixAss.intan,1,debit,M,6.8 6.9,,Geschäfts- oder Firmenwert
+bs.ass.fixAss.intan.advPaym,bs.ass.fixAss.intan,1,debit,M,6.8 6.9,,Anzahlungen auf immaterielle Vermögensgegenstände
+bs.ass.fixAss.tan,bs.ass.fixAss,1,debit,S,6.8 6.9,,Sachanlagen
+bs.ass.fixAss.tan.landBuildings,bs.ass.fixAss.tan,1,debit,S,6.8 6.9,,Grundstücke und Bauten
+bs.ass.fixAss.tan.landBuildings.landWithoutBuildings,bs.ass.fixAss.tan.landBuildings,1,debit,M,6.8 6.9,,Unbebaute Grundstücke
+bs.ass.fixAss.tan.landBuildings.rightEquivalentToLandWithoutBuildings,bs.ass.fixAss.tan.landBuildings,1,debit,M,6.8 6.9,,Grundstücksgleiche Rechte ohne Bauten
+bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand,bs.ass.fixAss.tan.landBuildings,1,debit,S,6.8 6.9,,Bebaute eigene Grundstücke
+bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land,bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand,1,debit,M,6.8 6.9,,Bebaute eigene Grundstücke: Grund und Boden
+bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings,bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand,1,debit,M,6.8 6.9,,Bebaute eigene Grundstücke: Gebäude
+bs.ass.fixAss.tan.landBuildings.buildingsOnNonOwnedLand,bs.ass.fixAss.tan.landBuildings,1,debit,M,6.8 6.9,,Bauten auf fremdem Grund
+bs.ass.fixAss.tan.machinery,bs.ass.fixAss.tan,1,debit,M,6.8 6.9,,Technische Anlagen und Maschinen
+bs.ass.fixAss.tan.otherEquipm,bs.ass.fixAss.tan,1,debit,S,6.8 6.9,,"Andere Anlagen, Betriebs- und Geschäftsausstattung"
+bs.ass.fixAss.tan.otherEquipm.passengerCars,bs.ass.fixAss.tan.otherEquipm,1,debit,M,6.8 6.9,,Pkw
+bs.ass.fixAss.tan.otherEquipm.comVehicle,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,Nutzfahrzeuge
+bs.ass.fixAss.tan.otherEquipm.otherTransportMeans,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,Übrige Transportmittel
+bs.ass.fixAss.tan.otherEquipm.other,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,Andere Anlagen
+bs.ass.fixAss.tan.otherEquipm.factory,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,Betriebsausstattung
+bs.ass.fixAss.tan.otherEquipm.office,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,Geschäftsausstattung
+bs.ass.fixAss.tan.otherEquipm.gwg,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,Geringwertige Wirtschaftsgüter
+bs.ass.fixAss.tan.otherEquipm.gwgsammelposten,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,GWG-Sammelposten
+bs.ass.fixAss.tan.otherEquipm.otherbga,bs.ass.fixAss.tan.otherEquipm,1,debit,r,6.8 6.9,,Weitere Betriebs- und Geschäftsausstattung
+bs.ass.fixAss.tan.inConstrAdvPaym,bs.ass.fixAss.tan,1,debit,M,6.8 6.9,,Anzahlungen auf Sachanlagen und Anlagen im Bau
+bs.ass.fixAss.tan.other,bs.ass.fixAss.tan,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin,bs.ass.fixAss,1,debit,S,6.8 6.9,,Finanzanlagen
+bs.ass.fixAss.fin.sharesInAffil,bs.ass.fixAss.fin,1,debit,S,6.8 6.9,,Anteile an verbundenen Unternehmen
+bs.ass.fixAss.fin.sharesInAffil.partnerships,bs.ass.fixAss.fin.sharesInAffil,1,debit,S,6.8 6.9,,Verbundene Personengesellschaften
+bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart,bs.ass.fixAss.fin.sharesInAffil.partnerships,1,debit,S,6.8 6.9,,Verbundene Mitunternehmerschaften
+bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart.silentAtyp,bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart.other,bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart,1,debit,M,6.8 6.9,,Anteile an verbundenen Mitunternehmerschaften
+bs.ass.fixAss.fin.sharesInAffil.partnerships.assetManaging,bs.ass.fixAss.fin.sharesInAffil.partnerships,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.sharesInAffil.corporations,bs.ass.fixAss.fin.sharesInAffil,1,debit,M,6.8 6.9,,Anteile an verbundenen Kapitalgesellschaften
+bs.ass.fixAss.fin.sharesInAffil.other,bs.ass.fixAss.fin.sharesInAffil,1,debit,r,6.8 6.9,,"Anteile an verbundenen Unternehmen, sonstige"
+bs.ass.fixAss.fin.loansToSharehold,bs.ass.fixAss.fin,1,debit,S,6.8 6.9,,Ausleihungen an Gesellschafter
+bs.ass.fixAss.fin.loansToSharehold.gmbh,bs.ass.fixAss.fin.loansToSharehold,1,debit,M,6.8 6.9,,Ausleihungen an GmbH-Gesellschafter
+bs.ass.fixAss.fin.loansToSharehold.misc,bs.ass.fixAss.fin.loansToSharehold,1,debit,r,6.8 6.9,,"Ausleihungen an Gesellschafter, nicht aufgeteilt"
+bs.ass.fixAss.fin.loansToAffil,bs.ass.fixAss.fin,1,debit,S,6.8 6.9,,Ausleihungen an verbundene Unternehmen
+bs.ass.fixAss.fin.loansToAffil.partnerships,bs.ass.fixAss.fin.loansToAffil,1,debit,S,6.8 6.9,,Ausleihungen an verbundene Personengesellschaften
+bs.ass.fixAss.fin.loansToAffil.partnerships.sharesSilentAtyp,bs.ass.fixAss.fin.loansToAffil.partnerships,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.loansToAffil.partnerships.other,bs.ass.fixAss.fin.loansToAffil.partnerships,1,debit,r,6.8 6.9,,"Ausleihungen an verbundene Personengesellschaften, übrige"
+bs.ass.fixAss.fin.loansToAffil.corporations,bs.ass.fixAss.fin.loansToAffil,1,debit,M,6.8 6.9,,Ausleihungen an verbundene Kapitalgesellschaften
+bs.ass.fixAss.fin.loansToAffil.soleProprietor,bs.ass.fixAss.fin.loansToAffil,1,debit,r,6.8 6.9,,Ausleihungen an verbundene Einzelunternehmen
+bs.ass.fixAss.fin.loansToAffil.other,bs.ass.fixAss.fin.loansToAffil,1,debit,r,6.8 6.9,,"Ausleihungen an verbundene Unternehmen, sonstige"
+bs.ass.fixAss.fin.particip,bs.ass.fixAss.fin,1,debit,S,6.8 6.9,,Beteiligungen
+bs.ass.fixAss.fin.particip.partnerships,bs.ass.fixAss.fin.particip,1,debit,S,6.8 6.9,,Beteiligungen an Personengesellschaften
+bs.ass.fixAss.fin.particip.partnerships.commPart,bs.ass.fixAss.fin.particip.partnerships,1,debit,S,6.8 6.9,,Beteiligungen an Mitunternehmerschaften
+bs.ass.fixAss.fin.particip.partnerships.commPart.silentAtyp,bs.ass.fixAss.fin.particip.partnerships.commPart,1,debit,M,6.8 6.9,,Atypisch stille Beteiligungen
+bs.ass.fixAss.fin.particip.partnerships.commPart.other,bs.ass.fixAss.fin.particip.partnerships.commPart,1,debit,M,6.8 6.9,,"Beteiligungen an Mitunternehmerschaften, übrige"
+bs.ass.fixAss.fin.particip.partnerships.assetManaging,bs.ass.fixAss.fin.particip.partnerships,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.particip.corporations,bs.ass.fixAss.fin.particip,1,debit,M,6.8 6.9,,Beteiligungen an Kapitalgesellschaften
+bs.ass.fixAss.fin.particip.other,bs.ass.fixAss.fin.particip,1,debit,r,6.8 6.9,,"Beteiligungen, sonstige"
+bs.ass.fixAss.fin.loansToParticip,bs.ass.fixAss.fin,1,debit,S,6.8 6.9,,Ausleihungen an Beteiligungsunternehmen
+bs.ass.fixAss.fin.loansToParticip.partnerships,bs.ass.fixAss.fin.loansToParticip,1,debit,S,6.8 6.9,,Ausleihungen an Beteiligungen (Personengesellschaften)
+bs.ass.fixAss.fin.loansToParticip.partnerships.atypSilent,bs.ass.fixAss.fin.loansToParticip.partnerships,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.loansToParticip.partnerships.other,bs.ass.fixAss.fin.loansToParticip.partnerships,1,debit,M,6.8 6.9,,"Ausleihungen an Beteiligungen (Personengesellschaften), übrige"
+bs.ass.fixAss.fin.loansToParticip.corporations,bs.ass.fixAss.fin.loansToParticip,1,debit,M,6.8 6.9,,Ausleihungen an Beteiligungen (Kapitalgesellschaften)
+bs.ass.fixAss.fin.loansToParticip.other,bs.ass.fixAss.fin.loansToParticip,1,debit,r,6.8 6.9,,"Ausleihungen an Beteiligungsunternehmen, sonstige"
+bs.ass.fixAss.fin.securities,bs.ass.fixAss.fin,1,debit,M,6.8 6.9,,Wertpapiere des Anlagevermögens
+bs.ass.fixAss.fin.otherLoans,bs.ass.fixAss.fin,1,debit,S,6.8 6.9,,Sonstige Ausleihungen
+bs.ass.fixAss.fin.otherLoans.partnership.comm,bs.ass.fixAss.fin.otherLoans,1,debit,S,6.8 6.9,,
+bs.ass.fixAss.fin.otherLoans.partnership.comm.atypSilent,bs.ass.fixAss.fin.otherLoans.partnership.comm,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.otherLoans.partnership.comm.other,bs.ass.fixAss.fin.otherLoans.partnership.comm,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.otherLoans.assetManaging,bs.ass.fixAss.fin.otherLoans,1,debit,M,6.8 6.9,,
+bs.ass.fixAss.fin.otherLoans.other,bs.ass.fixAss.fin.otherLoans,1,debit,r,6.8 6.9,,Übrige sonstige Ausleihungen
+bs.ass.fixAss.fin.otherFinAss,bs.ass.fixAss.fin,1,debit,S,6.8 6.9,,Sonstige Finanzanlagen
+bs.ass.fixAss.fin.otherFinAss.coopShares,bs.ass.fixAss.fin.otherFinAss,1,debit,r,6.8 6.9,,Genossenschaftsanteile (langfristig)
+bs.ass.fixAss.fin.otherFinAss.reInsurClaim,bs.ass.fixAss.fin.otherFinAss,1,debit,M,6.8 6.9,,Rückdeckungsansprüche (langfristig)
+bs.ass.fixAss.fin.otherFinAss.other,bs.ass.fixAss.fin.otherFinAss,1,debit,r,6.8 6.9,,Übrige sonstige Finanzanlagen
+bs.ass.currAss,bs.ass,1,debit,S,6.8 6.9,,Umlaufvermögen
+bs.ass.currAss.inventory,bs.ass.currAss,1,debit,S,6.8 6.9,,Vorräte
+bs.ass.currAss.inventory.material,bs.ass.currAss.inventory,1,debit,M,6.8 6.9,,"Roh-, Hilfs- und Betriebsstoffe"
+bs.ass.currAss.inventory.inProgress,bs.ass.currAss.inventory,1,debit,M,6.8 6.9,,Unfertige Erzeugnisse und Leistungen
+bs.ass.currAss.inventory.finishedAndMerch,bs.ass.currAss.inventory,1,debit,M,6.8 6.9,,Fertige Erzeugnisse und Waren
+bs.ass.currAss.inventory.advPaymPaid,bs.ass.currAss.inventory,1,debit,M,6.8 6.9,,Geleistete Anzahlungen auf Vorräte
+bs.ass.currAss.inventory.advPaymReceived,bs.ass.currAss.inventory,-1,credit,r,6.8 6.9,,"Erhaltene Anzahlungen, von Vorräten abgesetzt"
+bs.ass.currAss.receiv,bs.ass.currAss,1,debit,S,6.8 6.9,,Forderungen und sonstige Vermögensgegenstände
+bs.ass.currAss.receiv.trade,bs.ass.currAss.receiv,1,debit,S,6.8 6.9,,Forderungen aus Lieferungen und Leistungen
+bs.ass.currAss.receiv.trade.shareholders,bs.ass.currAss.receiv.trade,1,debit,M,6.8 6.9,,Leistungsforderungen gegen Gesellschafter
+bs.ass.currAss.receiv.trade.other,bs.ass.currAss.receiv.trade,1,debit,r,6.8 6.9,,Leistungsforderungen gegen Dritte
+bs.ass.currAss.receiv.shareholders,bs.ass.currAss.receiv,1,debit,S,6.8 6.9,,Forderungen gegen Gesellschafter
+bs.ass.currAss.receiv.shareholders.gmbh,bs.ass.currAss.receiv.shareholders,1,debit,M,6.8 6.9,,Forderungen gegen GmbH-Gesellschafter
+bs.ass.currAss.receiv.shareholders.misc,bs.ass.currAss.receiv.shareholders,1,debit,r,6.8 6.9,,"Forderungen gegen Gesellschafter, nicht aufgeteilt"
+bs.ass.currAss.receiv.affil,bs.ass.currAss.receiv,1,debit,M,6.8 6.9,,Forderungen gegen verbundene Unternehmen
+bs.ass.currAss.receiv.particip,bs.ass.currAss.receiv,1,debit,M,6.8 6.9,,Forderungen gegen Beteiligungsunternehmen
+bs.ass.currAss.receiv.colEntity,bs.ass.currAss.receiv,1,debit,M,6.8 6.9,,
+bs.ass.currAss.receiv.other.unpaidCapital,bs.ass.currAss.receiv,1,debit,M,6.8 6.9,,"Eingefordertes, noch nicht eingezahltes Kapital"
+bs.ass.currAss.receiv.other.unpaidSupplementaryCalls,bs.ass.currAss.receiv,1,debit,r,6.8 6.9,,Eingeforderte Nachschüsse
+bs.ass.currAss.receiv.other,bs.ass.currAss.receiv,1,debit,S,6.8 6.9,,Sonstige Vermögensgegenstände
+bs.ass.currAss.receiv.other.shareholders,bs.ass.currAss.receiv.other,1,debit,M,6.8 6.9,,Sonstige Ansprüche gegen Gesellschafter
+bs.ass.currAss.receiv.other.commPart,bs.ass.currAss.receiv.other,1,debit,S,6.8 6.9,,
+bs.ass.currAss.receiv.other.commPart.atyp,bs.ass.currAss.receiv.other.commPart,1,debit,M,6.8 6.9,,
+bs.ass.currAss.receiv.other.commPart.other,bs.ass.currAss.receiv.other.commPart,1,debit,M,6.8 6.9,,
+bs.ass.currAss.receiv.other.assetManaging,bs.ass.currAss.receiv.other,1,debit,M,6.8 6.9,,
+bs.ass.currAss.receiv.other.profSharRights,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Genussrechte
+bs.ass.currAss.receiv.other.secondaryPaym,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Ansprüche auf Zuzahlungen
+bs.ass.currAss.receiv.other.coopShares,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Genossenschaftsanteile (kurzfristig)
+bs.ass.currAss.receiv.other.reInsurClaim,bs.ass.currAss.receiv.other,1,debit,M,6.8 6.9,,Rückdeckungsansprüche (kurzfristig)
+bs.ass.currAss.receiv.other.vat,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Umsatzsteuerforderungen
+bs.ass.currAss.receiv.other.corpTaxOverpayment,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Körperschaftsteuerüberzahlungen
+bs.ass.currAss.receiv.other.tradeTaxOverpayment,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Gewerbesteuerüberzahlungen
+bs.ass.currAss.receiv.other.otherTaxRec,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Andere Steuererstattungsansprüche
+bs.ass.currAss.receiv.other.socInsur,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Forderungen gegen Sozialversicherungsträger
+bs.ass.currAss.receiv.other.employees,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Forderungen gegen Mitarbeiter
+bs.ass.currAss.receiv.other.jointWork,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Forderungen gegen Arbeitsgemeinschaften
+bs.ass.currAss.receiv.other.other,bs.ass.currAss.receiv.other,1,debit,r,6.8 6.9,,Übrige sonstige Vermögensgegenstände
+bs.ass.currAss.securities,bs.ass.currAss,1,debit,S,6.8 6.9,,Wertpapiere des Umlaufvermögens
+bs.ass.currAss.securities.affil,bs.ass.currAss.securities,1,debit,M,6.8 6.9,,Wertpapiere: verbundene Unternehmen
+bs.ass.currAss.securities.other,bs.ass.currAss.securities,1,debit,M,6.8 6.9,,Wertpapiere: sonstige
+bs.ass.currAss.cashEquiv,bs.ass.currAss,1,debit,S,6.8 6.9,,Flüssige Mittel
+bs.ass.currAss.cashEquiv.cheques,bs.ass.currAss.cashEquiv,1,debit,r,6.8 6.9,,Scheckbestand
+bs.ass.currAss.cashEquiv.cash,bs.ass.currAss.cashEquiv,1,debit,M,6.8 6.9,,Kassenbestand
+bs.ass.currAss.cashEquiv.centralBank,bs.ass.currAss.cashEquiv,1,debit,r,6.8 6.9,,Bundesbankguthaben
+bs.ass.currAss.cashEquiv.bank,bs.ass.currAss.cashEquiv,1,debit,r,6.8 6.9,,Bankguthaben
+bs.ass.currAss.cashEquiv.other,bs.ass.currAss.cashEquiv,1,debit,r,6.8 6.9,,Andere flüssige Mittel und Geldtransit
+bs.ass.prepaidExp,bs.ass,1,debit,M,6.8 6.9,,Aktive Rechnungsabgrenzung
+bs.ass.deficitNotCoveredByCapital,bs.ass,1,debit,S,6.8 6.9,,Nicht durch Eigenkapital gedeckter Fehlbetrag
+bs.eqLiab,,,credit,S,6.8 6.9,,Passiva
+bs.eqLiab.equity,bs.eqLiab,1,credit,S,6.8 6.9,,Eigenkapital
+bs.eqLiab.equity.subscribed,bs.eqLiab.equity,1,credit,S,6.8 6.9,,"Gezeichnetes Kapital, eingefordert"
+bs.eqLiab.equity.subscribed.corp,bs.eqLiab.equity.subscribed,1,credit,M,6.8 6.9,,Stammkapital oder Grundkapital
+bs.eqLiab.equity.subscribed.ownSharesdeducted,bs.eqLiab.equity.subscribed,-1,debit,r,6.8 6.9,,Abgesetzte eigene Anteile
+bs.eqLiab.equity.subscribed.unpaidCap,bs.eqLiab.equity.subscribed,-1,debit,r,6.8 6.9,,Nicht eingeforderte ausstehende Einlagen
+bs.eqLiab.equity.capRes,bs.eqLiab.equity,1,credit,M,6.8 6.9,,Kapitalrücklage
+bs.eqLiab.equity.revenueRes,bs.eqLiab.equity,1,credit,S,6.8 6.9,,Gewinnrücklagen
+bs.eqLiab.equity.revenueRes.legal,bs.eqLiab.equity.revenueRes,1,credit,M,6.8 6.9,,Gesetzliche Rücklage
+bs.eqLiab.equity.revenueRes.sharesParentComp,bs.eqLiab.equity.revenueRes,1,credit,r,6.8 6.9,,Rücklage für Anteile am Mutterunternehmen
+bs.eqLiab.equity.revenueRes.statutory,bs.eqLiab.equity.revenueRes,1,credit,M,6.8 6.9,,Satzungsmäßige Rücklagen
+bs.eqLiab.equity.revenueRes.special,bs.eqLiab.equity.revenueRes,1,credit,M,6.8 6.9,,
+bs.eqLiab.equity.revenueRes.other,bs.eqLiab.equity.revenueRes,1,credit,M,6.8 6.9,,Andere Gewinnrücklagen
+bs.eqLiab.equity.retainedEarnings,bs.eqLiab.equity,1,credit,M,6.8 6.9,,Gewinn- oder Verlustvortrag
+bs.eqLiab.equity.netIncome,bs.eqLiab.equity,1,credit,M,6.8 6.9,,Jahresüberschuss oder Jahresfehlbetrag
+bs.eqLiab.equity.netIncome.taxBalanceGenerally,bs.eqLiab.equity,1,credit,S,6.8 6.9,,
+bs.eqLiab.equity.netIncome.taxBalanceGenerally.finalPrev,bs.eqLiab.equity.netIncome.taxBalanceGenerally,1,credit,M,6.8 6.9,,
+bs.eqLiab.equity.netIncome.taxBalanceGenerally.transferDiffTaxAccounts,bs.eqLiab.equity.netIncome.taxBalanceGenerally,1,credit,M,6.8 6.9,,
+bs.eqLiab.equity.profitLoss,bs.eqLiab.equity,1,credit,M,6.8 6.9,,Bilanzgewinn oder Bilanzverlust
+bs.eqLiab.equity.deficitNotCoveredByCapital,bs.eqLiab.equity,1,credit,r,6.8 6.9,,Gegenposten zum Fehlbetrag
+bs.eqLiab.otherSpecRes,bs.eqLiab,1,credit,S,6.8 6.9,,Sonderposten
+bs.eqLiab.otherSpecRes.subsidies,bs.eqLiab.otherSpecRes,1,credit,r,6.8 6.9,,Sonderposten für Zuschüsse und Zulagen
+bs.eqLiab.otherSpecRes.other,bs.eqLiab.otherSpecRes,1,credit,S,6.8 6.9,,Andere Sonderposten
+bs.eqLiab.otherSpecRes.other.releaseWithdrawalEStG4g,bs.eqLiab.otherSpecRes.other,1,credit,M,6.8 6.9,,Ausgleichsposten nach § 4g EStG
+bs.eqLiab.otherSpecRes.other.EStG6b,bs.eqLiab.otherSpecRes.other,1,credit,M,6.8 6.9,,Rücklage nach § 6b EStG
+bs.eqLiab.otherSpecRes.other.subsidies,bs.eqLiab.otherSpecRes.other,1,credit,r,6.8 6.9,,Zuschussrücklage
+bs.eqLiab.otherSpecRes.other.replacement,bs.eqLiab.otherSpecRes.other,1,credit,M,6.8 6.9,,Ersatzbeschaffungsrücklage
+bs.eqLiab.otherSpecRes.other.other,bs.eqLiab.otherSpecRes.other,1,credit,r,6.8 6.9,,Übrige Sonderposten
+bs.eqLiab.accruals,bs.eqLiab,1,credit,S,6.8 6.9,,Rückstellungen
+bs.eqLiab.accruals.pensions,bs.eqLiab.accruals,1,credit,S,6.8 6.9,,Pensionsrückstellungen
+bs.eqLiab.accruals.pensions.shareholder,bs.eqLiab.accruals.pensions,1,credit,M,6.8 6.9,,Pensionszusagen an Gesellschafter
+bs.eqLiab.accruals.pensions.direct,bs.eqLiab.accruals.pensions,1,credit,M,6.8 6.9,,"Pensionszusagen, unmittelbar"
+bs.eqLiab.accruals.pensions.externalFunds,bs.eqLiab.accruals.pensions,1,credit,M,6.8 6.9,,Zuschusspflichten an Versorgungskassen
+bs.eqLiab.accruals.pensions.other,bs.eqLiab.accruals.pensions,1,credit,r,6.8 6.9,,"Pensionsrückstellungen, sonstige"
+bs.eqLiab.accruals.tax,bs.eqLiab.accruals,1,credit,S,6.8 6.9,,Steuerrückstellungen
+bs.eqLiab.accruals.tax.gewst,bs.eqLiab.accruals.tax,1,credit,M,6.8 6.9,,Rückstellung für Gewerbesteuer
+bs.eqLiab.accruals.tax.kst,bs.eqLiab.accruals.tax,1,credit,r,6.8 6.9,,Rückstellung für Körperschaftsteuer
+bs.eqLiab.accruals.tax.other,bs.eqLiab.accruals.tax,1,credit,r,6.8 6.9,,Rückstellung für andere Steuern
+bs.eqLiab.accruals.other,bs.eqLiab.accruals,1,credit,M,6.8 6.9,,Sonstige Rückstellungen
+bs.eqLiab.liab,bs.eqLiab,1,credit,S,6.8 6.9,,Verbindlichkeiten
+bs.eqLiab.liab.securities,bs.eqLiab.liab,1,credit,M,6.8 6.9,,Anleihen
+bs.eqLiab.liab.bank,bs.eqLiab.liab,1,credit,S,6.8 6.9,,Bankverbindlichkeiten
+bs.eqLiab.liab.bank.silentPartner,bs.eqLiab.liab.bank,1,credit,M,6.8 6.9,,
+bs.eqLiab.liab.bank.other,bs.eqLiab.liab.bank,1,credit,r,6.8 6.9,,"Bankverbindlichkeiten, übrige"
+bs.eqLiab.liab.advPaym,bs.eqLiab.liab,1,credit,M,6.8 6.9,,Erhaltene Anzahlungen
+bs.eqLiab.liab.trade,bs.eqLiab.liab,1,credit,S,6.8 6.9,,Verbindlichkeiten aus Lieferungen und Leistungen
+bs.eqLiab.liab.trade.shareholders,bs.eqLiab.liab.trade,1,credit,M,6.8 6.9,,Leistungsverbindlichkeiten bei Gesellschaftern
+bs.eqLiab.liab.trade.genOther,bs.eqLiab.liab.trade,1,credit,r,6.8 6.9,,Leistungsverbindlichkeiten bei Dritten
+bs.eqLiab.liab.regulatory,bs.eqLiab.liab,1,credit,M,6.8 6.9,,
+bs.eqLiab.liab.notes,bs.eqLiab.liab,1,credit,M,6.8 6.9,,Wechselverbindlichkeiten
+bs.eqLiab.liab.shareholders,bs.eqLiab.liab,1,credit,S,6.8 6.9,,Verbindlichkeiten bei Gesellschaftern
+bs.eqLiab.liab.shareholders.gmbh,bs.eqLiab.liab.shareholders,1,credit,M,6.8 6.9,,Verbindlichkeiten bei GmbH-Gesellschaftern
+bs.eqLiab.liab.shareholders.silentPart,bs.eqLiab.liab.shareholders,1,credit,M,6.8 6.9,,
+bs.eqLiab.liab.shareholders.misc,bs.eqLiab.liab.shareholders,1,credit,r,6.8 6.9,,"Verbindlichkeiten bei Gesellschaftern, nicht aufgeteilt"
+bs.eqLiab.liab.assocComp,bs.eqLiab.liab,1,credit,S,6.8 6.9,,Verbindlichkeiten bei verbundenen Unternehmen
+bs.eqLiab.liab.assocComp.SilentPartner,bs.eqLiab.liab.assocComp,1,credit,M,6.8 6.9,,
+bs.eqLiab.liab.assocComp.other,bs.eqLiab.liab.assocComp,1,credit,r,6.8 6.9,,"Verbindlichkeiten bei verbundenen Unternehmen, sonstige"
+bs.eqLiab.liab.particip,bs.eqLiab.liab,1,credit,S,6.8 6.9,,Verbindlichkeiten bei Beteiligungsunternehmen
+bs.eqLiab.liab.particip.silentPartner,bs.eqLiab.liab.particip,1,credit,M,6.8 6.9,,
+bs.eqLiab.liab.particip.other,bs.eqLiab.liab.particip,1,credit,r,6.8 6.9,,"Verbindlichkeiten bei Beteiligungsunternehmen, sonstige"
+bs.eqLiab.liab.colEntity,bs.eqLiab.liab,1,credit,M,6.8 6.9,,
+bs.eqLiab.liab.other,bs.eqLiab.liab,1,credit,S,6.8 6.9,,Sonstige Verbindlichkeiten
+bs.eqLiab.liab.other.theroffTax,bs.eqLiab.liab.other,1,credit,r,6.8 6.9,,Steuerverbindlichkeiten
+bs.eqLiab.liab.other.thereoffSocSec,bs.eqLiab.liab.other,1,credit,r,6.8 6.9,,Verbindlichkeiten der sozialen Sicherheit
+bs.eqLiab.liab.other.shareholders,bs.eqLiab.liab.other,1,credit,M,6.8 6.9,,Sonstige Verbindlichkeiten bei Gesellschaftern
+bs.eqLiab.liab.other.silentPartner,bs.eqLiab.liab.other,1,credit,r,6.8 6.9,,Verbindlichkeiten bei stillen Gesellschaftern
+bs.eqLiab.liab.other.employees,bs.eqLiab.liab.other,1,credit,r,6.8 6.9,,Verbindlichkeiten bei Mitarbeitern
+bs.eqLiab.liab.other.profitPartLoans,bs.eqLiab.liab.other,1,credit,r,6.8 6.9,,Partiarische Darlehen
+bs.eqLiab.liab.other.jointVent,bs.eqLiab.liab.other,1,credit,r,6.8 6.9,,Verbindlichkeiten bei Arbeitsgemeinschaften
+bs.eqLiab.liab.other.other,bs.eqLiab.liab.other,1,credit,r,6.8 6.9,,Übrige sonstige Verbindlichkeiten
+bs.eqLiab.defIncome,bs.eqLiab,1,credit,M,6.8 6.9,,Passive Rechnungsabgrenzung
+is.netIncome,,,credit,S,6.8 6.9,,Jahresüberschuss oder Jahresfehlbetrag
+is.netIncome.eat,is.netIncome,1,credit,S,6.8 6.9,,Ergebnis nach Steuern
+is.netIncome.regular.operatingTC,is.netIncome.eat,1,credit,S,6.8 6.9,,Betriebsergebnis
+is.netIncome.regular.operatingTC.grossTradingProfit,is.netIncome.regular.operatingTC,1,credit,S,6.8 6.9,,Rohergebnis
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput,is.netIncome.regular.operatingTC.grossTradingProfit,1,credit,S,6.8 6.9,,Gesamtleistung
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput,1,credit,S,6.8 6.9,,Umsatzerlöse
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales,1,credit,S,6.8 6.9,,Umsatzerlöse vor Erlösschmälerungen
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG13b,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Erlöse mit Steuerschuld des Empfängers (§ 13b UStG)
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.untaxable,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Nicht steuerbare Erlöse
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_1a,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Steuerfreie Ausfuhrlieferungen
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_1b,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Steuerfreie innergemeinschaftliche Lieferungen
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.triangularTransactionUStG25b_2_4,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,r,6.8 6.9,,Dreiecksgeschäfte (§ 25b UStG)
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,S,6.8 6.9,,Steuerfreie Erlöse nach § 4 Nr. 8 ff. UStG
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8.UStG4_12,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8,1,credit,M,6.8 6.9,,Steuerfreie Vermietung (§ 4 Nr. 12 UStG)
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8.other,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8,1,credit,r,6.8 6.9,,Übrige steuerfreie Erlöse nach § 4 Nr. 8 ff. UStG
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_2til7,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Steuerfreie Erlöse nach § 4 Nr. 2 bis 7 UStG
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG19_1,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.9,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptOther,Erlöse als Kleinunternehmer (§ 19 UStG)
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptOther,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Sonstige steuerfreie Erlöse
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.0VATrateUStG12_3,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Erlöse zum Nullsteuersatz (§ 12 Abs. 3 UStG)
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.reducedRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Erlöse zum ermäßigten Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.generalRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Erlöse zum Regelsteuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG25_25a,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,"Erlöse mit Differenzbesteuerung (§§ 25, 25a UStG)"
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG24,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.9,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.otherRateVAT,Erlöse nach Durchschnittssätzen (§ 24 UStG)
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.otherRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,M,6.8 6.9,,Erlöse zu anderen Steuersätzen
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales,1,credit,r,6.8 6.9,,Erlöse ohne Zuordnung zu einem Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales,-1,debit,S,6.8 6.9,,Erlösschmälerungen
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.taxFromGrossSales,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Im Umsatz enthaltene Verkehr- und Verbrauchsteuern
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.untaxed,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: Erlöse nach § 13b UStG
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.untaxable,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: nicht steuerbare Erlöse
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_1a,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: Ausfuhrlieferungen
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_1b,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: innergemeinschaftliche Lieferungen
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.UStGs25_2_4,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,r,6.8 6.9,,Schmälerung: Dreiecksgeschäfte
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_8,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: § 4 Nr. 8 ff. UStG
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_2til7,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: § 4 Nr. 2 bis 7 UStG
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUSt19_1,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.9,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptOther,Schmälerung: Kleinunternehmer
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptOther,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: sonstige steuerfreie Erlöse
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.generalRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: Regelsteuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.reducedRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: ermäßigter Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.0VATrateUStG12_3,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: Nullsteuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.averageRateUStGs24,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.9,,
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.UStGss25and25a,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.9,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.otherRateVAT,Schmälerung: Differenzbesteuerung
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.otherRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,M,6.8 6.9,,Schmälerung: andere Steuersätze
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.unknownVAT,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales,1,debit,r,6.8 6.9,,Schmälerung ohne Zuordnung zu einem Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.inventoryChange,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput,1,credit,M,6.8 6.9,,Bestandsveränderung der Erzeugnisse
+is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.ownWork,is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput,1,credit,M,6.8 6.9,,Aktivierte Eigenleistungen
+is.netIncome.regular.operatingTC.otherOpRevenue,is.netIncome.regular.operatingTC.grossTradingProfit,1,credit,S,6.8 6.9,,Sonstige betriebliche Erträge
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,S,6.8 6.9,,Auflösung steuerlicher Rücklagen
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG6b_3,is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes,1,credit,M,6.8 6.9,,Auflösung Rücklage nach § 6b EStG
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.substEStR6_6,is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes,1,credit,M,6.8 6.9,,Auflösung Ersatzbeschaffungsrücklage
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG4g,is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes,1,credit,M,6.8 6.9,,Auflösung Ausgleichsposten nach § 4g EStG
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG5_7,is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes,1,credit,M,6.8 6.9,,
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.KStGs34_6e,is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes,1,credit,M,6.8 6.9,,
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.other,is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes,1,credit,r,6.8 6.9,,Auflösung sonstiger steuerlicher Rücklagen
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,S,6.8 6.9,,Anlagenabgang mit Buchgewinn
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss,1,credit,S,6.8 6.9,,Anlagenabgang mit Buchgewinn: Erlöse
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.intan,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale,1,credit,M,6.8 6.9,,Abgangserlöse mit Buchgewinn: immateriell
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.tan,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale,1,credit,M,6.8 6.9,,Abgangserlöse mit Buchgewinn: Sachanlagen
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.fin,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale,1,credit,M,6.8 6.9,,Abgangserlöse mit Buchgewinn: Finanzanlagen
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss,-1,debit,S,6.8 6.9,,Anlagenabgang mit Buchgewinn: Restbuchwerte
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.intan,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue,1,debit,M,6.8 6.9,,Restbuchwert mit Buchgewinn: immateriell
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.tan,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue,1,debit,M,6.8 6.9,,Restbuchwert mit Buchgewinn: Sachanlagen
+is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.fin,is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue,1,debit,M,6.8 6.9,,Restbuchwert mit Buchgewinn: Finanzanlagen
+is.netIncome.regular.operatingTC.otherOpRevenue.revalFixAss,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Zuschreibungen auf Anlagevermögen
+is.netIncome.regular.operatingTC.otherOpRevenue.releaseProv,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Auflösung von Rückstellungen
+is.netIncome.regular.operatingTC.otherOpRevenue.disposCurrAss,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,r,6.8 6.9,,Erträge aus Abgang von Umlaufvermögen
+is.netIncome.regular.operatingTC.otherOpRevenue.revalCurrAss,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Zuschreibungen auf Umlaufvermögen
+is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,S,6.8 6.9,,Auflösung von Wertberichtigungen
+is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv.specificValuation,is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv,1,credit,M,6.8 6.9,,Auflösung von Einzelwertberichtigungen
+is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv.globalValuation,is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv,1,credit,M,6.8 6.9,,Auflösung von Pauschalwertberichtigungen
+is.netIncome.regular.operatingTC.otherOpRevenue.acqudFreeOfCharge,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,r,6.8 6.9,,Unentgeltlich erworbene Vermögensgegenstände
+is.netIncome.regular.operatingTC.otherOpRevenue.releasLiab,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Herabsetzung von Verbindlichkeiten
+is.netIncome.regular.operatingTC.otherOpRevenue.recoveryWriteoffs,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Zahlungen auf abgeschriebene Forderungen
+is.netIncome.regular.operatingTC.otherOpRevenue.subsidies,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Zuschüsse und Zulagen
+is.netIncome.regular.operatingTC.otherOpRevenue.insuranceRefunds,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Versicherungs- und Schadenersatz
+is.netIncome.regular.operatingTC.otherOpRevenue.currGains,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,r,6.8 6.9,,Kursgewinne
+is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,S,6.8 6.9,,Sachentnahmen und Sachbezüge
+is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals,is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption,1,credit,M,6.8 6.9,,Unentgeltliche Wertabgaben
+is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.nonCashBenefitsCompCar,is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption,1,credit,M,6.8 6.9,,Sachbezüge: Firmenwagen
+is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.nonCashBenefitsOther,is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption,1,credit,M,6.8 6.9,,Sachbezüge: übrige
+is.netIncome.extraord.income.merger,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,M,6.8 6.9,,Erträge aus Umwandlungen
+is.netIncome.regular.operatingTC.otherOpRevenue.miscellaneous,is.netIncome.regular.operatingTC.otherOpRevenue,1,credit,r,6.8 6.9,,Übrige sonstige betriebliche Erträge
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices,is.netIncome.regular.operatingTC.grossTradingProfit,-1,debit,S,6.8 6.9,,Materialaufwand
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices,1,debit,S,6.8 6.9,,Material und Waren
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material,1,debit,S,6.8 6.9,,"Aufwand für Roh-, Hilfs- und Betriebsstoffe"
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.generalRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup,1,debit,M,6.8 6.9,,Material zum Regelsteuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.reducedRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup,1,debit,M,6.8 6.9,,Material zum ermäßigten Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.intraEU,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup,1,debit,M,6.8 6.9,,Material aus EU-Erwerb
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.unknownVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup,1,debit,r,6.8 6.9,,Material ohne Zuordnung zu einem Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.noDeductVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup,1,debit,r,6.8 6.9,,Material ohne Vorsteuerabzug
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.inventoryChange,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup,1,debit,M,6.8 6.9,,Bestandsveränderung Material
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material,1,debit,S,6.8 6.9,,Wareneinkauf
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased,1,debit,M,6.8 6.9,,Waren zum Regelsteuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased,1,debit,M,6.8 6.9,,Waren zum ermäßigten Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased,1,debit,M,6.8 6.9,,Waren aus EU-Erwerb
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.withoutVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased,1,debit,M,6.8 6.9,,Waren ohne Umsatzsteuer
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.unknownVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased,1,debit,r,6.8 6.9,,Waren ohne Zuordnung zu einem Steuersatz
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.inventoryChange,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased,1,debit,M,6.8 6.9,,Bestandsveränderung Waren
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices,1,debit,S,6.8 6.9,,Bezogene Leistungen
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.UStG13bDedInputTax,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services,1,debit,M,6.8 6.9,,Leistungen nach § 13b UStG mit Vorsteuerabzug
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.UStG13bNonDedInputTax,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services,1,debit,M,6.8 6.9,,Leistungen nach § 13b UStG ohne Vorsteuerabzug
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.OtherDedInputTax,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services,1,debit,M,6.8 6.9,,Andere Leistungen mit Vorsteuerabzug
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.OtherNonDedInputTax,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services,1,debit,M,6.8 6.9,,Andere Leistungen ohne Vorsteuerabzug
+is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.unknownVAT,is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services,1,debit,r,6.8 6.9,,Leistungen ohne Zuordnung zum Vorsteuerabzug
+is.netIncome.regular.operatingTC.staff,is.netIncome.regular.operatingTC,-1,debit,S,6.8 6.9,,Personalaufwand
+is.netIncome.regular.operatingTC.staff.salaries,is.netIncome.regular.operatingTC.staff,1,debit,S,6.8 6.9,,Löhne und Gehälter
+is.netIncome.regular.operatingTC.staff.salaries.managerPartner,is.netIncome.regular.operatingTC.staff.salaries,1,debit,M,6.8 6.9,,Vergütungen an Gesellschafter-Geschäftsführer
+is.netIncome.regular.operatingTC.staff.salaries.minijobs,is.netIncome.regular.operatingTC.staff.salaries,1,debit,M,6.8 6.9,,Löhne für Minijobs
+is.netIncome.regular.operatingTC.staff.salaries.inKind,is.netIncome.regular.operatingTC.staff.salaries,1,debit,M,6.8 6.9,,Sachzuwendungen an Mitarbeiter
+is.netIncome.regular.operatingTC.staff.salaries.voluntayBenefits,is.netIncome.regular.operatingTC.staff.salaries,1,debit,M,6.8 6.9,,Freiwillige Zuwendungen an Mitarbeiter
+is.netIncome.regular.operatingTC.staff.salaries.misc,is.netIncome.regular.operatingTC.staff.salaries,1,debit,r,6.8 6.9,,"Löhne und Gehälter, übrige"
+is.netIncome.regular.operatingTC.staff.social,is.netIncome.regular.operatingTC.staff,1,debit,S,6.8 6.9,,Soziale Abgaben und Altersversorgung
+is.netIncome.regular.operatingTC.staff.social.socExp,is.netIncome.regular.operatingTC.staff.social,1,debit,S,6.8 6.9,,Sozialabgaben
+is.netIncome.regular.operatingTC.staff.social.socExp.other,is.netIncome.regular.operatingTC.staff.social.socExp,1,debit,M,6.8 6.9,,Sozialabgaben für Mitarbeiter
+is.netIncome.regular.operatingTC.staff.social.pensions,is.netIncome.regular.operatingTC.staff.social,1,debit,S,6.8 6.9,,Altersversorgung
+is.netIncome.regular.operatingTC.staff.social.pensions.shareholderManager,is.netIncome.regular.operatingTC.staff.social.pensions,1,debit,M,6.8 6.9,,Altersversorgung für Gesellschafter-Geschäftsführer
+is.netIncome.regular.operatingTC.staff.social.pensions.other,is.netIncome.regular.operatingTC.staff.social.pensions,1,debit,M,6.8 6.9,,"Altersversorgung, übrige"
+is.netIncome.regular.operatingTC.staff.social.welfare,is.netIncome.regular.operatingTC.staff.social,1,debit,M,6.8 6.9,,Unterstützungsleistungen
+is.netIncome.regular.operatingTC.staff.social.other,is.netIncome.regular.operatingTC.staff.social,1,debit,r,6.8 6.9,,"Soziale Aufwendungen, nicht aufgeteilt"
+is.netIncome.regular.operatingTC.deprAmort,is.netIncome.regular.operatingTC,-1,debit,S,6.8 6.9,,Abschreibungen
+is.netIncome.regular.operatingTC.deprAmort.fixAss,is.netIncome.regular.operatingTC.deprAmort,1,debit,S,6.8 6.9,,Abschreibungen auf Anlagevermögen
+is.netIncome.regular.operatingTC.deprAmort.fixAss.goodwill,is.netIncome.regular.operatingTC.deprAmort.fixAss,1,debit,M,6.8 6.9,,Abschreibung Firmenwert
+is.netIncome.regular.operatingTC.deprAmort.fixAss.otherIntan,is.netIncome.regular.operatingTC.deprAmort.fixAss,1,debit,M,6.8 6.9,,Abschreibung immaterielle Vermögensgegenstände
+is.netIncome.regular.operatingTC.deprAmort.fixAss.tan,is.netIncome.regular.operatingTC.deprAmort.fixAss,1,debit,S,6.8 6.9,,Abschreibung Sachanlagen
+is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.lowValueAs,is.netIncome.regular.operatingTC.deprAmort.fixAss.tan,1,debit,M,6.8 6.9,,Abschreibung geringwertiger Wirtschaftsgüter
+is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.lowValueAsCollItem,is.netIncome.regular.operatingTC.deprAmort.fixAss.tan,1,debit,M,6.8 6.9,,Abschreibung GWG-Sammelposten
+is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings,is.netIncome.regular.operatingTC.deprAmort.fixAss.tan,1,debit,M,6.8 6.9,,Abschreibung Gebäude
+is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.other,is.netIncome.regular.operatingTC.deprAmort.fixAss.tan,1,debit,r,6.8 6.9,,Abschreibung übrige Sachanlagen
+is.netIncome.regular.operatingTC.deprAmort.fixAss.specific,is.netIncome.regular.operatingTC.deprAmort.fixAss,1,debit,S,6.8 6.9,,Besondere Abschreibungen
+is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except,is.netIncome.regular.operatingTC.deprAmort.fixAss.specific,1,debit,S,6.8 6.9,,Außerplanmäßige Abschreibungen
+is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.goodwill,is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except,1,debit,M,6.8 6.9,,Außerplanmäßige Abschreibung Firmenwert
+is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.otherIntan,is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except,1,debit,M,6.8 6.9,,Außerplanmäßige Abschreibung immateriell
+is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.tan,is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except,1,debit,M,6.8 6.9,,Außerplanmäßige Abschreibung Sachanlagen
+is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.impairment,is.netIncome.regular.operatingTC.deprAmort.fixAss.specific,1,debit,M,6.8 6.9,,Steuerliche Sonderabschreibungen
+is.netIncome.regular.operatingTC.otherCost.deductValueEStG7g_2,is.netIncome.regular.operatingTC.deprAmort.fixAss.specific,1,debit,M,6.8 6.9,,Kürzung nach § 7g Abs. 2 EStG
+is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.EStG6b_3,is.netIncome.regular.operatingTC.deprAmort.fixAss.specific,1,debit,M,6.8 6.9,,Abzug nach § 6b EStG
+is.netIncome.regular.operatingTC.deprAmort.currAss,is.netIncome.regular.operatingTC.deprAmort,1,debit,S,6.8 6.9,,Unübliche Abschreibungen auf Umlaufvermögen
+is.netIncome.regular.operatingTC.deprAmort.currAss.inventory,is.netIncome.regular.operatingTC.deprAmort.currAss,1,debit,M,6.8 6.9,,Unübliche Abschreibungen auf Vorräte
+is.netIncome.regular.operatingTC.deprAmort.currAss.receiv,is.netIncome.regular.operatingTC.deprAmort.currAss,1,debit,S,6.8 6.9,,Unübliche Abschreibungen auf Forderungen
+is.netIncome.regular.operatingTC.deprAmort.currAss.receiv.againstCorpParticip,is.netIncome.regular.operatingTC.deprAmort.currAss.receiv,1,debit,M,6.8 6.9,,Forderungsabschreibung bei Beteiligung
+is.netIncome.regular.operatingTC.deprAmort.currAss.receiv.sharehRelPart,is.netIncome.regular.operatingTC.deprAmort.currAss.receiv,1,debit,M,6.8 6.9,,Forderungsabschreibung bei Gesellschaftern
+is.netIncome.regular.operatingTC.deprAmort.currAss.receiv.other,is.netIncome.regular.operatingTC.deprAmort.currAss.receiv,1,debit,r,6.8 6.9,,"Unübliche Forderungsabschreibung, übrige"
+is.netIncome.regular.operatingTC.deprAmort.currAss.misc,is.netIncome.regular.operatingTC.deprAmort.currAss,1,debit,r,6.8 6.9,,"Abschreibungen auf Umlaufvermögen, nicht aufgeteilt"
+is.netIncome.regular.operatingTC.otherCost,is.netIncome.regular.operatingTC,-1,debit,S,6.8 6.9,,Sonstige betriebliche Aufwendungen
+is.netIncome.regular.operatingTC.otherCost.leaseFix,is.netIncome.regular.operatingTC.otherCost,1,debit,S,6.8 6.9,,Miete und Pacht für Grundstücke
+is.netIncome.regular.operatingTC.otherCost.leaseFix.shareholders,is.netIncome.regular.operatingTC.otherCost.leaseFix,1,debit,M,6.8 6.9,,Raummiete an Gesellschafter
+is.netIncome.regular.operatingTC.otherCost.leaseFix.other,is.netIncome.regular.operatingTC.otherCost.leaseFix,1,debit,M,6.8 6.9,,Raummiete an Dritte
+is.netIncome.regular.operatingTC.otherCost.fixingLandBuildings,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Instandhaltung von Gebäuden
+is.netIncome.regular.operatingTC.otherCost.energyCost,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Energiekosten
+is.netIncome.regular.operatingTC.otherCost.leaseMovable,is.netIncome.regular.operatingTC.otherCost,1,debit,S,6.8 6.9,,Miete und Pacht für bewegliche Güter
+is.netIncome.regular.operatingTC.otherCost.leaseMoveable.shareholders,is.netIncome.regular.operatingTC.otherCost.leaseMovable,1,debit,M,6.8 6.9,,Miete beweglicher Güter an Gesellschafter
+is.netIncome.regular.operatingTC.otherCost.leaseMoveable.other,is.netIncome.regular.operatingTC.otherCost.leaseMovable,1,debit,M,6.8 6.9,,Miete beweglicher Güter an Dritte
+is.netIncome.regular.operatingTC.otherCost.leasingAll,is.netIncome.regular.operatingTC.otherCost,1,debit,S,6.8 6.9,,Leasing
+is.netIncome.regular.operatingTC.otherCost.leasingAll.moveable,is.netIncome.regular.operatingTC.otherCost.leasingAll,1,debit,M,6.8 6.9,,Leasing beweglicher Güter
+is.netIncome.regular.operatingTC.otherCost.leasingAll.immovable,is.netIncome.regular.operatingTC.otherCost.leasingAll,1,debit,M,6.8 6.9,,Leasing von Immobilien
+is.netIncome.regular.operatingTC.otherCost.fixing,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Instandhaltung ohne Gebäude
+is.netIncome.regular.operatingTC.otherCost.insurance,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,"Versicherungen, Beiträge und Abgaben"
+is.netIncome.regular.operatingTC.otherCost.vehicles,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Fahrzeugkosten
+is.netIncome.regular.operatingTC.otherCost.marketing,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Werbekosten
+is.netIncome.regular.operatingTC.otherCost.publicRelations,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Öffentlichkeitsarbeit und Repräsentation
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible,is.netIncome.regular.operatingTC.otherCost,1,debit,S,6.8 6.9,,Beschränkt abziehbare Betriebsausgaben
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts,is.netIncome.regular.operatingTC.otherCost.limitedDeductible,1,debit,S,6.8 6.9,,Geschenke
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible,is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts,1,debit,M,6.8 6.9,,"Geschenke, abziehbar"
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible,is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts,1,debit,M,6.8 6.9,,"Geschenke, nicht abziehbar"
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment,is.netIncome.regular.operatingTC.otherCost.limitedDeductible,1,debit,S,6.8 6.9,,Bewirtung
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment.deductible,is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment,1,debit,M,6.8 6.9,,"Bewirtung, abziehbar"
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment.nonDeductible,is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment,1,debit,M,6.8 6.9,,"Bewirtung, nicht abziehbar"
+is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other,is.netIncome.regular.operatingTC.otherCost.limitedDeductible,1,debit,M,6.8 6.9,,Spenden und andere beschränkt abziehbare Ausgaben
+is.netIncome.regular.operatingTC.otherCost.employee,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Reisekosten der Mitarbeiter
+is.netIncome.regular.operatingTC.otherCost.freight,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Fracht und Verpackung
+is.netIncome.regular.operatingTC.otherCost.fees,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Vertriebsprovisionen
+is.netIncome.regular.operatingTC.otherCost.concessLicenses,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Lizenzen und Rechte (laufend)
+is.netIncome.regular.operatingTC.otherCost.communication,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,"Porto, Telefon und Internet"
+is.netIncome.regular.operatingTC.otherCost.legalConsulting,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,"Rechts-, Beratungs- und Abschlusskosten"
+is.netIncome.regular.operatingTC.otherCost.training,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Fortbildung und Fachliteratur
+is.netIncome.regular.operatingTC.otherCost.staffRelated,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Sonstige Personalnebenkosten
+is.netIncome.regular.operatingTC.otherCost.addPreTaxRes,is.netIncome.regular.operatingTC.otherCost,1,debit,S,6.8 6.9,,Zuführung zu steuerlichen Rücklagen
+is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG6b_3,is.netIncome.regular.operatingTC.otherCost.addPreTaxRes,1,debit,M,6.8 6.9,,Zuführung Rücklage nach § 6b EStG
+is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.substEStR6_6,is.netIncome.regular.operatingTC.otherCost.addPreTaxRes,1,debit,M,6.8 6.9,,Zuführung Ersatzbeschaffungsrücklage
+is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG4g,is.netIncome.regular.operatingTC.otherCost.addPreTaxRes,1,debit,M,6.8 6.9,,Zuführung Ausgleichsposten nach § 4g EStG
+is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG5_7,is.netIncome.regular.operatingTC.otherCost.addPreTaxRes,1,debit,M,6.8 6.9,,
+is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.other,is.netIncome.regular.operatingTC.otherCost.addPreTaxRes,1,debit,r,6.8 6.9,,Zuführung sonstiger steuerlicher Rücklagen
+is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear,is.netIncome.regular.operatingTC.otherCost,1,debit,S,6.8 6.9,,Zuführung zu Wertberichtigungen
+is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear.specific,is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear,1,debit,M,6.8 6.9,,Zuführung zu Einzelwertberichtigungen
+is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear.global,is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear,1,debit,M,6.8 6.9,,Zuführung zu Pauschalwertberichtigungen
+is.netIncome.regular.operatingTC.otherCost.regAllowance,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Übliche Forderungsverluste
+is.netIncome.regular.operatingTC.otherCost.disposFixAss,is.netIncome.regular.operatingTC.otherCost,1,debit,S,6.8 6.9,,Anlagenabgang mit Buchverlust
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale,is.netIncome.regular.operatingTC.otherCost.disposFixAss,-1,credit,S,6.8 6.9,,Anlagenabgang mit Buchverlust: Erlöse
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.intan,is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale,1,credit,M,6.8 6.9,,Abgangserlöse mit Buchverlust: immateriell
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.tan,is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale,1,credit,M,6.8 6.9,,Abgangserlöse mit Buchverlust: Sachanlagen
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.fin,is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale,1,credit,M,6.8 6.9,,Abgangserlöse mit Buchverlust: Finanzanlagen
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue,is.netIncome.regular.operatingTC.otherCost.disposFixAss,1,debit,S,6.8 6.9,,Anlagenabgang mit Buchverlust: Restbuchwerte
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.intan,is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue,1,debit,M,6.8 6.9,,Restbuchwert mit Buchverlust: immateriell
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.tan,is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue,1,debit,M,6.8 6.9,,Restbuchwert mit Buchverlust: Sachanlagen
+is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.fin,is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue,1,debit,M,6.8 6.9,,Restbuchwert mit Buchverlust: Finanzanlagen
+is.netIncome.regular.operatingTC.otherCost.disposCurrAss,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Verluste aus Abgang von Umlaufvermögen
+is.netIncome.regular.operatingTC.otherCost.otherTaxes,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Nicht abziehbare Vorsteuer und andere Steuern
+is.netIncome.regular.operatingTC.otherCost.provisions,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Aufwandsrückstellungen
+is.netIncome.regular.operatingTC.otherCost.currLoss,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Kursverluste
+is.netIncome.regular.operatingTC.otherCost.merger,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Verluste aus Umwandlungen
+is.netIncome.regular.operatingTC.otherCost.restructuring,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Restrukturierung
+is.netIncome.regular.operatingTC.otherCost.disposalCorp,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Kosten der Anteilsveräußerung
+is.netIncome.regular.operatingTC.otherCost.custodyFee,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,Negativzinsen auf Bankguthaben
+is.netIncome.regular.operatingTC.otherCost.miscellaneous,is.netIncome.regular.operatingTC.otherCost,1,debit,M,6.8 6.9,,Andere betriebliche Aufwendungen
+is.netIncome.regular.operatingTC.otherCost.misc,is.netIncome.regular.operatingTC.otherCost,1,debit,r,6.8 6.9,,"Betriebliche Aufwendungen, nicht aufgeteilt"
+is.netIncome.regular.operatingTC.cooperative.Refunds,is.netIncome.regular.operatingTC,-1,debit,M,6.8 6.9,,
+is.netIncome.regular.fin,is.netIncome.eat,1,credit,S,6.8 6.9,,Finanzergebnis
+is.netIncome.regular.fin.netParticipation.earnings,is.netIncome.regular.fin,1,credit,S,6.8 6.9,,Erträge aus Beteiligungen
+is.netIncome.regular.fin.netParticipation.earnings.corporations,is.netIncome.regular.fin.netParticipation.earnings,1,credit,M,6.8 6.9,,Beteiligungserträge: Kapitalgesellschaften
+is.netIncome.regular.fin.netParticipation.earnings.silentPart,is.netIncome.regular.fin.netParticipation.earnings,1,credit,M,6.8 6.9,,Beteiligungserträge: stille Beteiligungen
+is.netIncome.regular.fin.netParticipation.earnings.other,is.netIncome.regular.fin.netParticipation.earnings,1,credit,r,6.8 6.9,,"Beteiligungserträge, sonstige"
+is.netIncome.regular.fin.netParticipation.earningProfSharing,is.netIncome.regular.fin,1,credit,M,6.8 6.9,,
+is.netIncome.regular.fin.commPart,is.netIncome.regular.fin,1,credit,M,6.8 6.9,,Gewinnanteile an Mitunternehmerschaften
+is.netIncome.regular.fin.netParticipation.incomeTaxAlloc,is.netIncome.regular.fin,1,credit,M,6.8 6.9,,
+is.netIncome.regular.fin.netParticipation.earningSecurities,is.netIncome.regular.fin,1,credit,S,6.8 6.9,,Erträge aus anderen Finanzanlagen
+is.netIncome.regular.fin.netParticipation.earningSecurities.corporations,is.netIncome.regular.fin.netParticipation.earningSecurities,1,credit,M,6.8 6.9,,Finanzanlageerträge: Kapitalgesellschaften
+is.netIncome.regular.fin.netParticipation.earningSecurities.partnerships,is.netIncome.regular.fin.netParticipation.earningSecurities,1,credit,M,6.8 6.9,,Finanzanlageerträge: Personengesellschaften
+is.netIncome.regular.fin.netParticipation.earningSecurities.other,is.netIncome.regular.fin.netParticipation.earningSecurities,1,credit,r,6.8 6.9,,"Finanzanlageerträge, sonstige"
+is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend,is.netIncome.regular.fin.netParticipation.earningSecurities,1,credit,S,6.8 6.9,,Zinsen und Dividenden aus Finanzanlagen
+is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend.dividend,is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend,1,credit,M,6.8 6.9,,
+is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend.interestOtherLoans,is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend,1,credit,r,6.8 6.9,,Zinsen aus Ausleihungen
+is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend.nonAllocable,is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend,1,credit,r,6.8 6.9,,"Zinsen und Dividenden, nicht aufgeteilt"
+is.netIncome.regular.fin.netParticipation.earningSecurities.minorInterestReceived,is.netIncome.regular.fin.netParticipation.earningSecurities,1,credit,r,6.8 6.9,,Ausgleichszahlungen als außenstehender Aktionär
+is.netIncome.regular.fin.netInterest.income,is.netIncome.regular.fin,1,credit,S,6.8 6.9,,Zinserträge
+is.netIncome.regular.fin.netInterest.income.valueDiscount,is.netIncome.regular.fin.netInterest.income,1,credit,M,6.8 6.9,,Zinserträge aus Abzinsung
+is.netIncome.regular.fin.netInterest.income.affiliated,is.netIncome.regular.fin.netInterest.income,1,credit,r,6.8 6.9,,Zinserträge von verbundenen Unternehmen
+is.netIncome.regular.fin.netInterest.income.deposits,is.netIncome.regular.fin.netInterest.income,1,credit,S,6.8 6.9,,Zinserträge aus Einlagen und Forderungen
+is.netIncome.regular.fin.netInterest.income.deposits.AO233a,is.netIncome.regular.fin.netInterest.income.deposits,1,credit,M,6.8 6.9,,Erstattungszinsen (§ 233a AO)
+is.netIncome.regular.fin.netInterest.income.discount,is.netIncome.regular.fin.netInterest.income,1,credit,M,6.8 6.9,,
+is.netIncome.regular.fin.netInterest.income.securities,is.netIncome.regular.fin.netInterest.income,1,credit,S,6.8 6.9,,Erträge aus Wertpapieren des Umlaufvermögens
+is.netIncome.regular.fin.netInterest.income.securities.dividends,is.netIncome.regular.fin.netInterest.income.securities,1,credit,M,6.8 6.9,,Dividenden aus Umlaufvermögen
+is.netIncome.regular.fin.netInterest.income.securities.misc,is.netIncome.regular.fin.netInterest.income.securities,1,credit,r,6.8 6.9,,"Wertpapiererträge, nicht aufgeteilt"
+is.netIncome.regular.fin.netInterest.income.other,is.netIncome.regular.fin.netInterest.income,1,credit,r,6.8 6.9,,Übrige Zinserträge
+is.netIncome.regular.fin.netParticipation.amortFinanc,is.netIncome.regular.fin,-1,debit,S,6.8 6.9,,Abschreibungen auf Finanzanlagen und Wertpapiere
+is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecAllowance,is.netIncome.regular.fin.netParticipation.amortFinanc,1,debit,M,6.8 6.9,,
+is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecLumSumAllow,is.netIncome.regular.fin.netParticipation.amortFinanc,1,debit,M,6.8 6.9,,
+is.netIncome.regular.fin.netParticipation.amortFinanc.secCurrAss,is.netIncome.regular.fin.netParticipation.amortFinanc,1,debit,M,6.8 6.9,,Abschreibung Wertpapiere des Umlaufvermögens
+is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept,is.netIncome.regular.fin.netParticipation.amortFinanc,1,debit,S,6.8 6.9,,Außerplanmäßige Abschreibung Finanzanlagen
+is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept.participCorp,is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept,1,debit,M,6.8 6.9,,Abschreibung auf Kapitalbeteiligungen
+is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept.other,is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept,1,debit,r,6.8 6.9,,"Abschreibung auf Finanzanlagen, übrige"
+is.netIncome.regular.fin.lossCommPart,is.netIncome.regular.fin,-1,debit,M,6.8 6.9,,Verlustanteile an Mitunternehmerschaften
+is.netIncome.regular.fin.netParticipation.expenseTaxAllocSubsidiary,is.netIncome.regular.fin,-1,debit,M,6.8 6.9,,
+is.netIncome.regular.fin.netInterest.expenses,is.netIncome.regular.fin,-1,debit,S,6.8 6.9,,Zinsaufwendungen
+is.netIncome.regular.fin.netInterest.expenses.valueDiscount,is.netIncome.regular.fin.netInterest.expenses,1,debit,M,6.8 6.9,,Zinsaufwand aus Abzinsung
+is.netIncome.regular.fin.netInterest.expenses.regularInterest,is.netIncome.regular.fin.netInterest.expenses,1,debit,S,6.8 6.9,,Laufende Zinsen
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a,is.netIncome.regular.fin.netInterest.expenses.regularInterest,1,debit,M,6.8 6.9,,Nachzahlungszinsen (§ 233a AO)
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237,is.netIncome.regular.fin.netInterest.expenses.regularInterest,1,debit,r,6.8 6.9,,Stundungs- und Hinterziehungszinsen (§§ 234 bis 237 AO)
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments,is.netIncome.regular.fin.netInterest.expenses.regularInterest,1,debit,r,6.8 6.9,,Steuerliche Nebenleistungen
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans,is.netIncome.regular.fin.netInterest.expenses.regularInterest,1,debit,S,6.8 6.9,,Zinsen für Gesellschafterdarlehen
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans.participationOver25pt,is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans,1,debit,M,6.8 6.9,,Zinsen an Gesellschafter über 25 %
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans.other,is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans,1,debit,r,6.8 6.9,,Zinsen an andere Gesellschafter
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.other,is.netIncome.regular.fin.netInterest.expenses.regularInterest,1,debit,r,6.8 6.9,,Zinsen an Dritte
+is.netIncome.regular.fin.netInterest.expenses.calcInterestOnPensProv,is.netIncome.regular.fin.netInterest.expenses,1,debit,r,6.8 6.9,,Zinsanteil der Pensionsrückstellungen
+is.netIncome.regular.fin.netInterest.expenses.annuities,is.netIncome.regular.fin.netInterest.expenses,1,debit,r,6.8 6.9,,Renten und dauernde Lasten
+is.netIncome.regular.fin.netInterest.expenses.amortDiscount,is.netIncome.regular.fin.netInterest.expenses,1,debit,r,6.8 6.9,,Abschreibung Disagio
+is.netIncome.regular.fin.netInterest.expenses.loanFees,is.netIncome.regular.fin.netInterest.expenses,1,debit,r,6.8 6.9,,Kreditgebühren
+is.netIncome.regular.fin.netInterest.expenses.other,is.netIncome.regular.fin.netInterest.expenses,1,debit,r,6.8 6.9,,Übriger zinsähnlicher Aufwand
+is.netIncome.tax,is.netIncome.eat,-1,debit,S,6.8 6.9,,Ertragsteuern
+is.netIncome.tax.kst,is.netIncome.tax,1,debit,r,6.8 6.9,,Körperschaftsteuer
+is.netIncome.tax.soli,is.netIncome.tax,1,debit,r,6.8 6.9,,Solidaritätszuschlag
+is.netIncome.tax.gewst,is.netIncome.tax,1,debit,M,6.8 6.9,,Gewerbesteuer
+is.netIncome.tax.kest,is.netIncome.tax,1,debit,r,6.8 6.9,,Kapitalertragsteuer
+is.netIncome.tax.prevPeriodPaid,is.netIncome.tax,1,debit,r,6.8 6.9,,Ertragsteuernachzahlungen Vorjahre
+is.netIncome.tax.prevPeriodReceived,is.netIncome.tax,-1,credit,r,6.8 6.9,,Ertragsteuererstattungen Vorjahre
+is.netIncome.tax.releaseTaxProv,is.netIncome.tax,-1,credit,r,6.8 6.9,,Auflösung von Steuerrückstellungen
+is.netIncome.tax.deductableForeignIncomeTaxes,is.netIncome.tax,1,debit,r,6.8 6.9,,"Ausländische Steuern, anrechenbar"
+is.netIncome.tax.nonDeductableForeignIncomeTaxes,is.netIncome.tax,1,debit,r,6.8 6.9,,"Ausländische Steuern, nicht anrechenbar"
+is.netIncome.otherTaxes,is.netIncome,-1,debit,M,6.8 6.9,,Sonstige Steuern
+is.netIncome.incomeSharing,is.netIncome,1,credit,S,6.8 6.9,,
+is.netIncome.incomeSharing.loss,is.netIncome.incomeSharing,1,credit,M,6.8 6.9,,
+is.netIncome.incomeSharing.gain,is.netIncome.incomeSharing,-1,debit,M,6.8 6.9,,
+incomeUse.gainLoss,,,credit,S,6.8 6.9,,Bilanzgewinn oder Bilanzverlust
+incomeUse.gainLoss.netIncome,incomeUse.gainLoss,1,credit,M,6.8 6.9,,Jahresüberschuss oder Jahresfehlbetrag
+incomeUse.gainLoss.retainedEarningsPrevYear,incomeUse.gainLoss,1,credit,M,6.8 6.9,,Gewinnvortrag aus dem Vorjahr
+incomeUse.gainLoss.accumLossPrevYear,incomeUse.gainLoss,-1,debit,M,6.8 6.9,,Verlustvortrag aus dem Vorjahr
+incomeUse.gainLoss.releaseCapReserves,incomeUse.gainLoss,1,credit,M,6.8 6.9,,Entnahme aus der Kapitalrücklage
+incomeUse.gainLoss.releaseRevenReserves,incomeUse.gainLoss,1,credit,S,6.8 6.9,,Entnahme aus Gewinnrücklagen
+incomeUse.gainLoss.releaseRevenReserves.legalRes,incomeUse.gainLoss.releaseRevenReserves,1,credit,M,6.8 6.9,,Entnahme aus der gesetzlichen Rücklage
+incomeUse.gainLoss.releaseRevenReserves.sharesParentCompRes,incomeUse.gainLoss.releaseRevenReserves,1,credit,r,6.8 6.9,,Entnahme aus der Rücklage für Anteile am Mutterunternehmen
+incomeUse.gainLoss.releaseRevenReserves.statRes,incomeUse.gainLoss.releaseRevenReserves,1,credit,M,6.8 6.9,,Entnahme aus satzungsmäßigen Rücklagen
+incomeUse.gainLoss.releaseOtherRes,incomeUse.gainLoss.releaseRevenReserves,1,credit,M,6.8 6.9,,Entnahme aus anderen Gewinnrücklagen
+incomeUse.gainLoss.releaseCapital,incomeUse.gainLoss,1,credit,M,6.8 6.9,,Ertrag aus Kapitalherabsetzung
+incomeUse.gainLoss.releaseCapitalReserve,incomeUse.gainLoss,-1,debit,M,6.8 6.9,,Einstellung in die Kapitalrücklage (Kapitalherabsetzung)
+incomeUse.gainLoss.additionRevenReserves,incomeUse.gainLoss,-1,debit,S,6.8 6.9,,Einstellung in Gewinnrücklagen
+incomeUse.gainLoss.additionRevenReserves.legalRes,incomeUse.gainLoss.additionRevenReserves,1,debit,M,6.8 6.9,,Einstellung in die gesetzliche Rücklage
+incomeUse.gainLoss.additionRevenReserves.sharesParentCompRes,incomeUse.gainLoss.additionRevenReserves,1,debit,r,6.8 6.9,,Einstellung in die Rücklage für Anteile am Mutterunternehmen
+incomeUse.gainLoss.additionRevenReserves.statRes,incomeUse.gainLoss.additionRevenReserves,1,debit,M,6.8 6.9,,Einstellung in satzungsmäßige Rücklagen
+incomeUse.gainLoss.additionOtherRes,incomeUse.gainLoss.additionRevenReserves,1,debit,M,6.8 6.9,,Einstellung in andere Gewinnrücklagen
+incomeUse.gainLoss.dividensPlanned,incomeUse.gainLoss,-1,debit,M,6.8 6.9,,Vorabausschüttung
+incomeUse.gainLoss.additionRetainedEarnings,incomeUse.gainLoss,-1,debit,M,6.8 6.9,,
+incomeUse.gainLoss.additionCummLoss,incomeUse.gainLoss,1,credit,M,6.8 6.9,,
+incomeUse.dividends,,,debit,M,6.8 6.9,,
+incomeUse.retainedEarnings,,,debit,M,6.8 6.9,,
+incomeUse.accumLoss,,,credit,M,6.8 6.9,,
+incomeUse.additionalDividends,,,debit,M,6.8 6.9,,
+incomeUse.paidInCapital,,,credit,M,6.8 6.9,,
+incomeUse.capitalRelease,,,debit,M,6.8 6.9,,
+incomeUse.deposits,,,credit,M,6.8 6.9,,
+incomeUse.withdrawals,,,debit,M,6.8 6.9,,
+BVV.profitLoss,,,,S,6.8 6.9,,Gewinn nach Betriebsvermögensvergleich
+BVV.profitLoss.assetsCurrentYear,BVV.profitLoss,1,credit,M,6.8 6.9,,Betriebsvermögen am Ende des Jahres
+BVV.profitLoss.assetsPreviousYear,BVV.profitLoss,-1,credit,S,6.8 6.9,,Betriebsvermögen am Ende des Vorjahres
+BVV.profitLoss.assetsPreviousYear.assets,BVV.profitLoss.assetsPreviousYear,1,credit,M,6.8 6.9,,Betriebsvermögen laut Vorjahresbilanz
+BVV.profitLoss.assetsPreviousYear.capAdjustments,BVV.profitLoss.assetsPreviousYear,1,credit,M,6.8 6.9,,Kapitalanpassungen
+BVV.profitLoss.withdrawalDistrib,BVV.profitLoss,1,debit,M,6.8 6.9,,Ausschüttungen
+BVV.profitLoss.contribution,BVV.profitLoss,-1,credit,M,6.8 6.9,,Einlagen der Gesellschafter
+BVV.profitLoss.EStG6b,,,credit,M,6.8,,
+bs.ass.currAss.receiv.other.unpaidCapitalLimitedLiablePartner,,,debit,M,6.8,,
+bs.ass.currAss.receiv.other.unpaidCapitalUnlimitedLiablePartner,,,debit,M,6.8,,
+bs.ass.currAss.receiv.shareholders.limitedLiable,,,debit,M,6.8,,
+bs.ass.currAss.receiv.shareholders.unlimitedLiable,,,debit,M,6.8,,
+bs.ass.currAss.receiv.unpaidCapitalPartners,,,debit,M,6.8,,
+bs.ass.currAss.receiv.unpaidCapitalPartners.limitedLiable,,,debit,M,6.8,,
+bs.ass.currAss.receiv.unpaidCapitalPartners.unlimitedLiable,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.lossLimitedLiablePartnerS,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.lossUnlimitedLiablePartnerS,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.privateAccountSP,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.privateAccountSP.beginYear,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.privateAccountSP.capAdjust,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.privateAccountSP.capAdjust6bRes,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.privateAccountSP.incomeUseDeposits,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.privateAccountSP.incomeUseWithdrawals,,,credit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.privateAccountSP.netIncome,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.withdrawalLimitedLiablePartner,,,debit,M,6.8,,
+bs.ass.deficitNotCoveredByCapital.withdrawalsUnlimitedLiablePartner,,,debit,M,6.8,,
+bs.ass.fixAss.fin.loansToSharehold.limitedLiable,,,debit,M,6.8,,
+bs.ass.fixAss.fin.loansToSharehold.unlimitedLiable,,,debit,M,6.8,,
+bs.ass.fixAss.tan.landBuildings.costAllocItem,,,debit,M,6.8,,
+bs.eqLiab.equity.netIncome.taxBalanceGenerally.EStGs6b,,,credit,M,6.8,,
+bs.eqLiab.equity.reservesPartnership,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.limitedLiablePartners,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.privateAccountSP,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.privateAccountSP.beginYear,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.privateAccountSP.capAdjust,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.privateAccountSP.capAdjust6bRes,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.privateAccountSP.incomeUseDeposits,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.privateAccountSP.incomeUseWithdrawals,,,debit,M,6.8,,
+bs.eqLiab.equity.subscribed.privateAccountSP.netIncome,,,credit,M,6.8,,
+bs.eqLiab.equity.subscribed.unlimitedLiablePartners,,,credit,M,6.8,,
+bs.eqLiab.liab.shareholders.limitedPartner,,,credit,M,6.8,,
+bs.eqLiab.liab.shareholders.unlimitedPartner,,,credit,M,6.8,,
+fpl,,,credit,M,6.8,,
+fpl.additionDeductsTpl,,,credit,M,6.8,,
+fpl.additionDeductsTpl.div2Years,,,credit,M,6.8,,
+fpl.additionDeductsTpl.div3Years,,,credit,M,6.8,,
+fpl.additionDeductsTpl.fullValueYearChange,,,credit,M,6.8,,
+fpl.additions,,,credit,M,6.8,,
+fpl.additions.AStG1,,,credit,M,6.8,,
+fpl.additions.EStG4_4a,,,credit,M,6.8,,
+fpl.additions.EStG4k,,,credit,M,6.8,,
+fpl.additions.EarningsStrippingRuleEStG4h,,,credit,M,6.8,,
+fpl.additions.KStG8b,,,credit,M,6.8,,
+fpl.additions.OtherEgAO160,,,credit,M,6.8,,
+fpl.additions.UmwStG4_6,,,credit,M,6.8,,
+fpl.additions.UmwStG7,,,credit,M,6.8,,
+fpl.additions.additionsEStG4c,,,credit,M,6.8,,
+fpl.additions.additionsEStG4d,,,credit,M,6.8,,
+fpl.additions.additionsEStG4e,,,credit,M,6.8,,
+fpl.additions.additionsEStG4f,,,credit,M,6.8,,
+fpl.additions.costOfRightsEStG4j,,,credit,M,6.8,,
+fpl.additions.minst,,,credit,M,6.8,,
+fpl.additions.nonDeductableDeductionsESTG3c,,,credit,M,6.8,,
+fpl.additions.nonDeductableDeductionsESTG3c.operatingCostsRelatingToDoubleTaxationTaxExemptCosts,,,credit,M,6.8,,
+fpl.additions.nonDeductableDeductionsESTG3c.sub2,,,credit,M,6.8,,
+fpl.additions.nonDeductableDeductionsESTG3c.sub3,,,credit,M,6.8,,
+fpl.additions.nonDeductableDeductionsESTG3c.sub4etc,,,credit,M,6.8,,
+fpl.additions.nonDeductableExpEStG4_5EStG4_7,,,credit,M,6.8,,
+fpl.additions.otherPersonalTax,,,credit,M,6.8,,
+fpl.additions.profitMarkupEStG6b_10,,,credit,M,6.8,,
+fpl.additions.profitMarkupEStG6b_7,,,credit,M,6.8,,
+fpl.additions.releaseInvestmentDeductionEStG7g_2,,,credit,M,6.8,,
+fpl.additions.releaseInvestmentDeductionEStG7g_2.reversal2PrevYear,,,credit,M,6.8,,
+fpl.additions.releaseInvestmentDeductionEStG7g_2.reversal3PrevYear,,,credit,M,6.8,,
+fpl.additions.releaseInvestmentDeductionEStG7g_2.reversalPrevYear,,,credit,M,6.8,,
+fpl.additions.restrictedSpecialBusinessExpenses,,,credit,M,6.8,,
+fpl.additions.tradeTaxEStG4_5b,,,credit,M,6.8,,
+fpl.deductions,,,debit,M,6.8,,
+fpl.deductions.EarningsStrippingRuleEStG4h,,,debit,M,6.8,,
+fpl.deductions.InvestmentDeductionEStG7g,,,debit,M,6.8,,
+fpl.deductions.InvestmentDeductionEStG7g._3_1follYear,,,credit,M,6.8,,
+fpl.deductions.InvestmentDeductionEStG7g._3_2follYear,,,credit,M,6.8,,
+fpl.deductions.InvestmentDeductionEStG7g._3_3follYear,,,credit,M,6.8,,
+fpl.deductions.InvestmentDeductionEStG7g._4_4follYear,,,credit,M,6.8,,
+fpl.deductions.InvestmentDeductionEStG7g.currYear,,,debit,M,6.8,,
+fpl.deductions.Other,,,debit,M,6.8,,
+fpl.deductions.deductionsEStG4d_3,,,debit,M,6.8,,
+fpl.deductions.deductionsEStG4e_3,,,debit,M,6.8,,
+fpl.deductions.deductionsEStG4f,,,debit,M,6.8,,
+fpl.deductions.nonTaxableProfitsIncomeTax,,,debit,M,6.8,,
+fpl.deductions.nonTaxableProfitsIncomeTax.investmentGrant,,,debit,M,6.8,,
+fpl.deductions.nonTaxableProfitsIncomeTax.other,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsDBA,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsEStG3_40,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsEStG3_72,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsKStG8b,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsKStG8b.KStG8b_3sent8,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsKStG8b.TakeoverUmwStG4_7sent2,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsKStG8b.add5ptSub3_5,,,credit,M,6.8,,
+fpl.deductions.taxFreeProfitsKStG8b.addNonDeductKStG8b_10,,,credit,M,6.8,,
+fpl.deductions.taxFreeProfitsKStG8b.sub1_2,,,debit,M,6.8,,
+fpl.deductions.taxFreeProfitsTakeoverUmwStG4_7sent2,,,debit,M,6.8,,
+fpl.deductions.taxFreeRecapitalisationGainsEStG3a,,,debit,M,6.8,,
+fpl.deductions.taxFrerProfitsOther,,,debit,M,6.8,,
+fpl.fiscalCorrectionsPartPartnerships.EStG3_40EStG3c_2KStG8b,,,credit,M,6.8,,
+fpl.fiscalCorrectionsPartPartnerships.other,,,credit,M,6.8,,
+fpl.fiscalCorrectonsPartPartnerships,,,credit,M,6.8,,
+fpl.fiscalCorrectonsTaxGroup,,,credit,M,6.8,,
+fpl.fiscalCorrectonsTaxGroup.LossCompensationByParent,,,credit,M,6.8,,
+fpl.fiscalCorrectonsTaxGroup.ProfitRecordedWithParent,,,debit,M,6.8,,
+fpl.fiscalCorrectonsTaxGroup.earningProfSharingPreconsoliRemittShortfall,,,debit,M,6.8,,
+fpl.fiscalCorrectonsTaxGroup.earningProfSharingPreconsoliRemittSurplus,,,credit,M,6.8,,
+fpl.fiscalCorrectonsTaxGroup.earningProfSharingRemittShortfall,,,debit,M,6.8,,
+fpl.fiscalCorrectonsTaxGroup.earningProfSharingRemittSurplus,,,credit,M,6.8,,
+fpl.netIncome,,,credit,M,6.8,,
+fplgm.add,,,credit,M,6.8,,
+fplgm.add.taxExempt,,,credit,M,6.8,,
+fplgm.add.taxFreeProfitsKStG8b,,,credit,M,6.8,,
+fplgm.add.taxFreeProfitsKStG8b.addNonDeductKStG8b_10,,,debit,M,6.8,,
+fplgm.add.taxFreeProfitsKStG8b.less5ptSub3_5,,,debit,M,6.8,,
+fplgm.add.taxFreeProfitsKStG8b.plusKStG8b_3sent8,,,credit,M,6.8,,
+fplgm.add.taxFreeProfitsKStG8b.sub1_2,,,credit,M,6.8,,
+fplgm.add.taxFreeProfitsKStG8b.takeoverUmwStG4_7sent2,,,credit,M,6.8,,
+fplgm.add.taxFreeProfitsTakeoverUmwStG4_7sent2,,,credit,M,6.8,,
+fplgm.correctionsEStG3_40EStG3c_2KStG8b,,,credit,M,6.8,,
+fplgm.deduct,,,debit,M,6.8,,
+fplgm.deduct.EStGs3c,,,debit,M,6.8,,
+fplgm.deduct.KStG8b_3sent3etSeq,,,debit,M,6.8,,
+fplgm.deduct.UmwStGs4_6,,,debit,M,6.8,,
+fplgm.net,,,credit,M,6.8,,
+fplgm.netmethod,,,credit,M,6.8,,
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.EStG4_4aFixedAssets,,,debit,M,6.8,,
+is.netIncome.regular.fin.netInterest.expenses.regularInterest.partners,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.adminCost,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.currAss,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.currAss.inventory,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.currAss.receiv,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.currAss.receiv.againstCorpParticip,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.currAss.receiv.sharehRelPart,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.goodwill,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.otherIntan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific.deductValueEStG6b_3,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific.deductValueEStG7g_2,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific.exceptionalDepr,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific.exceptionalDepr.goodwill,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific.exceptionalDepr.otherIntan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific.exceptionalDepr.tan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.specific.impairment,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.tan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.tan.buildings,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.tan.lowValueAs,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.deprAm.fixAss.tan.lowValueAsCollItem,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.UStG13b,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.UStG25_25a,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.UStGs25_2_4,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.generalRateVAT,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.grossSales.0VATrateUStG12_3,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.otherRateVAT,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.reducedRateVAT,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.taxExemptOther,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.taxExemptUStG4_1a,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.taxExemptUStG4_1b,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.taxExemptUStG4_2til7,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.taxExemptUStG4_8,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.taxExemptUStG4_8.UStG4_12,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.grossSales.untaxable,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.0VATrateUStG12_3,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.UStGs13b,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.UStGs4No1a,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.UStGs4No1b,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.UStGs4No2-7,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.UStGs4No8ff,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.generalRateVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.noTax,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.otherRateVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.othernonTaxable,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.reducedRateVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.netSales.reductionsFromGrossSales.taxFromGrossSales,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.bookValue,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.bookValue.fin,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.bookValue.intan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.bookValue.tan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.sale,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.sale.fin,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.sale.intan,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.disposFixAss.sale.tan,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.insuranceRefunds,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.merger,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.ownConsumption,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.ownConsumption.merchandiseWithdrawals,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.ownConsumption.nonCashBenefitsCompCar,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.ownConsumption.nonCashBenefitsOther,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.ownConsumption.otherWithdrawals,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.ownConsumption.privateUseVehicles,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.recoveryWriteoffs,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releaseLiab,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releaseLossProv,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releaseLossProv.globalValuation,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releaseLossProv.specificValuation,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releasePreTaxRes,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releasePreTaxRes.EStG4g,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releasePreTaxRes.EStG5_7,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releasePreTaxRes.EStG6b_10,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releasePreTaxRes.EStG6b_3,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releasePreTaxRes.KStG34_6e,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releasePreTaxRes.substEStR6_6,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.releaseProv,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.revalCurrAss,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.revalFixAss,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.grossOpProfit.otherRevenue.subsidies,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.inventoryChange,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.purchased,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.purchased.generalRateVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.purchased.intraEU,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.purchased.inventoryChange,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.purchased.reducedRateVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.purchased.withoutVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.rawMatConsSup,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.rawMatConsSup.generalRateVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.rawMatConsSup.intraEU,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.rawMatConsSup.inventoryChange,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.material.rawMatConsSup.reducedRateVAT,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.services,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.services.OtherDedInputTax,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.services.OtherNonDedInputTax,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.services.UStG13bDedInputTax,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.materialServices.services.UStG13bNonDedInputTax,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCost,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCost.liabilityRemunerationPartners,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCost.merger,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCost.otherRemunerationPartners,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.addPreTaxRes,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.addPreTaxRes.EStG4g,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.addPreTaxRes.EStG5_7,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.addPreTaxRes.EStG6b_10,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.addPreTaxRes.EStG6b_3,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.addPreTaxRes.substEStR6_6,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.businessTravelOwner,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.communication,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.concessLicenses,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposFixAss,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposFixAss.bookValue,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposFixAss.bookValue.fin,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposFixAss.bookValue.tan,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposFixAss.sale,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposFixAss.sale.intan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposFixAss.sale.tan,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.disposalCorp,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.energyCost,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.fees,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.freight,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.insurance,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leaseMovable,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leaseMovable.other,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leaseMovable.shareholders,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leaseMoveable.partners,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leasefix,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leasefix.partners,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leasefix.shareholders,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leasingAll,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leasingAll.immovable,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leasingAll.moveable,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.leasingAll.other,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.legalConsulting,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible.entertainment,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible.entertainment.deductible,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible.entertainment.nonDeductible,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible.gifts,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible.gifts.deductible,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible.gifts.nondeductible,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.limitedDeductible.other,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.marketing,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.merger,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.miscellaneous,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.otherTaxes,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.provisions,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.refundcoop,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.regularAllowance,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.training,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.transferValuatonPresentYear,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.transferValuatonPresentYear.global,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.transferValuatonPresentYear.specific,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.otherCostTC.vehicles,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.ownWork,,,credit,M,6.8,,
+is.netIncome.regular.operatingCOGS.salesCost,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.salaries,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.salaries.inKind,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.salaries.managerPartner,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.salaries.minijobs,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.salaries.salariedPartnersEStG15,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.salaries.voluntaryBenefits,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.pensions,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.pensions.other,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.pensions.partner,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.pensions.shareholderManager,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.socExp,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.socExp.other,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.socExp.partnersEStG15,,,debit,M,6.8,,
+is.netIncome.regular.operatingCOGS.staff.social.welfare,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG6b_10,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.otherCost.businessTravelOwner,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.otherCost.leaseFix.partners,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.otherCost.leaseMoveable.partners,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.otherCost.liabilityRemunerationPartners,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.otherCost.otherRemunerationPartners,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.merchandiseWithdrawals,,,credit,M,6.8,,
+is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles,,,credit,M,6.8,,
+is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG6b_10,,,credit,M,6.8,,
+is.netIncome.regular.operatingTC.staff.salaries.salariedPartnersEStG15,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.staff.social.pensions.partner,,,debit,M,6.8,,
+is.netIncome.regular.operatingTC.staff.social.socExp.partnersEStG15,,,debit,M,6.8,,
+kke,,,,M,6.8,,

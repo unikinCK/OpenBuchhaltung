@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+
+{% block title %}E-Bilanz{% if proposal %} {{ proposal.period_label }}{% endif %} – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">E-Bilanz{% if proposal %} {{ proposal.period_label }}{% endif %}</h1>
+      {% if proposal %}<p class="page-subtitle">Wirtschaftsjahr {{ proposal.date_from | datum }} bis {{ proposal.date_to | datum }} · Taxonomie {{ proposal.taxonomy }}</p>{% endif %}
+    </div>
+  </div>
+
+  {% if error %}<ul class="flash-list"><li class="error">{{ error }}</li></ul>{% endif %}
+
+  {% if not selected_company_id %}
+    <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>
+  {% elif not fiscal_years %}
+    <section class="card">
+      <p>Die E-Bilanz ist für Wirtschaftsjahre möglich, die {{ supported_years | join(" oder ") }} beginnen. Ein solches Wirtschaftsjahr ist nicht angelegt.</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.periods_page', company_id=selected_company_id) }}">Zu den Perioden</a>
+    </section>
+  {% endif %}
+
+  {% if proposal %}
+    <section class="card">
+      <h2>Grundlagen</h2>
+      <p>Für GmbH, UG, AG und SE mit einer Einheitsbilanz, also ohne abweichende Steuerbilanz. Bilanz, Gewinn- und Verlustrechnung, Kontennachweis und Anlagenspiegel kommen aus der Buchhaltung.</p>
+      <form method="get" action="{{ url_for('main.e_balance_page') }}">
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <input type="hidden" name="basis" value="1" />
+        <div class="form-grid">
+          <div class="field">
+            <label for="fiscal_year_id">Wirtschaftsjahr</label>
+            <select id="fiscal_year_id" name="fiscal_year_id">
+              {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="legal_form">Rechtsform</label>
+            <select id="legal_form" name="legal_form">
+              <option value="">Bitte wählen</option>
+              {% for key, label in proposal.legal_forms.items() %}<option value="{{ key }}"{% if values.legal_form == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="chart">Kontenrahmen</label>
+            <select id="chart" name="chart">
+              <option value="">Bitte wählen</option>
+              {% for key, label in proposal.charts.items() %}<option value="{{ key }}"{% if values.chart == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <p><label class="check"><input type="checkbox" name="founded" value="1"{% if values.founded %} checked{% endif %} /> In diesem Wirtschaftsjahr gegründet</label></p>
+        <button type="submit" class="secondary">Übernehmen</button>
+      </form>
+    </section>
+
+    {% if versions %}
+      <section class="card" id="fassungen">
+        <h2>Festgehaltene Fassungen</h2>
+        <table data-no-sort>
+          <thead><tr><th>Fassung</th><th class="num">Bilanzsumme</th><th class="num">Jahresergebnis</th><th>Festgehalten</th><th>Aktion</th></tr></thead>
+          <tbody>
+            {% for item in versions %}
+              <tr>
+                <td>{{ item.version }}{% if item.status == "uebermittelt" %} <span class="badge badge-success">übermittelt</span>{% endif %}</td>
+                <td class="num">{{ item.calculation["values"].get("bs.ass", "0") | betrag }}</td>
+                <td class="num">{{ item.calculation["values"]["is.netIncome"] | betrag }}</td>
+                <td>{{ item.created_at | datum_zeit }} ({{ item.created_by }})</td>
+                <td>
+                  {% if item.status != "uebermittelt" and not loop.first %}<span class="muted">ersetzt</span>
+                  {% elif eric_available %}<a class="button-secondary btn-sm" href="{{ url_for('main.e_balance_elster_send_page', e_balance_sheet_id=item.id) }}">{{ "Protokoll ansehen" if item.status == "uebermittelt" else "Prüfen und senden" }}</a>
+                  {% else %}<span class="muted">ERiC ist nicht eingerichtet</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if proposal.latest_status == "uebermittelt" %}
+          <p class="muted">Berichtigungen einer übermittelten E-Bilanz bildet OpenBuchhaltung nicht ab.</p>
+        {% elif not proposal.fiscal_year_closed %}
+          <p class="muted">Verbindlich senden geht erst, wenn das Wirtschaftsjahr unter <a href="{{ url_for('main.periods_page', company_id=selected_company_id) }}">Perioden</a> abgeschlossen ist.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    <section class="card" id="pruefung">
+      <h2>Prüfung</h2>
+      {% if problems %}
+        <p><span class="badge badge-danger">noch nicht vollständig</span> Das steht dem Festhalten im Weg:</p>
+        <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+      {% else %}
+        <p><span class="badge badge-success">stimmt überein</span> Alle Konten sind zugeordnet. Bilanzsumme und Ergebnis passen auf den Cent zur Buchhaltung.</p>
+      {% endif %}
+      {% for note in notes %}<p class="callout">{{ note }}</p>{% endfor %}
+    </section>
+
+    {% if proposal.accounts %}
+      {% set open_accounts = proposal.accounts | rejectattr("position") | list %}
+      <details class="card" id="konten"{% if open_accounts or selected_account_id %} open{% endif %}>
+        <summary>Kontenzuordnung <span class="summary-hint">{{ proposal.accounts | length }} Konten mit Saldo{% if open_accounts %}, {{ open_accounts | length }} ohne Position{% endif %}</span></summary>
+        <p>Der Vorschlag richtet sich nach der Kontonummer im {{ proposal.charts[values.chart] }}, nicht nach dem Namen. Haben Sie eine Nummer anders belegt, ordnen Sie das Konto selbst zu.</p>
+        <form method="post" action="{{ url_for('main.e_balance_account_position_action') }}" id="zuordnen">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+          <input type="hidden" name="fiscal_year_id" value="{{ fiscal_year_id }}" />
+          <input type="hidden" name="chart" value="{{ values.chart }}" />
+          <input type="hidden" name="legal_form" value="{{ values.legal_form }}" />
+          <input type="hidden" name="founded" value="{{ '1' if values.founded else '' }}" />
+          <div class="form-grid">
+            <div class="field">
+              <label for="account_id">Konto</label>
+              <select id="account_id" name="account_id" required>
+                <option value="">Bitte wählen</option>
+                {% for row in proposal.accounts %}<option value="{{ row.account_id }}"{% if row.account_id == selected_account_id %} selected{% endif %}>{{ row.code }} {{ row.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="position">Position der E-Bilanz</label>
+              <select id="position" name="position">
+                <option value="">Vorschlag verwenden</option>
+                {% for group in positions | groupby("section") %}
+                  <optgroup label="{{ group.grouper }}">
+                    {% for item in group.list %}<option value="{{ item.position }}">{{ item.label }}{% if item.parent_label %} ({{ item.parent_label }}){% endif %}</option>{% endfor %}
+                  </optgroup>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="side">Gilt bei Saldo im</label>
+              <select id="side" name="side">
+                <option value="">Soll und Haben</option>
+                <option value="debit">Soll</option>
+                <option value="credit">Haben</option>
+              </select>
+              <small class="muted">Nur bei Bilanzkonten</small>
+            </div>
+          </div>
+          <button type="submit" class="secondary">Zuordnung speichern</button>
+        </form>
+        <table style="margin-top:1rem;">
+          <thead><tr><th>Konto</th><th>Bezeichnung</th><th class="num">Saldo in Euro</th><th>Position der E-Bilanz</th></tr></thead>
+          <tbody>
+            {% for row in open_accounts + (proposal.accounts | selectattr("position") | list) %}
+              <tr>
+                <td><a href="{{ url_for('main.e_balance_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, chart=values.chart, legal_form=values.legal_form or none, account_id=row.account_id, _anchor='konten') }}" title="Zuordnung ändern">{{ row.code }}</a></td>
+                <td>{{ row.name }}</td>
+                <td class="num">{{ row.balance | replace("-", "") | betrag }} {{ "H" if row.balance.startswith("-") else "S" }}</td>
+                <td>{% if row.position %}{{ row.position_label }}{% if row.custom %} <span class="badge">eigene Zuordnung</span>{% endif %}{% else %}<span class="badge badge-danger">fehlt</span> {{ row.reason }}{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </details>
+    {% endif %}
+
+    {% if tables and values.chart %}
+      <details class="card" id="werte"{% if checked %} open{% endif %}>
+        <summary>Bilanz und Gewinn- und Verlustrechnung <span class="summary-hint">so, wie sie gesendet würden</span></summary>
+        {% include "_ebilanz_werte.html" %}
+      </details>
+    {% endif %}
+
+    {% if values.chart %}
+      <form method="post" action="{{ url_for('main.e_balance_page') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <input type="hidden" name="fiscal_year_id" value="{{ fiscal_year_id }}" />
+        <input type="hidden" name="basis" value="1" />
+        <input type="hidden" name="chart" value="{{ values.chart }}" />
+        <input type="hidden" name="legal_form" value="{{ values.legal_form }}" />
+        <input type="hidden" name="founded" value="{{ '1' if values.founded else '' }}" />
+
+        <section class="card">
+          <h2>Eigenkapital</h2>
+          {% if proposal.inputs_from_version %}
+            <p>Diese Angaben und der Anlagenspiegel stammen aus Fassung {{ proposal.inputs_from_version }}. <a href="{{ url_for('main.e_balance_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, from_books=1) }}">Neu aus der Buchhaltung vorschlagen</a></p>
+          {% else %}
+            <p>Vorgeschlagen aus den Buchungen auf Eigenkapitalkonten. Eigenkapital am Jahresende minus Vorjahr plus Ausschüttungen minus Einlagen muss das Jahresergebnis ergeben.</p>
+          {% endif %}
+          <div class="form-grid">
+            {% for key, label, hint in [
+              ("previous_equity", "Eigenkapital am Ende des Vorjahres", "Laut Vorjahresbilanz, mit Minus bei Überschuldung"),
+              ("distributions", "Ausschüttungen in diesem Jahr", "Brutto, 0 wenn es keine gab"),
+              ("contributions", "Einlagen in diesem Jahr", "Auch Kapitalerhöhungen, 0 wenn es keine gab"),
+            ] %}
+              <div class="field">
+                <label for="{{ key }}">{{ label }}</label>
+                <input id="{{ key }}" name="{{ key }}" inputmode="decimal" value="{{ values[key] }}" required />
+                <small class="muted">{{ hint }}</small>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+
+        <details class="card" id="anlagenspiegel">
+          <summary>Anlagenspiegel <span class="summary-hint">{{ values.asset_schedule | length or "keine" }} Position{{ "" if values.asset_schedule | length == 1 else "en" }}</span></summary>
+          <p>Vorgeschlagen aus der Anlagenbuchhaltung, sonst aus den Bewegungen der Konten. Ohne Anlagenbuchhaltung sind meist nur Buchwerte bekannt; tragen Sie dann Anschaffungskosten und Abschreibungen bis Jahresbeginn nach.</p>
+          {% for item in values.asset_schedule + [{}] %}
+            {% set number = loop.index %}
+            <fieldset>
+              <legend>{{ "Anlageposition " ~ number if item else "Weitere Anlageposition" }}</legend>
+              <div class="field">
+                <label for="asset-position-{{ number }}">Position</label>
+                <select id="asset-position-{{ number }}" name="asset-position">
+                  <option value="">{{ "Entfernen" if item else "Keine" }}</option>
+                  {% for position in asset_positions %}<option value="{{ position.position }}"{% if position.position == item.position %} selected{% endif %}>{{ position.label }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="form-grid">
+                {% for key, label in asset_field_labels.items() %}
+                  <div class="field">
+                    <label for="asset-{{ key }}-{{ number }}">{{ label }}</label>
+                    <input id="asset-{{ key }}-{{ number }}" name="asset-{{ key }}" inputmode="decimal" value="{{ item[key] or '' }}" />
+                  </div>
+                {% endfor %}
+              </div>
+            </fieldset>
+          {% endfor %}
+        </details>
+
+        <section class="card">
+          <h2>Sonderfälle</h2>
+          <p>Trifft einer dieser Fälle zu, kreuzen Sie ihn an. Die E-Bilanz geht dann nur mit einem anderen Programm oder über Ihre Steuerberatung.</p>
+          {% for key, label in special_cases.items() %}
+            <div><label class="check"><input type="checkbox" name="special_case" value="{{ key }}"{% if key in values.special_cases %} checked{% endif %} /> {{ label }}</label></div>
+          {% endfor %}
+        </section>
+
+        <section class="card">
+          {% if proposal.latest_status == "uebermittelt" %}
+            <button type="submit" name="action" value="preview" class="secondary">Berechnen</button>
+          {% else %}
+            <label class="check"><input type="checkbox" name="confirmed" value="1" /> Ich habe Bilanz, Gewinn- und Verlustrechnung und Angaben geprüft, und keiner der Sonderfälle trifft zu.</label>
+            <p>
+              <button type="submit" name="action" value="preview" class="secondary">Berechnen</button>
+              <button type="submit" name="action" value="save">Festhalten</button>
+            </p>
+            <p class="muted">Festhalten sendet nichts. Prüfen und senden können Sie danach.</p>
+          {% endif %}
+        </section>
+      </form>
+    {% endif %}
+  {% endif %}
+{% endblock %}

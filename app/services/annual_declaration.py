@@ -46,10 +46,12 @@ class DeclarationKind:
     # Kennung des Vordrucks; Schätzungen ohne diese Angaben sind nicht sendbar.
     form: str
     name: str
+    # Hinweis für nicht abgebildete Fälle, wenn Mein ELSTER die Meldung nicht anbietet.
+    elsewhere: str | None = None
 
     @property
     def use_mein_elster(self) -> str:
-        return f"Bitte geben Sie diese {self.name} in Mein ELSTER ab."
+        return self.elsewhere or f"Bitte geben Sie diese {self.name} in Mein ELSTER ab."
 
 
 def parse_legal_form(values: Mapping[str, object], kind: DeclarationKind) -> str:

@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: E-Bilanz
+- **Neu:** GmbH, UG, AG und SE können die E-Bilanz (§ 5b EStG) für Wirtschaftsjahre mit Beginn 2025 (Taxonomie 6.8) und
+  2026 (Taxonomie 6.9) erstellen, festhalten, mit ERiC prüfen, als Test senden und verbindlich an das Finanzamt
+  übermitteln (Steuern & Berichte → „E-Bilanz“, REST `/e-balance-sheets` und `/elster/ebilanz/…`, MCP
+  `get_e_balance_sheet_proposal`, `preview_e_balance_sheet`, `create_e_balance_sheet`, `list_e_balance_sheets`,
+  `get_e_balance_sheet`, `list_e_balance_positions`, `set_e_balance_account_position`,
+  `preflight_e_balance_sheet_elster`, `submit_e_balance_sheet_elster`). Transferticket und Protokoll werden gespeichert.
+  Migration 0080, ADR-015.
+- **Neu:** Zuordnung aller Konten des SKR03 und SKR04 zu den Positionen der E-Bilanz, je Gesellschaft änderbar. Konten mit
+  Saldo ohne Position werden einzeln genannt und verhindern das Festhalten.
+- **Neu:** Die E-Bilanz enthält Bilanz, Gewinn- und Verlustrechnung, Ergebnisverwendung, Betriebsvermögensvergleich,
+  Anlagenspiegel und Kontennachweis. Sie muss auf den Cent mit Bilanz und GuV der Buchhaltung übereinstimmen.
+- **Hinweis:** Verbindlich senden geht erst nach dem Jahresabschluss. Abweichende Steuerbilanz, Umsatzkostenverfahren,
+  Branchentaxonomien, Berichtigungen und Eröffnungsbilanzen sind nicht abgebildet.
+
 ### ELSTER: Körperschaftsteuererklärung
 - **Neu:** GmbH, UG, AG und SE können die Körperschaftsteuererklärung (2022 bis 2025) mit den Anlagen GK, ZVE, Z,
   Verluste und WA sowie KSt 1 F ausfüllen, berechnen, festhalten, mit ERiC prüfen, als Test senden und verbindlich an
