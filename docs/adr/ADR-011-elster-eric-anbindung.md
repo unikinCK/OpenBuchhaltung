@@ -59,6 +59,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    Bescheid; das stimmt für alle Länderformate und deckt sich mit `EricMakeElsterStnr`. Eine schon 13-stellige
    Angabe wird übernommen. Die Bundesfinanzamtsnummer ist zugleich der Empfänger.
 5. **Testmerker nach Umgebung.** `ELSTER_ENVIRONMENT=test` setzt den Testmerker, `production` nicht.
+   Auch eine Instanz im Echtbetrieb kann auf ausdrücklichen Wunsch einen Testfall senden („Als Test senden“, REST/MCP
+   `environment=test`); umgekehrt gibt eine Testinstanz nie eine echte Meldung ab.
 6. **Preflight prüft mit ERiC.** Ist ERiC eingebunden, prüft der Preflight den Datensatz lokal (ohne Senden) und
    meldet Fehler der Plausibilitätsprüfung feldgenau. Dafür reichen Hersteller-ID und Bibliothek; zum Senden
    braucht es zusätzlich Zertifikat und PIN (`ELSTER_CERTIFICATE_PATH`, `ELSTER_CERTIFICATE_PIN`).

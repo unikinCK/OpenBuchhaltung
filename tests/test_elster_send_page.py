@@ -117,6 +117,42 @@ def test_production_send_happens_once(tmp_path: Path) -> None:
     assert ALREADY_FILED_MESSAGE in checked["errors"]
 
 
+def test_production_instance_can_send_a_test_first(tmp_path: Path) -> None:
+    app, client, vat_return_id = _setup(tmp_path, environment="production")
+    url = f"/ustva/{vat_return_id}/elster-senden"
+    assert "Als Test senden</button>" in _text(client.get(url))
+
+    sent = _send(client, vat_return_id, "test")
+    assert "Beim Finanzamt gilt sie nicht als abgegeben" in sent
+    tested = ("test", "eric", "transmitted")
+    assert _state(app, vat_return_id) == ("erstellt", [tested])
+    with app.extensions["db_session_factory"]() as db:
+        company_id = db.get(VatReturn, vat_return_id).company_id
+        payload = list_elster_submissions(session=db, company_id=company_id)[0].payload_xml
+    assert "<Testmerker>700000004</Testmerker>" in payload
+
+    # Der Test verhindert die Abgabe nicht, und nach der Abgabe entfällt er.
+    assert "Verbindlich an das Finanzamt senden</button>" in sent
+    filed = _send(client, vat_return_id, "production")
+    assert "Das Finanzamt hat die Meldung erhalten" in filed
+    assert "Als Test senden</button>" not in filed
+    status, submissions = _state(app, vat_return_id)
+    assert status == "uebermittelt"
+    assert sorted(submissions) == [("production", "eric", "transmitted"), tested]
+
+
+def test_no_test_button_without_certificate_or_role(tmp_path: Path) -> None:
+    app, client, vat_return_id = _setup(tmp_path, environment="production", role="Pruefer")
+    url = f"/ustva/{vat_return_id}/elster-senden"
+    assert "Als Test senden</button>" not in _text(client.get(url))
+    with app.extensions["db_session_factory"]() as db:
+        db.query(User).filter_by(username="anna").one().role = "Buchhalter"
+        db.commit()
+    assert "Als Test senden</button>" in _text(client.get(url))
+    app.config["ELSTER_CERTIFICATE_PATH"] = None
+    assert "Als Test senden</button>" not in _text(client.get(url))
+
+
 def test_test_instance_never_files_for_real(tmp_path: Path) -> None:
     app, _, vat_return_id = _setup(tmp_path)
     with app.extensions["db_session_factory"]() as db:

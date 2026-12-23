@@ -110,7 +110,8 @@ Wichtig zur Einordnung:
   und je Gesellschaft ELSTER-Zertifikat und PIN (Firmendaten, verschlüsselt). Jeder Benutzer bestätigt vorher die
   Hinweise zu Datenschutz und Protokolldateien (Umsatzsteuer → ELSTER-Hinweise).
   Prüfen und Senden geht in der Oberfläche (Umsatzsteuer → „Mit ELSTER prüfen und senden“), per REST und MCP; echte
-  Meldungen nur mit `ELSTER_ENVIRONMENT=production` und je Meldung einmal. Das gilt auch für die
+  Meldungen nur mit `ELSTER_ENVIRONMENT=production` und je Meldung einmal. „Als Test senden“ prüft dort die
+  Übermittlung mit Testmerker, ohne etwas abzugeben. Das gilt auch für die
   USt-Jahreserklärung (2023 bis 2026); dort geben Sie das Vorauszahlungssoll selbst an.
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung

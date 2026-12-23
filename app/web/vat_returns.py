@@ -427,6 +427,12 @@ def elster_send_page(vat_return_id: int):
             certificate_missing=not readiness["certificate_exists"],
             certificate_name=readiness["certificate_alias"] or "Zertifikat der Instanz",
             can_send=result["ok"] and validation.get("status") == "validated",
+            # Der Testversand braucht nur einen gültigen Datensatz und ein Zertifikat, nicht das
+            # Ende des Jahres. Nach der Abgabe hätte er keinen Zweck mehr.
+            can_test=environment == "production"
+            and validation.get("status") == "validated"
+            and readiness["eric_transport_available"]
+            and already_sent is None,
             can_write=user is None or user["role"] in WRITE_ROLES,
             already_sent=already_sent,
             annual=result.get("annual"),
@@ -465,6 +471,9 @@ def elster_send_action(vat_return_id: int):
         if request.form.get("confirmed") != "1":
             flash("Bitte bestätigen Sie das Senden.", "error")
             return page
+        if request.form.get("environment") == "test":
+            # Mit Testmerker geht es auch im Echtbetrieb; eine Abgabe wird daraus nie.
+            environment = "test"
         if request.form.get("environment") != environment:
             # Bestätigt wurde Test oder Echtbetrieb; dazwischen darf nichts wechseln.
             flash("Die ELSTER-Umgebung hat sich geändert. Bitte erneut bestätigen.", "error")

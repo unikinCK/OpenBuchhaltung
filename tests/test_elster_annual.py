@@ -283,6 +283,21 @@ class _Day(date):
         return cls.current
 
 
+def test_running_year_can_be_tested_but_not_filed(tmp_path: Path, monkeypatch) -> None:
+    app, client, vat_return_id = _setup(tmp_path, environment="production", period="2026")
+    monkeypatch.setattr(elster_service, "date", _Day)
+    monkeypatch.setattr(_Day, "current", date(2026, 12, 31))
+    url = f"/ustva/{vat_return_id}/elster-senden"
+    assert "Als Test senden</button>" not in _text(client.get(url, query_string=RULE))
+
+    inputs = {**RULE, "advance_payments": "1.234,50"}
+    page = _text(client.get(url, query_string=inputs))
+    assert "Als Test senden</button>" in page
+    assert "Verbindlich an das Finanzamt senden</button>" not in page
+    assert "gilt sie nicht als abgegeben" in _send(client, vat_return_id, "test", **inputs)
+    assert _state(app, vat_return_id) == ("erstellt", [("test", "eric", "transmitted")])
+
+
 def test_filing_waits_for_the_end_of_the_year(tmp_path: Path, monkeypatch) -> None:
     app, _client, vat_return_id = _setup(tmp_path, environment="production", period="2026")
     monkeypatch.setattr(elster_service, "date", _Day)
