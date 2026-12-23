@@ -1,0 +1,22 @@
+{% extends "elster_senden.html" %}
+
+{% block values %}
+  <section class="card">
+    <h2>Angaben an das Finanzamt{% if record.version > 1 %} (Fassung {{ record.version }}){% endif %}</h2>
+    <table data-no-sort>
+      <thead><tr><th>Angabe</th><th class="num">Wert</th></tr></thead>
+      <tbody>
+        {% for label, value, is_amount in rows %}<tr><td>{{ label }}</td><td class="num">{{ value }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">ELSTER erhält volle Euro. Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+    {% if inputs.donations %}
+      <h3>Spenden</h3>
+      <ul>{% for item in inputs.donations %}<li>{{ item.recipient }}{% if item.abroad %} (EU-/EWR-Ausland){% endif %}: {{ item.amount | betrag }} €</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>Probeberechnung</h2>
+    {% with preview = calculation %}{% include "_gewst_probe.html" %}{% endwith %}
+  </section>
+{% endblock %}

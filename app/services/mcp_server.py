@@ -27,6 +27,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.services.tool_titles import tool_title
+from app.services.trade_tax import FINANCING_ITEMS, LEGAL_FORMS, SPECIAL_CASES
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "openbuchhaltung"
@@ -210,6 +211,113 @@ def _annual_input_properties() -> dict[str, object]:
                 "Vorsteuerabzug, z. B. § 4 Nr. 12."
             ),
         },
+    }
+
+
+def _trade_tax_scope_properties() -> dict[str, Any]:
+    return {
+        "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+        "year": {"type": "integer", "description": "Endjahr des Wirtschaftsjahres, z. B. 2025."},
+        "fiscal_year_id": {
+            "type": "integer",
+            "description": "Optional die eindeutige ID des Wirtschaftsjahres.",
+        },
+    }
+
+
+def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
+    """Angaben des Vordrucks GewSt 1 A (``app.services.trade_tax.TradeTaxInputs``)."""
+
+    def euro(description: str) -> dict[str, str]:
+        return {"type": "string", "description": f"{description}, in Euro, z. B. 1234.56."}
+
+    inputs = {
+        "legal_form": {"type": "string", "enum": list(LEGAL_FORMS)},
+        "business_purpose": {
+            "type": "string",
+            "maxLength": 25,
+            "description": "Gegenstand des Unternehmens.",
+        },
+        "municipality_postal_code": {
+            "type": "string",
+            "description": "Postleitzahl der einzigen Betriebsstätte.",
+        },
+        "municipality_city": {"type": "string", "description": "Ort der Betriebsstätte."},
+        "municipality_multiplier": {
+            "type": "string",
+            "description": "Hebesatz in Prozent, nur für die Probeberechnung.",
+        },
+        "net_income": euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
+        "income_tax_expense": euro(
+            "Körperschaftsteuer und Solidaritätszuschlag im Aufwand, Erstattung negativ"
+        ),
+        "trade_tax_expense": euro("Gewerbesteuer im Aufwand, Erstattung negativ"),
+        "other_non_deductible": euro("Weitere nicht abziehbare Aufwendungen ohne Spenden"),
+        "tax_free_income": euro("Steuerfreie Erträge und andere Abzüge"),
+        **{key: euro(f"{label}, voller Betrag") for key, label, _ in FINANCING_ITEMS},
+        "licence_fees_50a": euro("In licence_fees enthaltene Vergütungen nach § 50a EStG"),
+        "property_tax": euro("Als Betriebsausgabe erfasste Grundsteuer, erst ab 2025"),
+        "donations": {
+            "type": "array",
+            "description": "Spenden laut Bestätigung; sie erhöhen den Gewinn automatisch.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "recipient": {"type": "string"},
+                    "amount": {"type": "string"},
+                    "abroad": {"type": "boolean", "description": "Empfänger im EU-/EWR-Ausland."},
+                },
+                "required": ["recipient", "amount"],
+                "additionalProperties": False,
+            },
+        },
+        "revenue_and_wages": euro("Umsätze, Löhne und Gehälter für den Spendenhöchstbetrag"),
+        "loss_carryforward": euro("Zum Vorjahresende festgestellter Gewerbeverlust laut Bescheid"),
+        "donation_carryforward": euro("Zum Vorjahresende festgestellter Spendenvortrag"),
+        "prepayments": euro("Vorauszahlungen an die Gemeinde, nur für die Probeberechnung"),
+        "special_cases": {
+            "type": "array",
+            "items": {"type": "string", "enum": list(SPECIAL_CASES)},
+            "description": (
+                "Zutreffende Sonderfälle, leere Liste wenn keiner zutrifft; den Benutzer fragen. "
+                "Jeder Sonderfall wird abgelehnt: "
+                + "; ".join(f"{key} = {label}" for key, label in SPECIAL_CASES.items())
+            ),
+        },
+    }
+    properties: dict[str, Any] = {
+        **_trade_tax_scope_properties(),
+        "inputs": {
+            "type": "object",
+            "description": "Angaben des Benutzers; Beträge nie aus Kontennamen ableiten.",
+            "properties": inputs,
+            "required": [
+                "legal_form",
+                "business_purpose",
+                "municipality_postal_code",
+                "municipality_city",
+                "municipality_multiplier",
+                "net_income",
+                "income_tax_expense",
+                "trade_tax_expense",
+                "special_cases",
+            ],
+            "additionalProperties": False,
+        },
+    }
+    required = ["company_id", "inputs"]
+    if confirm:
+        properties["confirmed"] = {
+            "type": "boolean",
+            "description": "true erst, wenn der Benutzer alle Angaben bestätigt hat.",
+        }
+        required.append("confirmed")
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "anyOf": [{"required": ["year"]}, {"required": ["fiscal_year_id"]}],
+        "additionalProperties": False,
     }
 
 
@@ -6110,6 +6218,48 @@ TOOLS: list[ToolSpec] = [
         arg_location="query",
     ),
     ToolSpec(
+        name="get_trade_tax_declaration_proposal",
+        description=(
+            "Bereitet die Gewerbesteuererklärung eines Wirtschaftsjahres vor: Jahresergebnis laut "
+            "GuV, Anschrift oder die zuletzt festgehaltenen Angaben. Nur ein Vorschlag; Steuern im "
+            "Aufwand, Zinsen, Mieten usw. nennt der Benutzer."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": _trade_tax_scope_properties(),
+            "required": ["company_id"],
+            "anyOf": [{"required": ["year"]}, {"required": ["fiscal_year_id"]}],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/income-tax-returns/trade-tax-declaration",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="preview_trade_tax_declaration",
+        description=(
+            "Rechnet die Gewerbesteuererklärung einer Kapitalgesellschaft mit einer Gemeinde zur "
+            "Probe (§ 8 Nr. 1, § 9, § 10a GewStG), ohne etwas zu speichern."
+        ),
+        input_schema=_trade_tax_declaration_schema(confirm=False),
+        http_method="POST",
+        path="/income-tax-returns/trade-tax-declaration/preview",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="create_trade_tax_declaration",
+        description=(
+            "Hält die Gewerbesteuererklärung mit den Angaben des amtlichen Vordrucks fest; bis zur "
+            "Abgabe ersetzt eine neue Fassung die alte. Vorher preview_trade_tax_declaration "
+            "zeigen und alle Angaben vom Benutzer bestätigen lassen. Senden: "
+            "preflight_trade_tax_return_elster."
+        ),
+        input_schema=_trade_tax_declaration_schema(confirm=True),
+        http_method="POST",
+        path="/income-tax-returns/trade-tax-declaration",
+        arg_location="json",
+    ),
+    ToolSpec(
         name="list_elster_submissions",
         description="Listet ELSTER-Test-/Übermittlungsprotokolle einer Gesellschaft.",
         input_schema={
@@ -6127,6 +6277,10 @@ TOOLS: list[ToolSpec] = [
                 "wage_tax_return_id": {
                     "type": "integer",
                     "description": "Optional: nur Protokolle dieser Lohnsteuer-Anmeldung.",
+                },
+                "income_tax_return_id": {
+                    "type": "integer",
+                    "description": "Optional: nur Protokolle dieser Gewerbesteuererklärung.",
                 },
                 "status": {
                     "type": "string",
@@ -6577,6 +6731,34 @@ TOOLS: list[ToolSpec] = [
         ),
         http_method="POST",
         path="/elster/lsta/preflight",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="submit_trade_tax_return_elster",
+        description=(
+            "Übermittelt eine festgehaltene Gewerbesteuererklärung über ELSTER an das Finanzamt. "
+            "environment=production ist verbindlich und je Jahr nur einmal möglich: vorher "
+            "preflight_trade_tax_return_elster aufrufen und die Werte vom Benutzer ausdrücklich "
+            "bestätigen lassen. Eine Berichtigung geht nur in Mein ELSTER."
+        ),
+        input_schema=_return_elster_schema(
+            "income_tax_return_id", "create_trade_tax_declaration oder list_income_tax_returns"
+        ),
+        http_method="POST",
+        path="/elster/gewst/submit",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="preflight_trade_tax_return_elster",
+        description=(
+            "Prüft eine festgehaltene Gewerbesteuererklärung, ohne zu senden. Mit transport=eric "
+            "prüft ERiC den amtlichen Datensatz."
+        ),
+        input_schema=_return_elster_schema(
+            "income_tax_return_id", "create_trade_tax_declaration oder list_income_tax_returns"
+        ),
+        http_method="POST",
+        path="/elster/gewst/preflight",
         arg_location="json",
     ),
     ToolSpec(

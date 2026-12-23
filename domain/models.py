@@ -1719,14 +1719,15 @@ class ElsterSubmission(Base):
     __tablename__ = "elster_submission"
     __table_args__ = (
         CheckConstraint(
-            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta')",
+            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta', 'gewst')",
             name="ck_elster_submission_procedure_known",
         ),
         # Genau eine Meldung je Übermittlung.
         CheckConstraint(
             "(CASE WHEN vat_return_id IS NULL THEN 0 ELSE 1 END)"
             " + (CASE WHEN zm_return_id IS NULL THEN 0 ELSE 1 END)"
-            " + (CASE WHEN wage_tax_return_id IS NULL THEN 0 ELSE 1 END) = 1",
+            " + (CASE WHEN wage_tax_return_id IS NULL THEN 0 ELSE 1 END)"
+            " + (CASE WHEN income_tax_return_id IS NULL THEN 0 ELSE 1 END) = 1",
             name="ck_elster_submission_one_declaration",
         ),
         CheckConstraint(
@@ -1758,6 +1759,9 @@ class ElsterSubmission(Base):
     wage_tax_return_id: Mapped[int | None] = mapped_column(
         ForeignKey("wage_tax_return.id", ondelete="CASCADE"), index=True
     )
+    income_tax_return_id: Mapped[int | None] = mapped_column(
+        ForeignKey("income_tax_return.id", ondelete="CASCADE"), index=True
+    )
     procedure: Mapped[str] = mapped_column(String(20), nullable=False, default="ustva")
     environment: Mapped[str] = mapped_column(String(20), nullable=False, default="test")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="created")
@@ -1782,10 +1786,15 @@ class ElsterSubmission(Base):
     wage_tax_return: Mapped[WageTaxReturn | None] = relationship(
         back_populates="elster_submissions"
     )
+    income_tax_return: Mapped[IncomeTaxReturn | None] = relationship(
+        back_populates="elster_submissions"
+    )
 
     @property
     def period_label(self) -> str:
-        return (self.vat_return or self.zm_return or self.wage_tax_return).period_label
+        return (
+            self.vat_return or self.zm_return or self.wage_tax_return or self.income_tax_return
+        ).period_label
 
 
 class IncomeTaxReturn(Base):
@@ -1798,6 +1807,7 @@ class IncomeTaxReturn(Base):
             "tax_type",
             "declaration_type",
             "period_label",
+            "version",
             name="uq_income_tax_return_scope",
         ),
         CheckConstraint(
@@ -1812,6 +1822,7 @@ class IncomeTaxReturn(Base):
             "status IN ('erstellt', 'uebermittelt')",
             name="ck_income_tax_return_status_known",
         ),
+        CheckConstraint("version >= 1", name="ck_income_tax_return_version_positive"),
         CheckConstraint("date_from <= date_to", name="ck_income_tax_return_date_range"),
     )
 
@@ -1830,6 +1841,8 @@ class IncomeTaxReturn(Base):
     period_label: Mapped[str] = mapped_column(String(20), nullable=False)
     date_from: Mapped[date] = mapped_column(Date, nullable=False)
     date_to: Mapped[date] = mapped_column(Date, nullable=False)
+    # Bis zur Abgabe ersetzt eine neue Fassung der Erklärung die alte.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     calculation: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="erstellt")
     created_at: Mapped[datetime] = mapped_column(
@@ -1840,6 +1853,9 @@ class IncomeTaxReturn(Base):
     company: Mapped[Company] = relationship(back_populates="income_tax_returns")
     fiscal_year: Mapped[FiscalYear | None] = relationship(
         back_populates="income_tax_returns"
+    )
+    elster_submissions: Mapped[list[ElsterSubmission]] = relationship(
+        back_populates="income_tax_return", cascade="all, delete-orphan"
     )
 
 

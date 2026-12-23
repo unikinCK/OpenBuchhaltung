@@ -121,6 +121,23 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
      überschneidende Zeiträume verhindern sie.
    - Regeln aus der Jahresdokumentation, die am Zeitraum (Vorjahr, Folgejahr) oder am Land hängen
      (Kirchensteuer-Kennzahlen, Kammerbeiträge), prüft schon der Bau des Datensatzes mit verständlicher Meldung.
+15. **Gewerbesteuererklärung** (Migration 0078). `app.services.elster_gewst_xml` baut den Datensatz (Verfahren
+   `ElsterErklaerung`, Datenart `GewSt`, Version je Jahr, 2022 bis 2025) aus dem Snapshot in `income_tax_return`.
+   Vorsatz und Umschlag teilt er mit der USt-Jahreserklärung (`elster_declaration_xml`), die Gewinnermittlung
+   (`tax_profit`) ist für die Körperschaftsteuer mitgedacht.
+   - ELSTER erhält Rohbeträge. Freibetrag, Verlustabzug und Messbetrag setzt das Finanzamt fest; `trade_tax` rechnet
+     sie nur zur Probe (§§ 8, 9, 10a, 11 GewStG).
+   - Die Buchhaltung kennt nur das Jahresergebnis. Steuern im Aufwand, Finanzierungskosten, Spenden und festgestellte
+     Vorträge gibt der Benutzer an und bestätigt sie; aus Kontennamen wird nichts abgeleitet.
+   - Zeile „Gewinn aus Gewerbebetrieb“ ist der Jahresüberschuss zuzüglich Körperschaftsteuer, Solidaritätszuschlag,
+     Gewerbesteuer, weiterer nicht abziehbarer Aufwendungen und Spenden, abzüglich steuerfreier Erträge (Schema
+     R 7.1 KStR). Der Spendenabzug folgt als Kürzung nach § 9 Nr. 5 GewStG.
+   - Gerundet wird auf volle Euro zugunsten des Unternehmens: Gewinn und Hinzurechnungen ab, Kürzungen auf.
+   - Die Angaben stehen zusätzlich im Feld `calculation` (`declaration`). Die Schätzung mit Summen behält Form und
+     Verträge, lässt sich aber nicht senden. Snapshots haben Fassungen; abgegeben wird nur die neueste, nach Ende des
+     Kalenderjahres und nur bei unverändertem Jahresergebnis.
+   - Sonderfälle fragt das Formular ausdrücklich ab, und jeder führt zur Ablehnung. Ein Kennzeichen für berichtigte
+     Erklärungen enthält die Datenart nicht. Grundbesitz bis 2024 bräuchte Einheitswert und Aktenzeichen.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -135,7 +152,7 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
 - Eine Lohnsteuer-Anmeldung mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der ELSTER-Server am
   23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
-  der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
+  der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte:
   - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden, sobald freigegeben.
@@ -147,6 +164,7 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
     Abgabe, Zweimonatsmeldung.
   - Lohnsteuer-Anmeldung: nicht berechnete Kennzahlen (ADR-013), Verrechnungswunsch, Widerruf des Lastschriftmandats
     und ergänzende Angaben (Kz 29, 26, 23), eigene Steuernummer oder mehrere Betriebsstätten.
+  - Gewerbesteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`GewStZ`), Einheitswert bis 2024.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

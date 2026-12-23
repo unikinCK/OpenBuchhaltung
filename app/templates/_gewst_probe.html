@@ -1,0 +1,18 @@
+{# Probeberechnung; ``preview`` ist das Ergebnis von ``compute_trade_tax_declaration``. #}
+{% set result = preview.declaration.result %}
+<table data-no-sort>
+  <thead><tr><th>Position</th><th class="num">Betrag</th></tr></thead>
+  <tbody>
+    <tr><td>Gewinn aus Gewerbebetrieb, vor Spendenabzug</td><td class="num">{{ result.profit | betrag }}</td></tr>
+    <tr><td>Hinzurechnung nach § 8 Nr. 1 GewStG: ¼ von ({{ result.financing_total | betrag }} − {{ result.financing_allowance | betrag }} Freibetrag)</td><td class="num">{{ result.financing_addition | betrag }}</td></tr>
+    <tr><td>Kürzung für Grundsteuer</td><td class="num">{% if result.property_tax_reduction | float %}−{% endif %}{{ result.property_tax_reduction | betrag }}</td></tr>
+    <tr><td>Kürzung für Spenden</td><td class="num">{% if result.donation_reduction | float %}−{% endif %}{{ result.donation_reduction | betrag }}</td></tr>
+    <tr><td>Gewerbeertrag vor Verlustabzug</td><td class="num">{{ result.income_before_loss | betrag }}</td></tr>
+    <tr><td>Verlustabzug nach § 10a GewStG</td><td class="num">{% if result.loss_used | float %}−{% endif %}{{ result.loss_used | betrag }}</td></tr>
+    {% for row in preview.calculation.rows if row.code in ["rounded_trade_income", "tax_base_amount", "trade_tax", "prepayments", "payable"] %}
+      <tr{% if row.code == "payable" %} style="font-weight:bold;"{% endif %}><td>{{ row.label }}{% if row.code == "trade_tax" %} (Hebesatz {{ preview.calculation.rates.municipality_multiplier_percent | betrag }} %){% endif %}</td><td class="num">{{ row.amount | betrag }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% for warning in preview.warnings %}<p class="callout" style="margin-top:1rem;">{{ warning }}</p>{% endfor %}
+<p class="muted">Freibetrag, Verlustabzug und Messbetrag setzt das Finanzamt fest, die Gewerbesteuer die Gemeinde.</p>

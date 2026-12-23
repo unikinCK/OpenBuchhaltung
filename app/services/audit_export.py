@@ -194,7 +194,10 @@ TABLE_DESCRIPTIONS = {
         "Festgehaltene Lohnsteuer-Anmeldungen mit Kennzahlen, Fassung (correction_number), "
         "Kennzeichen der Berichtigung (is_correction) und Lohnläufen."
     ),
-    "income_tax_returns": "Festgehaltene Körperschaft- und Gewerbesteuerberechnungen.",
+    "income_tax_returns": (
+        "Festgehaltene Körperschaft- und Gewerbesteuerberechnungen und die Angaben der "
+        "Gewerbesteuererklärung je Fassung (version)."
+    ),
     "elster_submissions": "ELSTER-Nutzdaten und Übermittlungsprotokolle.",
     "audit_log": "Gesellschaftsbezogene Ausschnitte des verketteten Audit-Logs.",
     "account_history": (

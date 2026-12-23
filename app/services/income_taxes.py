@@ -214,7 +214,7 @@ def compute_income_tax_return(
             taxable_income=taxable_income, prepayments=paid
         )
     else:
-        result = _compute_trade_tax(
+        result = trade_tax_from_income(
             taxable_income=taxable_income,
             prepayments=paid,
             municipality_multiplier=municipality_multiplier,
@@ -304,11 +304,77 @@ def save_income_tax_return(
         trade_tax_allowance=trade_tax_allowance,
         include_closing_entries=include_closing_entries,
     )
+    return store_income_tax_return(
+        session=session,
+        company=company,
+        period=period,
+        tax_type=tax_type,
+        declaration_type=declaration_type,
+        calculation=calculation,
+        changed_by=changed_by,
+    )
+
+
+def lock_company_for_snapshot(session: Session, company_id: int) -> None:
+    """Festhalten läuft je Gesellschaft nacheinander, sonst gäbe es Fassungen doppelt."""
+    session.execute(
+        select(Company.id).where(Company.id == company_id).with_for_update(key_share=True)
+    )
+
+
+def income_tax_versions(
+    session: Session, company_id: int, tax_type: str, declaration_type: str, period_label: str
+) -> list[IncomeTaxReturn]:
+    """Alle Fassungen eines Zeitraums, die neueste zuerst."""
+    return list(
+        session.scalars(
+            select(IncomeTaxReturn)
+            .where(
+                IncomeTaxReturn.company_id == company_id,
+                IncomeTaxReturn.tax_type == tax_type,
+                IncomeTaxReturn.declaration_type == declaration_type,
+                IncomeTaxReturn.period_label == period_label,
+            )
+            .order_by(IncomeTaxReturn.version.desc())
+        )
+    )
+
+
+def filed_income_tax_return(
+    session: Session, company_id: int, tax_type: str, year: int
+) -> IncomeTaxReturn | None:
+    """Die für das Kalenderjahr (Erhebungs-/Veranlagungszeitraum) abgegebene Erklärung."""
+    return session.scalars(
+        select(IncomeTaxReturn)
+        .where(
+            IncomeTaxReturn.company_id == company_id,
+            IncomeTaxReturn.tax_type == tax_type,
+            IncomeTaxReturn.declaration_type == DECLARATION_TYPE_DECLARATION,
+            IncomeTaxReturn.status == "uebermittelt",
+            IncomeTaxReturn.date_to.between(date(year, 1, 1), date(year, 12, 31)),
+        )
+        .limit(1)
+    ).first()
+
+
+def store_income_tax_return(
+    *,
+    session: Session,
+    company: Company,
+    period: IncomeTaxPeriod,
+    tax_type: str,
+    declaration_type: str,
+    calculation: dict[str, object],
+    changed_by: str,
+    version: int = 1,
+) -> IncomeTaxReturn:
+    """Legt den Snapshot mit Audit-Eintrag an und schreibt ihn fest."""
     item = IncomeTaxReturn(
         tenant_id=company.tenant_id,
         company_id=company.id,
         fiscal_year_id=period.fiscal_year_id,
         tax_type=tax_type,
+        version=version,
         declaration_type=declaration_type,
         period_label=period.label,
         date_from=period.date_from,
@@ -332,6 +398,7 @@ def save_income_tax_return(
                 "tax_type": tax_type,
                 "declaration_type": declaration_type,
                 "period_label": period.label,
+                "version": version,
                 "fiscal_year_id": period.fiscal_year_id,
                 "calculation": calculation,
             },
@@ -401,13 +468,14 @@ def _compute_corporate_income_tax(
     }
 
 
-def _compute_trade_tax(
+def trade_tax_from_income(
     *,
     taxable_income: Decimal,
     prepayments: Decimal,
     municipality_multiplier: Decimal | str | int | None,
-    trade_tax_allowance: Decimal | str | int,
+    trade_tax_allowance: Decimal | str | int = ZERO,
 ) -> dict[str, object]:
+    """Messbetrag und Gewerbesteuer zum Gewerbeertrag nach Verlustabzug (§§ 11, 16 GewStG)."""
     multiplier = _decimal(municipality_multiplier if municipality_multiplier is not None else 400)
     allowance = _money(_decimal(trade_tax_allowance))
     if multiplier < ZERO:
