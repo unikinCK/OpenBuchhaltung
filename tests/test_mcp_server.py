@@ -117,6 +117,8 @@ EXPECTED_TOOL_NAMES = {
     "preview_wage_tax_return",
     "create_wage_tax_return",
     "list_wage_tax_returns",
+    "submit_wage_tax_return_elster",
+    "preflight_wage_tax_return_elster",
     "get_trial_balance",
     "get_dashboard",
     "get_income_statement",

@@ -12,7 +12,8 @@ from flask import current_app, flash, redirect, render_template, request, url_fo
 
 from app.auth import WRITE_ROLES, current_user
 from app.services.elster import (
-    ALREADY_FILED_MESSAGE,
+    ALREADY_FILED,
+    CORRECTION_NOTE,
     ELSTER_PROCEDURE_ZM,
     ElsterError,
     ElsterNoticeRequiredError,
@@ -114,6 +115,9 @@ def render_send_page(
     send_url: str,
     hidden_inputs: dict[str, str] | None = None,
     open_input: str | None = None,
+    back_url: str | None = None,
+    back_label: str = "Zurück zur Umsatzsteuer",
+    correction_note: str = CORRECTION_NOTE,
     **context,
 ):
     """Sendeseite zum Ergebnis des ERiC-Preflights.
@@ -127,11 +131,11 @@ def render_send_page(
     findings = validation.get("findings") or []
     already_sent = filed_submission(session, record)
     # Fehlendes Zertifikat und frühere Abgabe haben auf der Seite einen eigenen Platz.
-    own_place = {"ERiC transport is not configured.", ALREADY_FILED_MESSAGE}
     problems = [
         ELSTER_ERROR_TEXTS.get(error, error)
         for error in result["errors"]
-        if error not in own_place
+        if error != "ERiC transport is not configured."
+        and not error.startswith(ALREADY_FILED)
         and not (findings and error.startswith("ERiC-Prüfung fehlgeschlagen"))
     ] + findings
     if not readiness["eric_validation_available"]:
@@ -145,6 +149,12 @@ def render_send_page(
         display_name=display_name,
         recipient=recipient_name(procedure),
         send_url=send_url,
+        back_url=back_url
+        or url_for(
+            "main.vat_returns_page", company_id=record.company_id, period=record.period_label
+        ),
+        back_label=back_label,
+        correction_note=correction_note,
         environment=environment,
         production=environment == "production",
         validated=validation.get("status") == "validated",

@@ -112,6 +112,15 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    Datenartversion, Datensatz und Abgabehindernis. Prüfung, Versand, Einmaligkeit, Protokoll und Wiederholung sind für
    alle Meldungen derselbe Code, ebenso die Sendeseite (`app.web.elster_sending`, `elster_senden.html`). Eine
    Übermittlung verweist auf genau einen Snapshot.
+14. **Lohnsteuer-Anmeldung** (Migration 0077). `app.services.elster_lsta_xml` baut den Datensatz (Verfahren
+   `ElsterAnmeldung`, Datenart `LStA`, Version je Jahr, 2021 bis 2026) aus dem Snapshot in `wage_tax_return` (ADR-013).
+   - Kennzahl 10 ist eine eigene Angabe (`is_correction`), nicht die Nummer der Fassung: Vor der Abgabe ersetzt eine
+     neue Fassung die alte ohne Kennzahl 10, danach ist nur noch eine Berichtigung möglich. Sie enthält alle Werte neu;
+     eine weggefallene Kirchensteuer steht mit 0.
+   - Vor der Abgabe rechnet OpenBuchhaltung neu. Ungebuchte Lohnläufe im Zeitraum, geänderte Werte und
+     überschneidende Zeiträume verhindern sie.
+   - Regeln aus der Jahresdokumentation, die am Zeitraum (Vorjahr, Folgejahr) oder am Land hängen
+     (Kirchensteuer-Kennzahlen, Kammerbeiträge), prüft schon der Bau des Datensatzes mit verständlicher Meldung.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -123,18 +132,21 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   ELSTER-Testpostfach (macOS-Bibliothek).
 - Eine Zusammenfassende Meldung mit erfundenen Daten, Testzertifikat und Testmerker hat der ELSTER-Server am
   23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
+- Eine Lohnsteuer-Anmeldung mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der ELSTER-Server am
+  23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
-  der unterstützten Jahre (`USTVA_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
+  der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte:
-  - ERiC 45 (November-Release) für die UStVA 2027 einbinden, sobald freigegeben.
+  - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden, sobald freigegeben.
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - Berichtigte Voranmeldung (Kennzahl 10).
   - Automatischer Abruf des ELSTER-Postfachs und Erinnerung an offene Empfangsbestätigungen.
   - Zusammenfassende Meldung: berichtigte Meldung (Umfang der Zeilen klären), Anzeige und Widerruf der monatlichen
     Abgabe, Zweimonatsmeldung.
-  - Lohnsteuer-Anmeldung.
+  - Lohnsteuer-Anmeldung: nicht berechnete Kennzahlen (ADR-013), Verrechnungswunsch, Widerruf des Lastschriftmandats
+    und ergänzende Angaben (Kz 29, 26, 23), eigene Steuernummer oder mehrere Betriebsstätten.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

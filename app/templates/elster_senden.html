@@ -12,7 +12,7 @@
       <p class="page-subtitle">{{ company.name }} · {{ record.date_from | datum }} bis {{ record.date_to | datum }}</p>
     </div>
     <div class="page-actions">
-      <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page', company_id=company.id, period=record.period_label) }}">Zurück zur Umsatzsteuer</a>
+      <a class="button-secondary btn-sm" href="{{ back_url }}">{{ back_label }}</a>
     </div>
   </div>
 
@@ -63,7 +63,7 @@
   <section class="card" id="senden">
     <h2>{{ "Beim " ~ recipient ~ " abgeben" if production else "Senden" }}</h2>
     {% if already_sent %}
-      <p><span class="badge badge-success">übermittelt</span> Diese Meldung ist am {{ already_sent.submitted_at | datum_zeit }} beim {{ recipient }} eingegangen, Transferticket {{ already_sent.transfer_ticket }}. Eine berichtigte Meldung geben Sie in Mein ELSTER ab.</p>
+      <p><span class="badge badge-success">übermittelt</span> Diese Meldung ist am {{ already_sent.submitted_at | datum_zeit }} beim {{ recipient }} eingegangen, Transferticket {{ already_sent.transfer_ticket }}. {{ correction_note }}</p>
     {% elif open_input %}
       <p class="muted">{{ open_input }}</p>
     {% elif not can_send %}

@@ -8,6 +8,17 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Lohnsteuer-Anmeldung
+- **Neu:** Die festgehaltene Lohnsteuer-Anmeldung (2021 bis 2026) lässt sich mit ERiC prüfen, als Test senden und
+  verbindlich an das Finanzamt übermitteln, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“, REST
+  `/elster/lsta/preflight` und `/elster/lsta/submit`, MCP `preflight_wage_tax_return_elster` und
+  `submit_wage_tax_return_elster`). Transferticket und Protokoll werden gespeichert. Migration 0077.
+- **Neu:** Ungebuchte Lohnläufe, geänderte Werte, überschneidende Zeiträume und Fälle, die OpenBuchhaltung nicht
+  berechnet, meldet die Prüfung vor dem Senden.
+- **Geändert:** Eine weitere Fassung ist nur noch dann eine Berichtigung (Kennzahl 10), wenn sie so festgehalten wird. Vor der
+  Abgabe ersetzt eine neue Fassung die alte. Schon festgehaltene Berichtigungen bleiben Berichtigungen.
+- **Hinweis:** Pauschale Lohnsteuer, sonstige Bezüge, Kammerbeiträge und negative Beträge gehören weiter in Mein ELSTER.
+
 ### ELSTER: Zusammenfassende Meldung
 - **Neu:** Die Zusammenfassende Meldung lässt sich je Monat, Quartal oder Jahr festhalten, mit ERiC prüfen, als Test
   senden und verbindlich an das Bundeszentralamt für Steuern übermitteln (Umsatzsteuer → „Mit ELSTER prüfen und

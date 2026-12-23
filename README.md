@@ -68,7 +68,8 @@ können, was gebucht, exportiert und protokolliert wird.
   Kirchensteuer nach dem amtlichen Programmablaufplan (PAP) des BMF oder nach
   Raten, Lohnläufe mit automatischer FiBu-Buchung von Brutto, Netto,
   Lohnsteuer- und Sozialversicherungsverbindlichkeiten, Lohnsteuer-Rechner und
-  Lohnsteuer-Anmeldung (Kennzahlen, Fälligkeit, Abgleich, Berichtigung).
+  Lohnsteuer-Anmeldung (Kennzahlen, Fälligkeit, Abgleich, Berichtigung,
+  Übermittlung über ELSTER).
 - **Auswertungen & Exporte:** Summen-/Saldenliste, GuV, Bilanz,
   Journalexporte, DATEV-kompatibler Buchungsstapel und Prüferexport-Paket
   mit Manifest und Hashes.
@@ -114,13 +115,15 @@ Wichtig zur Einordnung:
   Übermittlung mit Testmerker, ohne etwas abzugeben. Das gilt auch für die
   USt-Jahreserklärung (2023 bis 2026); dort geben Sie das Vorauszahlungssoll selbst an.
   Die Zusammenfassende Meldung geht genauso als Erstmeldung an das Bundeszentralamt für Steuern;
-  berichtigte Meldungen geben Sie in Mein ELSTER ab.
+  berichtigte Meldungen geben Sie in Mein ELSTER ab. Die Lohnsteuer-Anmeldung (2021 bis 2026) geht ans
+  Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“).
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.
   Sozialversicherungsbeiträge laufen über Raten. Die Lohnsteuer-Anmeldung wird
-  berechnet und festgehalten, aber noch nicht an ELSTER übermittelt; ELStAM-Abruf,
+  berechnet, festgehalten und über ELSTER übermittelt; Fälle, die OpenBuchhaltung
+  nicht berechnet, nennt [der eigene Abschnitt](#lohnsteuer-anmeldung-über-elster). ELStAM-Abruf,
   Lohnsteuerbescheinigung und DEÜV-Meldungen fehlen noch. Ein lokaler
   `PAYROLL_PAP_COMMAND`-Runner kann den integrierten PAP ersetzen.
 
@@ -1645,6 +1648,29 @@ damit ohne DATEV genauso wie mit.
 
 Beispiel Ausgangsrechnung: Forderungen 1.190 € (Soll) an Erlöse 1.000 € (Haben, `USt19`)
 → System bucht zusätzlich 190 € Umsatzsteuer (Haben).
+
+## Lohnsteuer-Anmeldung über ELSTER
+
+Die Anmeldung entsteht unter „Lohn“ aus den gebuchten Lohnläufen, deren Zahlungsdatum im
+Monat, Quartal oder Jahr liegt. Ohne Lohnlauf ist sie eine Nullmeldung.
+
+1. **Festhalten** (Lohn → „Festhalten“, `POST /api/v1/payroll/wage-tax-returns`, MCP
+   `create_wage_tax_return`). Bis zur Abgabe ersetzt eine neue Fassung die alte.
+2. **Prüfen und senden** (Lohn → „Prüfen und senden“, `POST /api/v1/elster/lsta/preflight` und
+   `/elster/lsta/submit` mit `wage_tax_return_id`, MCP `preflight_wage_tax_return_elster` und
+   `submit_wage_tax_return_elster`). Transferticket und Protokoll werden gespeichert.
+3. **Berichtigen:** Ändern sich die Lohnläufe nach der Abgabe, halten Sie die Anmeldung als
+   Berichtigung fest (Kennzahl 10, `correction: true`) und senden sie. Sie enthält alle Werte neu.
+   Das geht auch, wenn die erste Anmeldung außerhalb von OpenBuchhaltung abgegeben wurde.
+
+Verbindlich gesendet wird nur im Echtbetrieb, nach Ende des Zeitraums und je Anmeldung einmal.
+OpenBuchhaltung lehnt die Abgabe ab, wenn im Zeitraum ein Lohnlauf noch nicht gebucht ist, die Läufe
+inzwischen andere Werte ergeben oder ein überschneidender Zeitraum schon abgegeben ist.
+
+In Mein ELSTER gehören weiterhin Anmeldungen mit pauschaler Lohn- oder Kirchensteuer (Kz 41, 44, 47),
+sonstigen Bezügen, BAV-Förderbetrag (45, 90), Seeschifffahrt (33), weiteren Religionsgemeinschaften
+(65 bis 78), negativen Beträgen oder Kammerbeiträgen (Saarland, Bremen). Die Steuernummer kommt aus den
+Firmendaten; eine eigene Nummer für die Lohnsteuer oder mehrere Betriebsstätten gibt es nicht.
 
 ## UStVA: EU-Umsätze, Reverse Charge und Zusammenfassende Meldung
 

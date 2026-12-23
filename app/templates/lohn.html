@@ -232,7 +232,7 @@
 
     <section class="card" id="lohnsteuer-anmeldung">
       <h2>Lohnsteuer-Anmeldung</h2>
-      <p class="muted">Gezählt werden gebuchte Lohnläufe, deren Zahlungsdatum im Anmeldungszeitraum liegt. Die Aufteilung nach Vorjahr, laufendem Jahr und Folgejahr richtet sich nach dem Lohnmonat. Eine Übermittlung an ELSTER erfolgt hier noch nicht.</p>
+      <p class="muted">Gezählt werden gebuchte Lohnläufe, deren Zahlungsdatum im Anmeldungszeitraum liegt. Die Aufteilung nach Vorjahr, laufendem Jahr und Folgejahr richtet sich nach dem Lohnmonat. Zum Abgeben beim Finanzamt halten Sie die Anmeldung fest.</p>
       <form method="get" action="{{ url_for('main.payroll_page') }}#lohnsteuer-anmeldung" class="inline-form">
         <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
         <label for="lsta_period">Anmeldungszeitraum</label>
@@ -270,8 +270,18 @@
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
             <input type="hidden" name="period_label" value="{{ lsta_preview.period_label }}" />
-            <label class="check"><input type="checkbox" name="correction" value="1" /> als Berichtigung (Kz 10)</label>
-            <button type="submit">Festhalten</button>
+            {% if lsta_filed %}
+              {% if not (wage_tax_returns | selectattr("period_label", "equalto", lsta_preview.period_label) | first).changed %}
+                <p class="muted">Für diesen Zeitraum ist eine Anmeldung abgegeben, die Lohnläufe haben sich seit dem letzten Festhalten nicht geändert. Eine Berichtigung ist nur nötig, wenn dem Finanzamt andere Werte vorliegen.</p>
+              {% endif %}
+              <input type="hidden" name="correction" value="1" />
+              <button type="submit">Als Berichtigung festhalten</button>
+            {% else %}
+              {% if lsta_preview.period_label in wage_tax_returns | map(attribute="period_label") %}
+                <label class="check"><input type="checkbox" name="correction" value="1" /> als Berichtigung (Kz 10): Dem Finanzamt liegt für diesen Zeitraum schon eine Anmeldung vor</label>
+              {% endif %}
+              <button type="submit">Festhalten</button>
+            {% endif %}
           </form>
         {% endif %}
       {% endif %}
@@ -279,16 +289,25 @@
       <h3 style="margin-top:1.5rem;">Festgehaltene Anmeldungen</h3>
       {% if wage_tax_returns %}
         <table>
-          <thead><tr><th>Zeitraum</th><th>Art</th><th class="num">Arbeitnehmer</th><th class="num">Gesamtbetrag (Kz 83)</th><th>Erstellt</th></tr></thead>
+          <thead><tr><th>Zeitraum</th><th>Art</th><th>Status</th><th class="num">Arbeitnehmer</th><th class="num">Gesamtbetrag</th><th>Festgehalten</th><th>Aktion</th></tr></thead>
           <tbody>
             {% for item in wage_tax_returns %}
-              {% set total = (item.kennzahlen | selectattr("kennzahl", "equalto", "83") | first) %}
               <tr>
                 <td><a href="{{ url_for('main.payroll_page', company_id=selected_company_id, lsta_period=item.period_label) }}#lohnsteuer-anmeldung">{{ item.period_label }}</a></td>
-                <td>{% if item.correction_number %}Berichtigung {{ item.correction_number }}{% else %}Erstanmeldung{% endif %}</td>
+                <td><span style="white-space:nowrap;">{{ "Berichtigung" if item.is_correction else "Anmeldung" }}</span>{% if item.version > 1 %} <span class="muted">Fassung {{ item.version }}</span>{% endif %}</td>
+                <td><span style="white-space:nowrap;">{{ item.status_label }}</span>{% if item.changed %}<br /><span class="badge badge-warning">Lohnläufe geändert</span>
+                  <span class="muted">{% if item.filed %}Bitte als Berichtigung festhalten und senden.{% else %}Bitte erneut festhalten.{% endif %}</span>{% endif %}</td>
                 <td class="num">{{ item.employee_count }}</td>
-                <td class="num">{{ total.amount | betrag if total else "–" }}</td>
+                <td class="num">{{ item.total | betrag if item.total is not none else "–" }}</td>
                 <td>{{ item.created_at | datum_zeit }} <span class="muted">{{ item.created_by }}</span></td>
+                <td>
+                  {% if not item.sendable %}
+                  {% elif eric_available %}
+                    <a class="button-secondary btn-sm" href="{{ url_for('main.wage_tax_elster_send_page', wage_tax_return_id=item.id) }}">{{ "Protokoll ansehen" if item.filed else "Prüfen und senden" }}</a>
+                  {% else %}
+                    <span class="muted">ERiC ist nicht eingerichtet</span>
+                  {% endif %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>

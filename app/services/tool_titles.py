@@ -268,6 +268,8 @@ TOOL_TITLES: dict[str, str] = {
     "preflight_vat_annual_return_elster": "USt-Jahreserklärung für ELSTER prüfen",
     "submit_zm_return_elster": "Zusammenfassende Meldung an ELSTER senden",
     "preflight_zm_return_elster": "Zusammenfassende Meldung für ELSTER prüfen",
+    "submit_wage_tax_return_elster": "LSt-Anmeldung an ELSTER senden",
+    "preflight_wage_tax_return_elster": "LSt-Anmeldung für ELSTER prüfen",
     # Lohn
     "get_payroll_readiness": "Lohn-Voraussetzungen prüfen",
     "create_payroll_employee": "Mitarbeiter anlegen",

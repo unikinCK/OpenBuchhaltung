@@ -44,6 +44,7 @@ from app.web import (  # noqa: F401
     reports,
     sales_invoices,
     vat_returns,
+    wage_tax_returns,
     zm,
 )
 from app.web.blueprint import main_bp

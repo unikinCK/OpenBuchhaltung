@@ -7,6 +7,7 @@ from datetime import date
 from flask import current_app, flash, redirect, render_template, request, url_for
 from sqlalchemy.exc import IntegrityError
 
+from app.services.elster import elster_readiness
 from app.services.payroll import (
     PayrollEmployeeInput,
     PayrollError,
@@ -32,8 +33,10 @@ from app.services.wage_tax_returns import (
     elster_period_code,
     list_wage_tax_returns,
     save_wage_tax_return,
+    wage_tax_values_changed,
 )
 from app.web.blueprint import main_bp
+from app.web.elster_sending import transmission_label
 from app.web.helpers import (
     changed_by,
     company_context,
@@ -90,6 +93,41 @@ def _pap_form_values() -> dict[str, object]:
         "monthly_tax_addition": _form_decimal("monthly_tax_addition"),
         "tax_factor": _form_decimal("tax_factor") if factor else None,
     }
+
+
+def _wage_tax_return_views(items, preview) -> list[dict]:
+    """Festgehaltene Anmeldungen (neueste Fassung zuerst) mit Stand der Abgabe."""
+    views = []
+    seen: set[str] = set()
+    for item in items:
+        latest = item.period_label not in seen
+        seen.add(item.period_label)
+        filed = item.status == "uebermittelt"
+        views.append(
+            {
+                "id": item.id,
+                "period_label": item.period_label,
+                "version": item.correction_number + 1,
+                "is_correction": item.is_correction,
+                "employee_count": item.employee_count,
+                "total": next(
+                    (row["amount"] for row in item.kennzahlen if row["kennzahl"] == "83"), None
+                ),
+                "created_at": item.created_at,
+                "created_by": item.created_by,
+                "filed": filed,
+                "status_label": transmission_label(item.status, item.elster_submissions)
+                if latest or filed
+                else "ersetzt",
+                "sendable": latest or filed,
+                # Verglichen wird nur mit dem Zeitraum, für den gerade gerechnet wurde.
+                "changed": latest
+                and preview is not None
+                and preview.period_label == item.period_label
+                and wage_tax_values_changed(item, preview),
+            }
+        )
+    return views
 
 
 def _period_options(today: date) -> list[str]:
@@ -159,6 +197,8 @@ def _render_payroll_page(
             cost_centers = [u for u in controlling_units if u.unit_type == "cost_center"]
             profit_centers = [u for u in controlling_units if u.unit_type == "profit_center"]
 
+        wage_tax_views = _wage_tax_return_views(wage_tax_returns, lsta_preview)
+
     today = date.today()
     return render_template(
         "lohn.html",
@@ -174,7 +214,13 @@ def _render_payroll_page(
         today=today.isoformat(),
         church_denominations=CHURCH_DENOMINATIONS,
         federal_states=FEDERAL_STATES,
-        wage_tax_returns=wage_tax_returns,
+        wage_tax_returns=wage_tax_views,
+        lsta_filed=lsta_preview is not None
+        and any(
+            view["filed"] and view["period_label"] == lsta_preview.period_label
+            for view in wage_tax_views
+        ),
+        eric_available=elster_readiness(current_app.config)["eric_validation_available"],
         lsta_period=lsta_period,
         lsta_preview=lsta_preview,
         lsta_error=lsta_error,
@@ -482,9 +528,8 @@ def create_wage_tax_return_action():
                 + "#lohnsteuer-anmeldung"
             )
         label = item.period_label
-        correction = item.correction_number
-    suffix = f" (Berichtigung {correction})" if correction else ""
-    flash(f"Lohnsteuer-Anmeldung {label}{suffix} wurde festgehalten.", "success")
+        suffix = " als Berichtigung" if item.is_correction else ""
+    flash(f"Lohnsteuer-Anmeldung {label} wurde{suffix} festgehalten.", "success")
     return redirect(
         url_for("main.payroll_page", company_id=company_id, lsta_period=label)
         + "#lohnsteuer-anmeldung"

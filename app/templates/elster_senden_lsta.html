@@ -1,0 +1,37 @@
+{% extends "elster_senden.html" %}
+
+{% block values %}
+  <section class="card">
+    <h2>{{ "Berichtigte Anmeldung" if record.is_correction else "Festgehaltene Werte" }}{% if record.correction_number %} (Fassung {{ record.correction_number + 1 }}){% endif %}</h2>
+    <table>
+      <thead><tr><th>Kennzahl</th><th>Bezeichnung</th><th class="num">Betrag</th></tr></thead>
+      <tbody>
+        {% for row in record.kennzahlen %}
+          <tr{% if row.kennzahl == "83" %} style="font-weight:bold;"{% endif %}>
+            <td>{{ row.kennzahl }}</td>
+            <td>{{ row.label }}</td>
+            <td class="num">{% if row.kennzahl == "86" %}{{ row.amount }}{% else %}{{ row.amount | betrag }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if record.is_correction %}
+      <p>Die Meldung trägt Kennzahl 10 und ersetzt die bisherige Anmeldung mit allen Werten.{% if not original_filed %} <strong>In OpenBuchhaltung ist für {{ record.period_label }} noch keine Anmeldung abgegeben.</strong> Senden Sie die Berichtigung nur, wenn Sie die erste Anmeldung auf anderem Weg abgegeben haben. Sonst halten Sie die Werte unter „Lohn“ ohne Berichtigung neu fest.{% endif %}</p>
+    {% endif %}
+    {% for note in notes %}<p class="callout callout-warning">{{ note }}</p>{% endfor %}
+    <p class="muted">Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+    <details>
+      <summary>Was diese Anmeldung nicht enthält</summary>
+      <p>OpenBuchhaltung meldet nur Lohnsteuer, Solidaritätszuschlag und Kirchensteuer (Kennzahlen 61 bis 64) aus den gebuchten Lohnläufen. Nicht enthalten sind:</p>
+      <ul>
+        <li>pauschale Lohn- und Kirchensteuer, etwa für Minijobs oder Geschenke (Kennzahlen 41, 44, 47)</li>
+        <li>Lohnsteuer auf sonstige Bezüge wie Weihnachtsgeld oder Nachzahlungen</li>
+        <li>Förderbetrag zur betrieblichen Altersversorgung (45, 90) und Seeschifffahrt (33)</li>
+        <li>weitere Religionsgemeinschaften (65 bis 78) und Erstattungen aus dem Lohnsteuer-Jahresausgleich</li>
+        <li>Verrechnungswünsche, Widerruf des Lastschriftmandats und ergänzende Angaben (29, 26, 23)</li>
+        <li>mehrere Betriebsstätten oder eine eigene Steuernummer für die Lohnsteuer</li>
+      </ul>
+      <p>Trifft etwas davon zu, geben Sie die Anmeldung in Mein ELSTER ab.</p>
+    </details>
+  </section>
+{% endblock %}
