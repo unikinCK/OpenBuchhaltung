@@ -1,0 +1,15 @@
+{# Eingabezeilen für Spenden; ``values.donations`` und ``empty_rows`` kommen aus ``declaration_page``. #}
+<table data-no-sort>
+  <thead><tr><th style="width:55%;">Empfänger laut Bestätigung</th><th>Betrag</th><th>EU-/EWR-Ausland</th></tr></thead>
+  <tbody>
+    {% for index in range(values.donations | length + empty_rows) %}
+      {% set item = values.donations[index] if index < values.donations | length else {} %}
+      <tr>
+        <td><input name="donation_recipient" style="width:100%;" aria-label="Empfänger der Spende {{ index + 1 }}" value="{{ item.recipient or '' }}" /></td>
+        <td><input name="donation_amount" aria-label="Betrag der Spende {{ index + 1 }}" inputmode="decimal" value="{{ item.amount or '' }}" /></td>
+        <td><input type="checkbox" name="donation_abroad" aria-label="Empfänger der Spende {{ index + 1 }} im EU-/EWR-Ausland" value="{{ index }}"{% if item.abroad %} checked{% endif %} style="width:auto;" /></td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="muted">„Berechnen“ fügt bei Bedarf leere Zeilen an.</p>

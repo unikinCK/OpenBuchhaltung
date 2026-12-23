@@ -26,8 +26,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from app.services.annual_declaration import LEGAL_FORMS
+from app.services.corporate_tax import CONTRIBUTION_KINDS, EXPENSE_ITEMS
+from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
 from app.services.tool_titles import tool_title
-from app.services.trade_tax import FINANCING_ITEMS, LEGAL_FORMS, SPECIAL_CASES
+from app.services.trade_tax import FINANCING_ITEMS, SPECIAL_CASES
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "openbuchhaltung"
@@ -214,7 +217,7 @@ def _annual_input_properties() -> dict[str, object]:
     }
 
 
-def _trade_tax_scope_properties() -> dict[str, Any]:
+def _declaration_scope_properties() -> dict[str, Any]:
     return {
         "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
         "year": {"type": "integer", "description": "Endjahr des Wirtschaftsjahres, z. B. 2025."},
@@ -225,11 +228,71 @@ def _trade_tax_scope_properties() -> dict[str, Any]:
     }
 
 
+def _euro(description: str) -> dict[str, str]:
+    return {"type": "string", "description": f"{description}, in Euro, z. B. 1234.56."}
+
+
+def _donations_property() -> dict[str, Any]:
+    return {
+        "type": "array",
+        "description": "Spenden laut Bestätigung; sie erhöhen den Gewinn automatisch.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "recipient": {"type": "string"},
+                "amount": {"type": "string"},
+                "abroad": {"type": "boolean", "description": "Empfänger im EU-/EWR-Ausland."},
+            },
+            "required": ["recipient", "amount"],
+            "additionalProperties": False,
+        },
+    }
+
+
+def _special_cases_property(special_cases: dict[str, str]) -> dict[str, Any]:
+    return {
+        "type": "array",
+        "items": {"type": "string", "enum": list(special_cases)},
+        "description": (
+            "Zutreffende Sonderfälle, leere Liste wenn keiner zutrifft; den Benutzer fragen. "
+            "Jeder Sonderfall wird abgelehnt: "
+            + "; ".join(f"{key} = {label}" for key, label in special_cases.items())
+        ),
+    }
+
+
+def _declaration_schema(
+    inputs: dict[str, Any], *, required: list[str], confirm: bool
+) -> dict[str, Any]:
+    """Zeitraum, Angaben und (beim Festhalten) die Bestätigung einer Ertragsteuererklärung."""
+    properties: dict[str, Any] = {
+        **_declaration_scope_properties(),
+        "inputs": {
+            "type": "object",
+            "description": "Angaben des Benutzers; Beträge nie aus Kontennamen ableiten.",
+            "properties": inputs,
+            "required": required,
+            "additionalProperties": False,
+        },
+    }
+    arguments = ["company_id", "inputs"]
+    if confirm:
+        properties["confirmed"] = {
+            "type": "boolean",
+            "description": "true erst, wenn der Benutzer alle Angaben bestätigt hat.",
+        }
+        arguments.append("confirmed")
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": arguments,
+        "anyOf": [{"required": ["year"]}, {"required": ["fiscal_year_id"]}],
+        "additionalProperties": False,
+    }
+
+
 def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
     """Angaben des Vordrucks GewSt 1 A (``app.services.trade_tax.TradeTaxInputs``)."""
-
-    def euro(description: str) -> dict[str, str]:
-        return {"type": "string", "description": f"{description}, in Euro, z. B. 1234.56."}
 
     inputs = {
         "legal_form": {"type": "string", "enum": list(LEGAL_FORMS)},
@@ -247,78 +310,209 @@ def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
             "type": "string",
             "description": "Hebesatz in Prozent, nur für die Probeberechnung.",
         },
-        "net_income": euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
-        "income_tax_expense": euro(
+        "net_income": _euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
+        "income_tax_expense": _euro(
             "Körperschaftsteuer und Solidaritätszuschlag im Aufwand, Erstattung negativ"
         ),
-        "trade_tax_expense": euro("Gewerbesteuer im Aufwand, Erstattung negativ"),
-        "other_non_deductible": euro("Weitere nicht abziehbare Aufwendungen ohne Spenden"),
-        "tax_free_income": euro("Steuerfreie Erträge und andere Abzüge"),
-        **{key: euro(f"{label}, voller Betrag") for key, label, _ in FINANCING_ITEMS},
-        "licence_fees_50a": euro("In licence_fees enthaltene Vergütungen nach § 50a EStG"),
-        "property_tax": euro("Als Betriebsausgabe erfasste Grundsteuer, erst ab 2025"),
-        "donations": {
+        "trade_tax_expense": _euro("Gewerbesteuer im Aufwand, Erstattung negativ"),
+        "other_non_deductible": _euro("Weitere nicht abziehbare Aufwendungen ohne Spenden"),
+        "tax_free_income": _euro("Steuerfreie Erträge und andere Abzüge"),
+        **{key: _euro(f"{label}, voller Betrag") for key, label, _ in FINANCING_ITEMS},
+        "licence_fees_50a": _euro("In licence_fees enthaltene Vergütungen nach § 50a EStG"),
+        "property_tax": _euro("Als Betriebsausgabe erfasste Grundsteuer, erst ab 2025"),
+        "donations": _donations_property(),
+        "revenue_and_wages": _euro("Umsätze, Löhne und Gehälter für den Spendenhöchstbetrag"),
+        "loss_carryforward": _euro("Zum Vorjahresende festgestellter Gewerbeverlust laut Bescheid"),
+        "donation_carryforward": _euro("Zum Vorjahresende festgestellter Spendenvortrag"),
+        "prepayments": _euro("Vorauszahlungen an die Gemeinde, nur für die Probeberechnung"),
+        "special_cases": _special_cases_property(SPECIAL_CASES),
+    }
+    return _declaration_schema(
+        inputs,
+        required=[
+            "legal_form",
+            "business_purpose",
+            "municipality_postal_code",
+            "municipality_city",
+            "municipality_multiplier",
+            "net_income",
+            "income_tax_expense",
+            "trade_tax_expense",
+            "special_cases",
+        ],
+        confirm=confirm,
+    )
+
+
+def _corporate_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
+    """Angaben zu KSt 1 mit Anlagen (``app.services.corporate_tax.CorporateTaxInputs``)."""
+
+    def text(description: str) -> dict[str, str]:
+        return {"type": "string", "description": description}
+
+    def day(description: str) -> dict[str, str]:
+        return {"type": "string", "description": f"{description}, JJJJ-MM-TT."}
+
+    def entries(
+        description: str, properties: dict[str, Any], required: list[str]
+    ) -> dict[str, Any]:
+        return {
             "type": "array",
-            "description": "Spenden laut Bestätigung; sie erhöhen den Gewinn automatisch.",
+            "description": description,
             "items": {
                 "type": "object",
-                "properties": {
-                    "recipient": {"type": "string"},
-                    "amount": {"type": "string"},
-                    "abroad": {"type": "boolean", "description": "Empfänger im EU-/EWR-Ausland."},
-                },
-                "required": ["recipient", "amount"],
+                "properties": properties,
+                "required": required,
                 "additionalProperties": False,
             },
-        },
-        "revenue_and_wages": euro("Umsätze, Löhne und Gehälter für den Spendenhöchstbetrag"),
-        "loss_carryforward": euro("Zum Vorjahresende festgestellter Gewerbeverlust laut Bescheid"),
-        "donation_carryforward": euro("Zum Vorjahresende festgestellter Spendenvortrag"),
-        "prepayments": euro("Vorauszahlungen an die Gemeinde, nur für die Probeberechnung"),
-        "special_cases": {
-            "type": "array",
-            "items": {"type": "string", "enum": list(SPECIAL_CASES)},
-            "description": (
-                "Zutreffende Sonderfälle, leere Liste wenn keiner zutrifft; den Benutzer fragen. "
-                "Jeder Sonderfall wird abgelehnt: "
-                + "; ".join(f"{key} = {label}" for key, label in SPECIAL_CASES.items())
-            ),
-        },
-    }
-    properties: dict[str, Any] = {
-        **_trade_tax_scope_properties(),
-        "inputs": {
-            "type": "object",
-            "description": "Angaben des Benutzers; Beträge nie aus Kontennamen ableiten.",
-            "properties": inputs,
-            "required": [
-                "legal_form",
-                "business_purpose",
-                "municipality_postal_code",
-                "municipality_city",
-                "municipality_multiplier",
-                "net_income",
-                "income_tax_expense",
-                "trade_tax_expense",
-                "special_cases",
-            ],
-            "additionalProperties": False,
-        },
-    }
-    required = ["company_id", "inputs"]
-    if confirm:
-        properties["confirmed"] = {
-            "type": "boolean",
-            "description": "true erst, wenn der Benutzer alle Angaben bestätigt hat.",
         }
-        required.append("confirmed")
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": required,
-        "anyOf": [{"required": ["year"]}, {"required": ["fiscal_year_id"]}],
-        "additionalProperties": False,
+
+    inputs = {
+        "legal_form": {"type": "string", "enum": list(LEGAL_FORMS)},
+        "management_place": {
+            "type": "string",
+            "maxLength": 24,
+            "description": "Ort der Geschäftsleitung.",
+        },
+        "registered_office": {"type": "string", "maxLength": 24, "description": "Ort des Sitzes."},
+        "newly_founded": {
+            "type": "boolean",
+            "description": "Gesellschaft in diesem Wirtschaftsjahr neu gegründet.",
+        },
+        "net_income": _euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
+        **{
+            key: _euro(f"{label}, Erstattung negativ")
+            for key, label in EXPENSE_ITEMS
+            if key not in ("capital_yields_tax_expense", "other_non_deductible")
+        },
+        "capital_yields_tax_expense": _euro(
+            "Kapitalertragsteuer auf Zinsen im Aufwand; der Soli dazu gehört zu "
+            "solidarity_surcharge_expense"
+        ),
+        "other_non_deductible": _euro(
+            "Weitere nicht abziehbare Aufwendungen ohne Spenden und ohne verdeckte "
+            "Gewinnausschüttungen"
+        ),
+        "investment_deduction": _euro("Investitionsabzugsbetrag dieses Jahres (§ 7g EStG)"),
+        "investment_deduction_reversals": {
+            "type": "object",
+            "description": (
+                "Hinzuzurechnende Investitionsabzugsbeträge je Jahr der Bildung, z. B. "
+                '{"2024": "5000"}.'
+            ),
+            "additionalProperties": {"type": "string"},
+        },
+        "tax_free_income": entries(
+            "Steuerfreie Einnahmen, z. B. Zulagen. Erstattete Körperschaftsteuer nicht hier, "
+            "sondern negativ bei corporate_tax_expense.",
+            {
+                "legal_basis": text("Vorschrift der Steuerbefreiung."),
+                "description": text("Art der Einnahmen."),
+                "income": _euro("Einnahmen"),
+                "expenses": _euro("Ausgaben im Zusammenhang damit"),
+            },
+            ["legal_basis", "description", "income"],
+        ),
+        "donations": _donations_property(),
+        "donation_carryforward": _euro("Zum Vorjahresende festgestellter Spendenvortrag"),
+        "revenue_and_wages": _euro("Umsätze, Löhne und Gehälter für den Spendenhöchstbetrag"),
+        "loss_carryforward": _euro(
+            "Zum Vorjahresende festgestellter Verlustvortrag laut Bescheid"
+        ),
+        "loss_carryback": _euro(
+            "Nur im Verlustjahr und dann Pflicht: Betrag für den Rücktrag in die beiden Vorjahre, "
+            "0 ist der Verzicht"
+        ),
+        "capital_yields_tax_withheld": _euro(
+            "Einbehaltene Kapitalertragsteuer laut Steuerbescheinigung"
+        ),
+        "solidarity_surcharge_withheld": _euro(
+            "Dazu einbehaltener Solidaritätszuschlag laut Steuerbescheinigung"
+        ),
+        "prepayments": _euro("Vorauszahlungen, nur für die Probeberechnung"),
+        "corona_aid": _euro("Nur 2022 und dann Pflicht: erhaltene Corona-Hilfen, ggf. 0"),
+        "shareholders": entries(
+            "Alle Anteilseigner; bei geänderter Beteiligung ein Eintrag je Besitzdauer.",
+            {
+                "name": text("Name oder Firma."),
+                "street": text("Straße und Hausnummer."),
+                "postal_city": text("Postleitzahl und Ort."),
+                "tax_number": text("Steuernummer, 13-stellig im ELSTER-Format."),
+                "tax_id": text("Identifikationsnummer, elf Ziffern."),
+                "changed": {
+                    "type": "boolean",
+                    "description": "Angaben gegenüber dem Vorjahr geändert.",
+                },
+                "share_amount": _euro("Beteiligung am Nennkapital"),
+                "share_percent": text("Beteiligung in Prozent, z. B. 33.3333."),
+                "held_from": day("Beteiligt seit"),
+                "held_until": day("Ende der Beteiligung, leer wenn sie andauert"),
+            },
+            ["name", "street", "postal_city", "share_amount", "share_percent", "held_from"],
+        ),
+        "shareholder_contracts": entries(
+            "Verträge mit Anteilseignern oder ihnen nahestehenden Personen, die in diesem Jahr "
+            "geschlossen oder geändert wurden; leere Liste, wenn keine. Den Benutzer fragen.",
+            {
+                "kind": text("Vertragsart, z. B. Darlehen."),
+                "agreed_on": day("Abschluss oder letzte Änderung"),
+                "partner": text("Vertragspartner."),
+                "amount": _euro("Vereinbarte Vergütung"),
+            },
+            ["kind", "agreed_on", "partner", "amount"],
+        ),
+        "contribution_account": _euro(
+            "Steuerliches Einlagekonto zum Vorjahresende laut Bescheid, 0 wenn keines; Pflicht "
+            "außer im Gründungsjahr"
+        ),
+        "special_statement": _euro("Sonderausweis (§ 28 KStG) zum Vorjahresende laut Bescheid"),
+        "equity_previous_year": _euro(
+            "Nur bei Ausschüttungen: Eigenkapital laut Steuerbilanz zum Vorjahresende"
+        ),
+        "nominal_capital_previous_year": _euro(
+            "Nur bei Ausschüttungen: Nennkapital zum Vorjahresende"
+        ),
+        "distributions": entries(
+            "In diesem Wirtschaftsjahr ausgezahlte offene Gewinnausschüttungen.",
+            {
+                "resolved_on": day("Ausschüttungsbeschluss"),
+                "paid_on": day("Auszahlung"),
+                "amount": _euro("Bruttobetrag vor Kapitalertragsteuer"),
+                "certified_contribution": _euro(
+                    "Laut Steuerbescheinigung aus dem Einlagekonto"
+                ),
+            },
+            ["resolved_on", "paid_on", "amount"],
+        ),
+        "contributions": entries(
+            "Einlagen der Anteilseigner außerhalb des Nennkapitals, z. B. in die Kapitalrücklage.",
+            {
+                "shareholder": text("Name genau wie bei shareholders."),
+                "paid_on": day("Zeitpunkt der Einlage"),
+                "kind": {"type": "string", "enum": list(CONTRIBUTION_KINDS)},
+                "description": text("Bezeichnung, nur bei Sacheinlagen."),
+                "amount": _euro("Betrag oder Wert"),
+            },
+            ["shareholder", "paid_on", "kind", "amount"],
+        ),
+        "special_cases": _special_cases_property(CORPORATE_SPECIAL_CASES),
     }
+    return _declaration_schema(
+        inputs,
+        required=[
+            "legal_form",
+            "management_place",
+            "registered_office",
+            "net_income",
+            "corporate_tax_expense",
+            "solidarity_surcharge_expense",
+            "trade_tax_expense",
+            "shareholders",
+            "shareholder_contracts",
+            "special_cases",
+        ],
+        confirm=confirm,
+    )
 
 
 def _include_closing_entries_property() -> dict[str, Any]:
@@ -6226,7 +6420,7 @@ TOOLS: list[ToolSpec] = [
         ),
         input_schema={
             "type": "object",
-            "properties": _trade_tax_scope_properties(),
+            "properties": _declaration_scope_properties(),
             "required": ["company_id"],
             "anyOf": [{"required": ["year"]}, {"required": ["fiscal_year_id"]}],
             "additionalProperties": False,
@@ -6257,6 +6451,49 @@ TOOLS: list[ToolSpec] = [
         input_schema=_trade_tax_declaration_schema(confirm=True),
         http_method="POST",
         path="/income-tax-returns/trade-tax-declaration",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="get_corporate_tax_declaration_proposal",
+        description=(
+            "Bereitet die Körperschaftsteuererklärung eines Wirtschaftsjahres vor: zuletzt "
+            "festgehaltene Angaben, sonst Werte aus Vorjahreserklärung, Gewerbesteuererklärung "
+            "und GuV (sources). Nur ein Vorschlag; Fehlendes nennt der Benutzer."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": _declaration_scope_properties(),
+            "required": ["company_id"],
+            "anyOf": [{"required": ["year"]}, {"required": ["fiscal_year_id"]}],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/income-tax-returns/corporate-tax-declaration",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="preview_corporate_tax_declaration",
+        description=(
+            "Rechnet die Körperschaftsteuererklärung einer Kapitalgesellschaft zur Probe: "
+            "Einkommen, Spenden, Verlustabzug, Steuer, Anrechnung, Einlagekonto. Speichert "
+            "nichts. trade_tax_deviations nennt Abweichungen zur Gewerbesteuererklärung."
+        ),
+        input_schema=_corporate_tax_declaration_schema(confirm=False),
+        http_method="POST",
+        path="/income-tax-returns/corporate-tax-declaration/preview",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="create_corporate_tax_declaration",
+        description=(
+            "Hält die Körperschaftsteuererklärung mit den Angaben der amtlichen Vordrucke fest; "
+            "bis zur Abgabe ersetzt eine neue Fassung die alte. Vorher "
+            "preview_corporate_tax_declaration zeigen und alle Angaben vom Benutzer bestätigen "
+            "lassen. Senden: preflight_corporate_tax_return_elster."
+        ),
+        input_schema=_corporate_tax_declaration_schema(confirm=True),
+        http_method="POST",
+        path="/income-tax-returns/corporate-tax-declaration",
         arg_location="json",
     ),
     ToolSpec(
@@ -6759,6 +6996,35 @@ TOOLS: list[ToolSpec] = [
         ),
         http_method="POST",
         path="/elster/gewst/preflight",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="submit_corporate_tax_return_elster",
+        description=(
+            "Übermittelt eine festgehaltene Körperschaftsteuererklärung über ELSTER an das "
+            "Finanzamt. "
+            "environment=production ist verbindlich und je Jahr nur einmal möglich: vorher "
+            "preflight_corporate_tax_return_elster aufrufen und die Werte vom Benutzer "
+            "ausdrücklich bestätigen lassen. Eine Berichtigung geht nur in Mein ELSTER."
+        ),
+        input_schema=_return_elster_schema(
+            "income_tax_return_id", "create_corporate_tax_declaration oder list_income_tax_returns"
+        ),
+        http_method="POST",
+        path="/elster/kst/submit",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="preflight_corporate_tax_return_elster",
+        description=(
+            "Prüft eine festgehaltene Körperschaftsteuererklärung, ohne zu senden. Mit "
+            "transport=eric prüft ERiC den amtlichen Datensatz."
+        ),
+        input_schema=_return_elster_schema(
+            "income_tax_return_id", "create_corporate_tax_declaration oder list_income_tax_returns"
+        ),
+        http_method="POST",
+        path="/elster/kst/preflight",
         arg_location="json",
     ),
     ToolSpec(

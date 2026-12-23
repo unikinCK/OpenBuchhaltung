@@ -251,6 +251,9 @@ TOOL_TITLES: dict[str, str] = {
     "get_trade_tax_declaration_proposal": "Gewerbesteuererklärung vorbereiten",
     "preview_trade_tax_declaration": "Gewerbesteuererklärung berechnen",
     "create_trade_tax_declaration": "Gewerbesteuererklärung festhalten",
+    "get_corporate_tax_declaration_proposal": "Körperschaftsteuererklärung vorbereiten",
+    "preview_corporate_tax_declaration": "Körperschaftsteuererklärung berechnen",
+    "create_corporate_tax_declaration": "Körperschaftsteuererklärung festhalten",
     "list_elster_submissions": "ELSTER-Übermittlungen auflisten",
     "get_elster_submission_summary": "ELSTER-Übersicht abrufen",
     "get_elster_submission": "ELSTER-Übermittlung abrufen",
@@ -275,6 +278,8 @@ TOOL_TITLES: dict[str, str] = {
     "preflight_wage_tax_return_elster": "LSt-Anmeldung für ELSTER prüfen",
     "submit_trade_tax_return_elster": "Gewerbesteuererklärung an ELSTER senden",
     "preflight_trade_tax_return_elster": "Gewerbesteuererklärung für ELSTER prüfen",
+    "submit_corporate_tax_return_elster": "Körperschaftsteuererklärung an ELSTER senden",
+    "preflight_corporate_tax_return_elster": "Körperschaftsteuererklärung für ELSTER prüfen",
     # Lohn
     "get_payroll_readiness": "Lohn-Voraussetzungen prüfen",
     "create_payroll_employee": "Mitarbeiter anlegen",

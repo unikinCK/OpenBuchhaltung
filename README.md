@@ -117,7 +117,8 @@ Wichtig zur Einordnung:
   Die Zusammenfassende Meldung geht genauso als Erstmeldung an das Bundeszentralamt für Steuern;
   berichtigte Meldungen geben Sie in Mein ELSTER ab. Die Lohnsteuer-Anmeldung (2021 bis 2026) geht ans
   Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“). Die Gewerbesteuererklärung (2022 bis 2025) von
-  Kapitalgesellschaften mit einer Gemeinde füllen Sie unter Ertragsteuern aus.
+  Kapitalgesellschaften mit einer Gemeinde und die Körperschaftsteuererklärung (2022 bis 2025) füllen Sie
+  unter Ertragsteuern aus.
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
@@ -1698,6 +1699,35 @@ Jahresergebnis der Buchhaltung seit dem Festhalten geändert, lehnt OpenBuchhalt
 In Mein ELSTER gehören Berichtigungen, mehrere Gemeinden (Zerlegung), Organschaft, Personengesellschaften,
 Grundbesitz bis 2024 (Einheitswert) und die übrigen Sonderfälle, die das Formular abfragt. Die bisherige
 Schätzung mit Summen bleibt erhalten, lässt sich aber nicht senden.
+
+## Körperschaftsteuererklärung über ELSTER
+
+Für unbeschränkt steuerpflichtige GmbH, UG, AG und SE, Erklärungsjahre 2022 bis 2025. Übermittelt werden der
+Hauptvordruck KSt 1, die Anlagen GK, ZVE, Z, Verluste und WA und die Erklärung KSt 1 F zum steuerlichen Einlagekonto.
+Festhalten lässt sich auch 2026; senden geht dafür erst mit ERiC 45.
+
+1. **Ausfüllen** (Ertragsteuern → „Körperschaftsteuererklärung ausfüllen“, REST
+   `GET /api/v1/income-tax-returns/corporate-tax-declaration`, MCP `get_corporate_tax_declaration_proposal`).
+   Vorgeschlagen werden das Jahresergebnis laut GuV, Anteilseigner und Endbestände der Vorjahreserklärung und die
+   gemeinsamen Angaben der Gewerbesteuererklärung desselben Jahres; `sources` nennt die Herkunft. Für Verlust- und
+   Spendenvortrag, Einlagekonto und Sonderausweis sind die Bescheide maßgeblich.
+2. **Berechnen** (`POST …/corporate-tax-declaration/preview`, MCP `preview_corporate_tax_declaration`). Anders als bei
+   der Gewerbesteuer verlangt der Vordruck fertige Ergebnisse: abziehbare Spenden, Verlustabzug mit
+   Mindestbesteuerung (§ 10d EStG), Steuer, Endbestand des Einlagekontos. ERiC rechnet sie nach. Unterschiede zur
+   Gewerbesteuererklärung stehen in `trade_tax_deviations` und auf der Sendeseite.
+3. **Festhalten** (`POST …/corporate-tax-declaration` mit `confirmed: true`, MCP `create_corporate_tax_declaration`).
+   Bis zur Abgabe ersetzt eine neue Fassung die alte.
+4. **Prüfen und senden** (`POST /api/v1/elster/kst/preflight` und `/elster/kst/submit` mit `income_tax_return_id`, MCP
+   `preflight_corporate_tax_return_elster` und `submit_corporate_tax_return_elster`).
+
+**Bankzinsen:** Zinsen müssen brutto als Ertrag gebucht sein. Die einbehaltene Kapitalertragsteuer und den
+Solidaritätszuschlag tragen Sie zweimal ein: als Aufwand, soweit so gebucht, und bei der Anrechnung laut
+Steuerbescheinigung. Erstattete Körperschaftsteuer steht mit Minus bei der Körperschaftsteuer im Aufwand.
+
+Für die verbindliche Abgabe gelten dieselben Sperren wie bei der Gewerbesteuererklärung. In Mein ELSTER gehören
+Berichtigungen, Organschaft, Erträge aus Beteiligungen und Fonds (§ 8b KStG), ausländische Einkünfte, verdeckte
+Gewinnausschüttungen, schädlicher Anteilserwerb (§ 8c KStG), Umwandlung, Kapitalveränderungen, Zerlegung und die
+übrigen Sonderfälle, die das Formular abfragt.
 
 ## UStVA: EU-Umsätze, Reverse Charge und Zusammenfassende Meldung
 

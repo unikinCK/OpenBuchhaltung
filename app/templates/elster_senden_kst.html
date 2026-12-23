@@ -1,0 +1,20 @@
+{% extends "elster_senden.html" %}
+
+{% block values %}
+  <section class="card">
+    <h2>Angaben an das Finanzamt{% if record.version > 1 %} (Fassung {{ record.version }}){% endif %}</h2>
+    {% for table in tables %}
+      <h3>{{ table.title }}</h3>
+      <table data-no-sort>
+        <thead><tr><th>Angabe</th><th class="num">Wert</th></tr></thead>
+        <tbody>{% for label, value in table.rows %}<tr><td>{{ label }}</td><td class="num">{{ value }}</td></tr>{% endfor %}</tbody>
+      </table>
+    {% endfor %}
+    <p class="muted">Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+    {% include "_kst_abweichungen.html" %}
+  </section>
+  <section class="card">
+    <h2>Probeberechnung</h2>
+    {% with preview = calculation %}{% include "_kst_probe.html" %}{% endwith %}
+  </section>
+{% endblock %}

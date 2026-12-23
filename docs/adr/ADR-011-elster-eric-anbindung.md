@@ -138,6 +138,22 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
      Kalenderjahres und nur bei unverändertem Jahresergebnis.
    - Sonderfälle fragt das Formular ausdrücklich ab, und jeder führt zur Ablehnung. Ein Kennzeichen für berichtigte
      Erklärungen enthält die Datenart nicht. Grundbesitz bis 2024 bräuchte Einheitswert und Aktenzeichen.
+16. **Körperschaftsteuererklärung** (Migration 0079). `app.services.elster_kst_xml` baut den Datensatz (Datenart `KSt`,
+   Unterfallart 30, Datenartversion `KSt_30_<Jahr>`, Vordruck `E30`, 2022 bis 2025) aus Angaben und Rechnung in
+   `corporate_tax`. Ablauf, Fassungen und Sperren teilen beide Ertragsteuererklärungen (`annual_declaration`).
+   - Der Vordruck enthält Ergebnisse, nicht nur Angaben. OpenBuchhaltung rechnet Einkommen, Spendenabzug, Verlustabzug,
+     Steuer und Einlagekonto aus; ERiC rechnet nach und weist Abweichungen zurück.
+   - Verlustvortrag: 1 Mio. € voll, darüber 60 %, für 2024 bis 2027 70 % (§ 10d Abs. 2, § 52 Abs. 18b EStG).
+     Rücktrag höchstens 10 Mio. € bis 2023, danach 1 Mio. €; im Verlustjahr ist die Angabe Pflicht, 0 ist der
+     Verzicht. Jahre nach 2027 sind gesperrt, weil dann Steuersatz (§ 23 KStG) und Prozentsatz wechseln.
+   - Gerundet wird je Zeile auf volle Euro: Hinzurechnungen ab, Abzüge auf. Kapitalertragsteuer und
+     Solidaritätszuschlag laut Bescheinigung gehen mit Cent in die Anlage WA.
+   - Einlagekonto (§ 27 KStG): Ausschüttungen verbrauchen zuerst den ausschüttbaren Gewinn. Aus dem Einlagekonto gilt
+     nur als verwendet, was bescheinigt ist; mehr als der errechnete Betrag wird abgelehnt.
+   - Die Gewerbesteuererklärung liefert Vorschläge. Abweichungen blockieren nicht, sondern werden angezeigt, weil sie
+     fachlich richtig sein können.
+   - Vor 2022 ist KSt 1 F anders aufgebaut. 2022 verlangt zusätzlich die erhaltenen Corona-Hilfen.
+   - Eine Berichtigung bildet OpenBuchhaltung wie bei der Gewerbesteuer nicht ab.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -151,8 +167,10 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Eine Lohnsteuer-Anmeldung mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der ELSTER-Server am
   23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
+- Eine Körperschaftsteuererklärung 2025 mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der
+  ELSTER-Server am 23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
-  der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
+  der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte:
   - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden, sobald freigegeben.
@@ -165,6 +183,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - Lohnsteuer-Anmeldung: nicht berechnete Kennzahlen (ADR-013), Verrechnungswunsch, Widerruf des Lastschriftmandats
     und ergänzende Angaben (Kz 29, 26, 23), eigene Steuernummer oder mehrere Betriebsstätten.
   - Gewerbesteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`GewStZ`), Einheitswert bis 2024.
+  - Körperschaftsteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`KStZ`), Beteiligungserträge (§ 8b KStG),
+    mehrere Ausschüttungen mit Einlagenrückgewähr, Anteilseigner ohne deutsche Steuernummer.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

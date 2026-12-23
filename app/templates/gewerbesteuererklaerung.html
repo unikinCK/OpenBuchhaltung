@@ -108,20 +108,7 @@
       </div>
       {% if not with_property_tax %}<p class="muted">Eigener Grundbesitz: Bis 2024 kürzt der Vordruck nach dem Einheitswert. Das bildet OpenBuchhaltung nicht ab, bitte nutzen Sie dafür Mein ELSTER.</p>{% endif %}
       <h3 style="margin-top:1.5rem;">Spenden für steuerbegünstigte Zwecke</h3>
-      <table data-no-sort>
-        <thead><tr><th style="width:55%;">Empfänger laut Bestätigung</th><th>Betrag</th><th>EU-/EWR-Ausland</th></tr></thead>
-        <tbody>
-          {% for index in range(values.donations | length + empty_donation_rows) %}
-            {% set item = values.donations[index] if index < values.donations | length else {} %}
-            <tr>
-              <td><input name="donation_recipient" style="width:100%;" aria-label="Empfänger der Spende {{ index + 1 }}" value="{{ item.recipient or '' }}" /></td>
-              <td><input name="donation_amount" aria-label="Betrag der Spende {{ index + 1 }}" inputmode="decimal" value="{{ item.amount or '' }}" /></td>
-              <td><input type="checkbox" name="donation_abroad" aria-label="Empfänger der Spende {{ index + 1 }} im EU-/EWR-Ausland" value="{{ index }}"{% if item.abroad %} checked{% endif %} style="width:auto;" /></td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      <p class="muted">„Berechnen“ fügt bei Bedarf leere Zeilen an.</p>
+      {% include "_erklaerung_spenden.html" %}
       <div class="form-grid">
         {{ amount("revenue_and_wages", "Summe der Umsätze, Löhne und Gehälter", "Nur bei Spenden: 4 ‰ davon sind mindestens abziehbar") }}
       </div>

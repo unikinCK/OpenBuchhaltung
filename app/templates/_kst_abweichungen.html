@@ -1,0 +1,7 @@
+{# Abweichungen zur Gewerbesteuererklärung desselben Jahres, ``deviations`` ist eine Liste von Sätzen. #}
+{% if deviations %}
+  <div class="callout" style="margin-top:1rem;">
+    <p>Diese Angaben weichen von der festgehaltenen Gewerbesteuererklärung ab. Bitte prüfen Sie, welche stimmt:</p>
+    <ul>{% for deviation in deviations %}<li>{{ deviation }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}

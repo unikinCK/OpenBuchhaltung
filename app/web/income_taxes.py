@@ -7,6 +7,7 @@ from datetime import date
 from flask import current_app, flash, redirect, render_template, request, url_for
 from sqlalchemy import select
 
+from app.services.corporate_tax import corporate_tax_inputs_json
 from app.services.elster import elster_readiness
 from app.services.income_taxes import (
     DECLARATION_TYPE_DECLARATION,
@@ -117,8 +118,16 @@ def income_taxes_page():
         fiscal_years=fiscal_years,
         display_tax_type=display_tax_type,
         display_declaration_type=display_declaration_type,
-        # Ausgefüllte Gewerbesteuererklärungen; gesendet wird nur die neueste Fassung.
-        declared_ids={item.id for item in snapshots if trade_tax_inputs_json(item) is not None},
+        # Sendeseite je ausgefüllter Erklärung; gesendet wird nur die neueste Fassung.
+        send_endpoints={
+            item.id: endpoint
+            for item in snapshots
+            for inputs_json, endpoint in (
+                (corporate_tax_inputs_json, "main.corporate_tax_elster_send_page"),
+                (trade_tax_inputs_json, "main.trade_tax_elster_send_page"),
+            )
+            if inputs_json(item) is not None
+        },
         newest_ids=set(
             {
                 (item.tax_type, item.declaration_type, item.period_label): item.id

@@ -1,0 +1,27 @@
+{# Probeberechnung; ``preview`` ist das Ergebnis von ``compute_corporate_tax_declaration``. #}
+{% set result = preview.declaration.result %}
+<table data-no-sort>
+  <thead><tr><th>Position</th><th class="num">Betrag</th></tr></thead>
+  <tbody>
+    <tr><td>Einkünfte aus Gewerbebetrieb, vor Spendenabzug</td><td class="num">{{ result.profit | betrag }}</td></tr>
+    <tr><td>Abziehbare Spenden</td><td class="num">{% if result.donations_deducted | float %}−{% endif %}{{ result.donations_deducted | betrag }}</td></tr>
+    <tr><td>Gesamtbetrag der Einkünfte</td><td class="num">{{ result.income_before_loss | betrag }}</td></tr>
+    <tr><td>Verlustabzug nach § 10d EStG</td><td class="num">{% if result.loss_used | float %}−{% endif %}{{ result.loss_used | betrag }}</td></tr>
+    {% for row in preview.calculation.rows if row.code != "tax_total" %}
+      {% set credit = row.code in ["capital_yields_tax_credit", "solidarity_surcharge_credit", "prepayments"] and row.amount | float %}
+      <tr{% if row.code in ["taxable_income", "payable"] %} style="font-weight:bold;"{% endif %}><td>{{ row.label }}</td><td class="num">{% if credit %}−{% endif %}{{ row.amount | betrag }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<h3>Stand zum Ende des Jahres</h3>
+<table data-no-sort>
+  <thead><tr><th>Feststellung</th><th class="num">Betrag</th></tr></thead>
+  <tbody>
+    <tr><td>Verlustvortrag{% if result.loss_carryback | float %} nach {{ result.loss_carryback | betrag }} € Rücktrag{% endif %}</td><td class="num">{{ result.loss_carried_forward | betrag }}</td></tr>
+    <tr><td>Spendenvortrag</td><td class="num">{{ result.donations_carried_forward | betrag }}</td></tr>
+    <tr><td>Steuerliches Einlagekonto</td><td class="num">{{ result.contribution_account_closing | betrag }}</td></tr>
+    {% if result.special_statement_closing | float %}<tr><td>Sonderausweis</td><td class="num">{{ result.special_statement_closing | betrag }}</td></tr>{% endif %}
+  </tbody>
+</table>
+{% for warning in preview.warnings %}<p class="callout" style="margin-top:1rem;">{{ warning }}</p>{% endfor %}
+<p class="muted">Festsetzen und feststellen kann diese Beträge nur das Finanzamt.</p>

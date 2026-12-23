@@ -19,11 +19,13 @@ from app.services.elster import (
     elster_submission_summary,
     get_elster_submission,
     list_elster_submissions,
+    preflight_corporate_tax_return,
     preflight_trade_tax_return,
     preflight_vat_return,
     preflight_wage_tax_return,
     preflight_zm_return,
     retry_elster_submission,
+    submit_corporate_tax_return,
     submit_trade_tax_return,
     submit_vat_return,
     submit_wage_tax_return,
@@ -425,6 +427,26 @@ def preflight_trade_tax_return_elster_via_api():
         "income_tax_return_id",
         "Income tax return",
         check=preflight_trade_tax_return,
+    )
+
+
+@api_bp.post("/elster/kst/submit")
+def submit_corporate_tax_return_elster_via_api():
+    return _return_elster_response(
+        IncomeTaxReturn,
+        "income_tax_return_id",
+        "Income tax return",
+        submit=submit_corporate_tax_return,
+    )
+
+
+@api_bp.post("/elster/kst/preflight")
+def preflight_corporate_tax_return_elster_via_api():
+    return _return_elster_response(
+        IncomeTaxReturn,
+        "income_tax_return_id",
+        "Income tax return",
+        check=preflight_corporate_tax_return,
     )
 
 

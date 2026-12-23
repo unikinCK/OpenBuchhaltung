@@ -357,7 +357,7 @@ def test_estimate_stays_and_cannot_be_sent(app, db, tmp_path: Path) -> None:
         estimate(tax_type="corporate_income"),
         estimate(declaration_type="prepayment_adjustment"),
     ):
-        with pytest.raises(ElsterError, match="nur die Gewerbesteuererklärung"):
+        with pytest.raises(ElsterError, match="keine Gewerbesteuererklärung"):
             _submit(db, app, other, "test", "mock")
 
 

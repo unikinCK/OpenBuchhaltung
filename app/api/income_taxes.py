@@ -15,6 +15,12 @@ from app.api.helpers import (
     get_session_factory,
 )
 from app.auth import current_api_user
+from app.services.corporate_tax import (
+    compute_corporate_tax_declaration,
+    corporate_tax_declaration_proposal,
+    corporate_tax_inputs_json,
+    save_corporate_tax_declaration,
+)
 from app.services.income_taxes import (
     DECLARATION_TYPE_DECLARATION,
     IncomeTaxConflict,
@@ -51,8 +57,9 @@ def _income_tax_return_payload(item) -> dict[str, object]:
         "date_to": item.date_to.isoformat(),
         "version": item.version,
         "status": item.status,
-        # Nur eine ausgefüllte Gewerbesteuererklärung lässt sich über ELSTER senden.
-        "elster_ready": trade_tax_inputs_json(item) is not None,
+        # Nur eine ausgefüllte Erklärung lässt sich über ELSTER senden, keine Schätzung.
+        "elster_ready": (trade_tax_inputs_json(item) or corporate_tax_inputs_json(item))
+        is not None,
         "calculation": item.calculation,
         "created_at": item.created_at.isoformat(),
         "created_by": item.created_by,
@@ -184,7 +191,7 @@ def create_income_tax_return_via_api():
 # --- Gewerbesteuererklärung mit den Angaben des amtlichen Vordrucks -----------------
 
 
-def _trade_tax_response(values, handle: Callable, *, status: int = 200):
+def _declaration_response(values, handle: Callable, *, status: int = 200):
     """Liest Gesellschaft und Zeitraum, prüft den Zugriff und übersetzt Fehler."""
     try:
         company_id = int(values.get("company_id"))
@@ -208,20 +215,20 @@ def _trade_tax_response(values, handle: Callable, *, status: int = 200):
         return jsonify(result), status
 
 
-def _trade_tax_inputs() -> dict[str, object]:
+def _declaration_inputs() -> dict[str, object]:
     inputs = _payload().get("inputs")
     return inputs if isinstance(inputs, dict) else {}
 
 
 @api_bp.get("/income-tax-returns/trade-tax-declaration")
 def get_trade_tax_declaration_proposal_via_api():
-    return _trade_tax_response(request.args, trade_tax_declaration_proposal)
+    return _declaration_response(request.args, trade_tax_declaration_proposal)
 
 
 @api_bp.post("/income-tax-returns/trade-tax-declaration/preview")
 def preview_trade_tax_declaration_via_api():
-    inputs = _trade_tax_inputs()
-    return _trade_tax_response(
+    inputs = _declaration_inputs()
+    return _declaration_response(
         _payload(), lambda **scope: compute_trade_tax_declaration(values=inputs, **scope)
     )
 
@@ -230,11 +237,43 @@ def preview_trade_tax_declaration_via_api():
 def create_trade_tax_declaration_via_api():
     if not api_can_write():
         return forbidden()
-    inputs = _trade_tax_inputs()
-    return _trade_tax_response(
+    inputs = _declaration_inputs()
+    return _declaration_response(
         _payload(),
         lambda **scope: _income_tax_return_payload(
             save_trade_tax_declaration(
+                values=inputs,
+                confirmed=_payload().get("confirmed") is True,
+                changed_by=(current_api_user() or {}).get("username", "api"),
+                **scope,
+            )
+        ),
+        status=201,
+    )
+
+
+@api_bp.get("/income-tax-returns/corporate-tax-declaration")
+def get_corporate_tax_declaration_proposal_via_api():
+    return _declaration_response(request.args, corporate_tax_declaration_proposal)
+
+
+@api_bp.post("/income-tax-returns/corporate-tax-declaration/preview")
+def preview_corporate_tax_declaration_via_api():
+    inputs = _declaration_inputs()
+    return _declaration_response(
+        _payload(), lambda **scope: compute_corporate_tax_declaration(values=inputs, **scope)
+    )
+
+
+@api_bp.post("/income-tax-returns/corporate-tax-declaration")
+def create_corporate_tax_declaration_via_api():
+    if not api_can_write():
+        return forbidden()
+    inputs = _declaration_inputs()
+    return _declaration_response(
+        _payload(),
+        lambda **scope: _income_tax_return_payload(
+            save_corporate_tax_declaration(
                 values=inputs,
                 confirmed=_payload().get("confirmed") is True,
                 changed_by=(current_api_user() or {}).get("username", "api"),

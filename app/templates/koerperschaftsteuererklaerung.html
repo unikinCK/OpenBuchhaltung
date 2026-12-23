@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+
+{% block title %}Körperschaftsteuererklärung {{ proposal.period_label }} – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  {% macro amount(name, label, hint="", required=False) %}
+    <div class="field">
+      <label for="{{ name }}">{{ label }}</label>
+      <input id="{{ name }}" name="{{ name }}" inputmode="decimal" value="{{ values[name] }}"{% if required %} required{% endif %} />
+      {% if hint %}<small class="muted">{{ hint }}</small>{% endif %}
+    </div>
+  {% endmacro %}
+
+  {% macro cell(list, key, label, index, item, type="text", numeric=False, width="") %}
+    <td><input type="{{ type }}" name="{{ list }}-{{ key }}" aria-label="{{ label }}, Zeile {{ index + 1 }}" value="{{ item[key] or '' }}"{% if numeric %} inputmode="decimal"{% endif %} style="width:{{ width or '100%' }};" /></td>
+  {% endmacro %}
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Körperschaftsteuererklärung {{ proposal.assessment_year }}</h1>
+      <p class="page-subtitle">Wirtschaftsjahr {{ proposal.date_from | datum }} bis {{ proposal.date_to | datum }}</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.income_taxes_page', company_id=selected_company_id) }}">Zurück zu den Ertragsteuern</a>
+    </div>
+  </div>
+
+  {% if error %}<ul class="flash-list"><li class="error">{{ error }}</li></ul>{% endif %}
+
+  {% if fiscal_years | length > 1 %}
+    <form method="get" class="inline-form">
+      <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+      <label for="fiscal_year_select">Wirtschaftsjahr</label>
+      <select id="fiscal_year_select" name="fiscal_year_id" style="width:auto;">
+        {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == proposal.fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="secondary">Wechseln</button>
+    </form>
+  {% endif %}
+
+  {% if proposal.latest_return_id %}
+    <section class="card">
+      <h2>Festgehaltener Stand</h2>
+      <p>Fassung {{ proposal.latest_version }}{% if proposal.latest_status == "uebermittelt" %} <span class="badge badge-success">abgegeben</span>. Eine Berichtigung geben Sie in Mein ELSTER ab.{% else %} ist festgehalten, aber nicht abgegeben. Festhalten mit geänderten Angaben ersetzt sie.{% endif %}</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.corporate_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>
+    </section>
+  {% endif %}
+
+  {% if proposal.sources %}
+    <section class="card">
+      <h2>Vorschlag</h2>
+      <p>Diese Felder sind vorausgefüllt. Bitte prüfen Sie sie:</p>
+      <ul>{% for source in proposal.sources %}<li>{{ source }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('main.corporate_tax_declaration_page') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+    <input type="hidden" name="fiscal_year_id" value="{{ fiscal_year_id or '' }}" />
+    <input type="hidden" name="year" value="{{ year }}" />
+
+    <section class="card">
+      <h2>Gesellschaft</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="legal_form">Rechtsform</label>
+          <select id="legal_form" name="legal_form" required>
+            <option value="">Bitte wählen</option>
+            {% for key, label in proposal.legal_forms.items() %}<option value="{{ key }}"{% if values.legal_form == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="management_place">Ort der Geschäftsleitung</label>
+          <input id="management_place" name="management_place" maxlength="{{ max_place_length }}" value="{{ values.management_place }}" required />
+        </div>
+        <div class="field">
+          <label for="registered_office">Ort des Sitzes</label>
+          <input id="registered_office" name="registered_office" maxlength="{{ max_place_length }}" value="{{ values.registered_office }}" required />
+        </div>
+      </div>
+      <p><label class="check"><input type="checkbox" name="newly_founded" value="1"{% if values.newly_founded %} checked{% endif %} /> In diesem Wirtschaftsjahr neu gegründet</label></p>
+    </section>
+
+    <section class="card">
+      <h2>Anteilseigner</h2>
+      <p>Das Finanzamt verlangt alle Anteilseigner. Hat sich eine Beteiligung im Jahr geändert, tragen Sie jede Besitzdauer einzeln ein und kreuzen „geändert“ an.</p>
+      {% for index in range(values.shareholders | length + (1 if values.shareholders else 2)) %}
+        {% set item = values.shareholders[index] if index < values.shareholders | length else {} %}
+        <fieldset>
+          <legend>Anteilseigner {{ index + 1 }}</legend>
+          <div class="form-grid">
+            {% for key, label, type, hint in [
+              ("name", "Name oder Firma", "text", ""),
+              ("street", "Straße und Hausnummer", "text", ""),
+              ("postal_city", "Postleitzahl und Ort", "text", ""),
+              ("tax_id", "Identifikationsnummer", "text", "Bei Personen, elf Ziffern"),
+              ("tax_number", "Steuernummer", "text", "Bei Gesellschaften, 13 Ziffern im ELSTER-Format"),
+              ("share_amount", "Beteiligung in Euro", "text", "Anteil am Nennkapital"),
+              ("share_percent", "Beteiligung in %", "text", "Bis zu vier Nachkommastellen"),
+              ("held_from", "Beteiligt seit", "date", ""),
+              ("held_until", "Beteiligt bis", "date", "Leer, wenn sie andauert"),
+            ] %}
+              <div class="field">
+                <label for="shareholders-{{ key }}-{{ index }}">{{ label }}</label>
+                <input type="{{ type }}" id="shareholders-{{ key }}-{{ index }}" name="shareholders-{{ key }}" value="{{ item[key] or '' }}" />
+                {% if hint %}<small class="muted">{{ hint }}</small>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+          <label class="check"><input type="checkbox" name="shareholders-changed" value="{{ index }}"{% if item.changed %} checked{% endif %} /> Angaben gegenüber dem Vorjahr geändert</label>
+        </fieldset>
+      {% endfor %}
+      <p class="muted">„Berechnen“ fügt bei Bedarf leere Zeilen an, auch in den Listen weiter unten.</p>
+
+      <h3 style="margin-top:1.5rem;">Verträge mit Anteilseignern</h3>
+      <p>Verträge mit Anteilseignern oder ihnen nahestehenden Personen, die Sie in diesem Jahr geschlossen oder geändert haben, z. B. Darlehen, Miete oder Geschäftsführung. Gab es keine, lassen Sie die Liste leer.</p>
+      <table data-no-sort>
+        <thead><tr><th>Vertragsart</th><th>Abschluss oder Änderung</th><th>Vertragspartner</th><th>Vergütung in Euro</th></tr></thead>
+        <tbody>
+          {% for index in range(values.shareholder_contracts | length + empty_rows) %}
+            {% set item = values.shareholder_contracts[index] if index < values.shareholder_contracts | length else {} %}
+            <tr>
+              {{ cell("shareholder_contracts", "kind", "Vertragsart", index, item) }}
+              {{ cell("shareholder_contracts", "agreed_on", "Abschluss oder Änderung", index, item, type="date") }}
+              {{ cell("shareholder_contracts", "partner", "Vertragspartner", index, item) }}
+              {{ cell("shareholder_contracts", "amount", "Vergütung", index, item, numeric=True) }}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Steuerlicher Gewinn</h2>
+      <p>Laut GuV mit Abschlussbuchungen beträgt das Jahresergebnis {{ proposal.booked_net_income | betrag }} €. Prüfen Sie den Vorschlag, etwa bei einer abweichenden Steuerbilanz. Steuern und andere nicht abziehbare Aufwendungen werden wieder hinzugerechnet.</p>
+      <div class="form-grid">
+        {{ amount("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", "", True) }}
+        {{ amount("corporate_tax_expense", "Körperschaftsteuer im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
+        {{ amount("solidarity_surcharge_expense", "Solidaritätszuschlag im Aufwand", "Auch der auf Zinsen. 0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
+        {{ amount("trade_tax_expense", "Gewerbesteuer im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
+        {{ amount("capital_yields_tax_expense", "Kapitalertragsteuer auf Zinsen im Aufwand", "Nur soweit nicht schon bei der Körperschaftsteuer enthalten") }}
+        {{ amount("tax_ancillary_expense", "Nebenleistungen zu diesen Steuern", "Z. B. Säumnis- und Verspätungszuschläge, Nachzahlungszinsen. Erstattung mit Minus") }}
+        {{ amount("other_non_deductible", "Weitere nicht abziehbare Aufwendungen", "Z. B. 30 % der Bewirtung, Bußgelder") }}
+      </div>
+      <h3 style="margin-top:1.5rem;">Investitionsabzugsbeträge nach § 7g EStG</h3>
+      <div class="form-grid">
+        {{ amount("investment_deduction", "Abzug in diesem Jahr") }}
+        {% for origin in proposal.reversal_years %}
+          <div class="field">
+            <label for="reversal-{{ origin }}">Hinzurechnung aus {{ origin }}</label>
+            <input id="reversal-{{ origin }}" name="reversal-{{ origin }}" inputmode="decimal" value="{{ values.investment_deduction_reversals[origin | string] or '' }}" />
+          </div>
+        {% endfor %}
+      </div>
+      <h3 style="margin-top:1.5rem;">Steuerfreie Einnahmen</h3>
+      <p>Z. B. steuerfreie Zulagen. Erstattete Körperschaftsteuer gehört nicht hierher, sondern mit Minus zur Körperschaftsteuer im Aufwand.</p>
+      <table data-no-sort>
+        <thead><tr><th>Steuerfrei nach</th><th>Art</th><th>Einnahmen in Euro</th><th>Ausgaben dazu in Euro</th></tr></thead>
+        <tbody>
+          {% for index in range(values.tax_free_income | length + empty_rows) %}
+            {% set item = values.tax_free_income[index] if index < values.tax_free_income | length else {} %}
+            <tr>
+              {{ cell("tax_free_income", "legal_basis", "Steuerfrei nach", index, item) }}
+              {{ cell("tax_free_income", "description", "Art der Einnahmen", index, item) }}
+              {{ cell("tax_free_income", "income", "Einnahmen", index, item, numeric=True) }}
+              {{ cell("tax_free_income", "expenses", "Ausgaben", index, item, numeric=True) }}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Spenden für steuerbegünstigte Zwecke</h2>
+      <p>Spenden werden dem Gewinn von selbst hinzugerechnet und bis zum Höchstbetrag abgezogen.</p>
+      {% include "_erklaerung_spenden.html" %}
+      <div class="form-grid">
+        {{ amount("revenue_and_wages", "Summe der Umsätze, Löhne und Gehälter", "Nur bei Spenden: 4 ‰ davon sind mindestens abziehbar") }}
+        {{ amount("donation_carryforward", "Spendenvortrag, zum Vorjahresende festgestellt", "Laut Bescheid") }}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Verluste</h2>
+      <div class="form-grid">
+        {{ amount("loss_carryforward", "Verlustvortrag, zum Vorjahresende festgestellt", "Laut Bescheid") }}
+        {{ amount("loss_carryback", "Verlustrücktrag in die beiden Vorjahre", "Nur in einem Verlustjahr. 0 heißt: kein Rücktrag, der Verlust geht in den Vortrag") }}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Steueranrechnung und Vorauszahlungen</h2>
+      <p>Zinsen müssen brutto als Ertrag gebucht sein. Die einbehaltene Steuer steht in der Steuerbescheinigung der Bank.</p>
+      <div class="form-grid">
+        {{ amount("capital_yields_tax_withheld", "Einbehaltene Kapitalertragsteuer", "Laut Steuerbescheinigung") }}
+        {{ amount("solidarity_surcharge_withheld", "Solidaritätszuschlag dazu", "Laut Steuerbescheinigung") }}
+        {{ amount("prepayments", "Vorauszahlungen mit Solidaritätszuschlag", "Nur für die Probeberechnung") }}
+        {% if proposal.with_corona_aid %}{{ amount("corona_aid", "Erhaltene Corona-Hilfen", "Soforthilfen, Überbrückungshilfen und Ähnliches, sonst 0", True) }}{% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Einlagekonto und Ausschüttungen</h2>
+      <p>Das steuerliche Einlagekonto stellt das Finanzamt jedes Jahr fest. Den Stand finden Sie im letzten Bescheid nach § 27 KStG.</p>
+      <div class="form-grid">
+        {{ amount("contribution_account", "Einlagekonto zum Vorjahresende", "0 wenn keines festgestellt ist, leer nur im Gründungsjahr") }}
+        {{ amount("special_statement", "Sonderausweis zum Vorjahresende", "Nur wenn das Finanzamt einen festgestellt hat") }}
+      </div>
+      <h3 style="margin-top:1.5rem;">Einlagen in diesem Jahr</h3>
+      <p>Nur Einlagen außerhalb des Stammkapitals, z. B. Zuzahlungen in die Kapitalrücklage. Den Namen schreiben Sie wie oben bei den Anteilseignern.</p>
+      <table data-no-sort>
+        <thead><tr><th>Anteilseigner</th><th>Datum</th><th>Art</th><th>Bezeichnung der Sache</th><th>Betrag in Euro</th></tr></thead>
+        <tbody>
+          {% for index in range(values.contributions | length + empty_rows) %}
+            {% set item = values.contributions[index] if index < values.contributions | length else {} %}
+            <tr>
+              {{ cell("contributions", "shareholder", "Anteilseigner", index, item) }}
+              {{ cell("contributions", "paid_on", "Datum der Einlage", index, item, type="date") }}
+              <td><select name="contributions-kind" aria-label="Art der Einlage, Zeile {{ index + 1 }}">{% for key, label in proposal.contribution_kinds.items() %}<option value="{{ key }}"{% if item.kind == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+              {{ cell("contributions", "description", "Bezeichnung der Sache", index, item) }}
+              {{ cell("contributions", "amount", "Betrag der Einlage", index, item, numeric=True) }}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <h3 style="margin-top:1.5rem;">Gewinnausschüttungen in diesem Jahr</h3>
+      <p>Maßgeblich ist die Auszahlung im Wirtschaftsjahr, nicht das Jahr des Gewinns. In die letzte Spalte gehört nur, was die Steuerbescheinigung als Leistung aus dem Einlagekonto ausweist.</p>
+      <table data-no-sort>
+        <thead><tr><th>Beschluss</th><th>Auszahlung</th><th>Bruttobetrag in Euro</th><th>Davon Einlagekonto</th></tr></thead>
+        <tbody>
+          {% for index in range(values.distributions | length + empty_rows) %}
+            {% set item = values.distributions[index] if index < values.distributions | length else {} %}
+            <tr>
+              {{ cell("distributions", "resolved_on", "Beschluss", index, item, type="date") }}
+              {{ cell("distributions", "paid_on", "Auszahlung", index, item, type="date") }}
+              {{ cell("distributions", "amount", "Bruttobetrag", index, item, numeric=True) }}
+              {{ cell("distributions", "certified_contribution", "Aus dem Einlagekonto", index, item, numeric=True) }}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="form-grid" style="margin-top:1rem;">
+        {{ amount("equity_previous_year", "Eigenkapital zum Vorjahresende", "Nur bei Ausschüttungen, laut Steuerbilanz") }}
+        {{ amount("nominal_capital_previous_year", "Stamm- oder Grundkapital zum Vorjahresende", "Nur bei Ausschüttungen") }}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Sonderfälle</h2>
+      <p>Trifft einer dieser Fälle zu, kreuzen Sie ihn an. Die Erklärung gehört dann in Mein ELSTER.</p>
+      {% for key, label in proposal.special_cases.items() %}
+        <div><label class="check"><input type="checkbox" name="special_case" value="{{ key }}"{% if key in values.special_cases %} checked{% endif %} /> {{ label }}</label></div>
+      {% endfor %}
+    </section>
+
+    {% if preview %}
+      <section class="card" id="probe">
+        <h2>Probeberechnung</h2>
+        {% include "_kst_probe.html" %}
+        {% with deviations = preview.trade_tax_deviations %}{% include "_kst_abweichungen.html" %}{% endwith %}
+      </section>
+    {% endif %}
+
+    <section class="card">
+      {% if proposal.latest_status == "uebermittelt" %}
+        <button type="submit" name="action" value="preview" class="secondary">Berechnen</button>
+      {% else %}
+        <label class="check"><input type="checkbox" name="confirmed" value="1" /> Ich habe die Angaben geprüft, sie sind vollständig, und keiner der Sonderfälle trifft zu.</label>
+        <p>
+          <button type="submit" name="action" value="preview" class="secondary">Berechnen</button>
+          <button type="submit" name="action" value="save">Festhalten</button>
+        </p>
+        <p class="muted">Festhalten sendet nichts. Prüfen und abgeben können Sie danach.</p>
+      {% endif %}
+    </section>
+  </form>
+{% endblock %}

@@ -1719,7 +1719,7 @@ class ElsterSubmission(Base):
     __tablename__ = "elster_submission"
     __table_args__ = (
         CheckConstraint(
-            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta', 'gewst')",
+            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta', 'gewst', 'kst')",
             name="ck_elster_submission_procedure_known",
         ),
         # Genau eine Meldung je Übermittlung.
