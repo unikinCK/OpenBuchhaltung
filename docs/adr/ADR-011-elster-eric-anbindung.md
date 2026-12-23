@@ -154,6 +154,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
      fachlich richtig sein können.
    - Vor 2022 ist KSt 1 F anders aufgebaut. 2022 verlangt zusätzlich die erhaltenen Corona-Hilfen.
    - Eine Berichtigung bildet OpenBuchhaltung wie bei der Gewerbesteuer nicht ab.
+17. **E-Bilanz** (Migration 0080): Verfahren `ElsterBilanz`, Datenart `Bilanz`, Version `Bilanz_6.8` oder `Bilanz_6.9`. Inhalt,
+   Zuordnung und Grenzen regelt ADR-015; Versand, Protokoll und Sperren folgen den übrigen Erklärungen.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -168,6 +170,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
 - Eine Lohnsteuer-Anmeldung mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der ELSTER-Server am
   23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Eine Körperschaftsteuererklärung 2025 mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der
+  ELSTER-Server am 23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
+- Zwei E-Bilanzen (Taxonomie 6.8 und 6.9) mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der
   ELSTER-Server am 23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen

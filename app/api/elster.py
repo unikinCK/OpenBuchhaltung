@@ -20,12 +20,14 @@ from app.services.elster import (
     get_elster_submission,
     list_elster_submissions,
     preflight_corporate_tax_return,
+    preflight_e_balance_sheet,
     preflight_trade_tax_return,
     preflight_vat_return,
     preflight_wage_tax_return,
     preflight_zm_return,
     retry_elster_submission,
     submit_corporate_tax_return,
+    submit_e_balance_sheet,
     submit_trade_tax_return,
     submit_vat_return,
     submit_wage_tax_return,
@@ -55,6 +57,7 @@ from app.services.elster_postbox import (
 )
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
 from domain.models import (
+    EBalanceSheet,
     ElsterSubmission,
     IncomeTaxReturn,
     VatReturn,
@@ -78,6 +81,7 @@ def _submission_dict(
         "zm_return_id": submission.zm_return_id,
         "wage_tax_return_id": submission.wage_tax_return_id,
         "income_tax_return_id": submission.income_tax_return_id,
+        "e_balance_sheet_id": submission.e_balance_sheet_id,
         "procedure": submission.procedure,
         "environment": submission.environment,
         "status": submission.status,
@@ -217,6 +221,7 @@ def list_elster_submissions_via_api():
     zm_return_id = request.args.get("zm_return_id", type=int)
     wage_tax_return_id = request.args.get("wage_tax_return_id", type=int)
     income_tax_return_id = request.args.get("income_tax_return_id", type=int)
+    e_balance_sheet_id = request.args.get("e_balance_sheet_id", type=int)
     status = (request.args.get("status") or "").strip() or None
     transport = (request.args.get("transport") or "").strip() or None
     environment = (request.args.get("environment") or "").strip() or None
@@ -233,6 +238,7 @@ def list_elster_submissions_via_api():
                 zm_return_id=zm_return_id,
                 wage_tax_return_id=wage_tax_return_id,
                 income_tax_return_id=income_tax_return_id,
+                e_balance_sheet_id=e_balance_sheet_id,
                 status=status,
                 transport=transport,
                 environment=environment,
@@ -248,6 +254,7 @@ def list_elster_submissions_via_api():
                         "zm_return_id": zm_return_id,
                         "wage_tax_return_id": wage_tax_return_id,
                         "income_tax_return_id": income_tax_return_id,
+                        "e_balance_sheet_id": e_balance_sheet_id,
                         "status": status,
                         "transport": transport,
                         "environment": environment,
@@ -447,6 +454,20 @@ def preflight_corporate_tax_return_elster_via_api():
         "income_tax_return_id",
         "Income tax return",
         check=preflight_corporate_tax_return,
+    )
+
+
+@api_bp.post("/elster/ebilanz/submit")
+def submit_e_balance_sheet_elster_via_api():
+    return _return_elster_response(
+        EBalanceSheet, "e_balance_sheet_id", "E-balance sheet", submit=submit_e_balance_sheet
+    )
+
+
+@api_bp.post("/elster/ebilanz/preflight")
+def preflight_e_balance_sheet_elster_via_api():
+    return _return_elster_response(
+        EBalanceSheet, "e_balance_sheet_id", "E-balance sheet", check=preflight_e_balance_sheet
     )
 
 

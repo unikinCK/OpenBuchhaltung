@@ -29,6 +29,9 @@ from urllib.request import Request, urlopen
 from app.services.annual_declaration import LEGAL_FORMS
 from app.services.corporate_tax import CONTRIBUTION_KINDS, EXPENSE_ITEMS
 from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
+from app.services.ebilanz import ASSET_FIELD_LABELS
+from app.services.ebilanz import SPECIAL_CASES as E_BALANCE_SPECIAL_CASES
+from app.services.ebilanz_taxonomy import CHARTS, TAXONOMIES
 from app.services.tool_titles import tool_title
 from app.services.trade_tax import FINANCING_ITEMS, SPECIAL_CASES
 
@@ -342,6 +345,60 @@ def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
         ],
         confirm=confirm,
     )
+
+
+def _e_balance_sheet_schema(*, confirm: bool) -> dict[str, Any]:
+    """Angaben zur E-Bilanz (``app.services.ebilanz.INPUT_KEYS``)."""
+    schedule = {
+        "type": "array",
+        "description": (
+            "Anlagenspiegel je Anlageposition; ohne Angabe gilt der Vorschlag aus der "
+            "Buchhaltung. Buchwerte müssen zur Bilanz passen."
+        ),
+        "items": {
+            "type": "object",
+            "properties": {
+                "position": {"type": "string", "description": "Position, z. B. aus dem Vorschlag."},
+                **{key: _euro(label) for key, label in ASSET_FIELD_LABELS.items()},
+            },
+            "required": ["position"],
+            "additionalProperties": False,
+        },
+    }
+    inputs = {
+        "legal_form": {"type": "string", "enum": list(LEGAL_FORMS)},
+        "chart": {"type": "string", "enum": list(CHARTS), "description": "Kontenrahmen."},
+        "founded": {
+            "type": "boolean",
+            "description": "true, wenn die Gesellschaft in diesem Wirtschaftsjahr entstanden ist.",
+        },
+        "previous_equity": _euro("Eigenkapital am Ende des Vorjahres"),
+        "distributions": _euro("Ausschüttungen des Wirtschaftsjahres"),
+        "contributions": _euro("Einlagen und Kapitalerhöhungen des Wirtschaftsjahres"),
+        "asset_schedule": schedule,
+        "special_cases": _special_cases_property(E_BALANCE_SPECIAL_CASES),
+    }
+    properties: dict[str, Any] = {
+        "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+        "fiscal_year_id": {"type": "integer", "description": "ID des Wirtschaftsjahres."},
+        "inputs": {
+            "type": "object",
+            "properties": inputs,
+            "required": [key for key in inputs if key not in ("founded", "asset_schedule")],
+            "additionalProperties": False,
+        },
+    }
+    if confirm:
+        properties["confirmed"] = {
+            "type": "boolean",
+            "description": "true erst, wenn der Benutzer alle Angaben bestätigt hat.",
+        }
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
 
 
 def _corporate_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
@@ -6497,6 +6554,154 @@ TOOLS: list[ToolSpec] = [
         arg_location="json",
     ),
     ToolSpec(
+        name="get_e_balance_sheet_proposal",
+        description=(
+            "Bereitet die E-Bilanz (§ 5b EStG) eines Wirtschaftsjahres vor: Zuordnung aller Konten "
+            "(accounts), Abstimmung mit der Buchhaltung, Angaben als Vorschlag (inputs) und alles, "
+            "was dem Festhalten im Weg steht (problems). Nur GmbH, UG, AG und SE; Wirtschaftsjahre "
+            "mit Beginn 2025 oder 2026."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "fiscal_year_id": {"type": "integer", "description": "ID des Wirtschaftsjahres."},
+                "chart": {
+                    "type": "string",
+                    "enum": list(CHARTS),
+                    "description": "Optional der Kontenrahmen, sonst wird er erkannt.",
+                },
+                "legal_form": {"type": "string", "enum": list(LEGAL_FORMS)},
+                "founded": {
+                    "type": "boolean",
+                    "description": "true, wenn die Gesellschaft in diesem Jahr entstanden ist.",
+                },
+                "from_books": {
+                    "type": "boolean",
+                    "description": (
+                        "true rechnet den Vorschlag neu aus der Buchhaltung, statt die Angaben der "
+                        "letzten Fassung zu übernehmen."
+                    ),
+                },
+            },
+            "required": ["company_id", "fiscal_year_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/e-balance-sheets/proposal",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="preview_e_balance_sheet",
+        description=(
+            "Berechnet die E-Bilanz mit allen Positionen, ohne etwas zu speichern. Konten ohne "
+            "Zuordnung und Abweichungen zur Buchhaltung stehen im Fehler unter problems."
+        ),
+        input_schema=_e_balance_sheet_schema(confirm=False),
+        http_method="POST",
+        path="/e-balance-sheets/preview",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="create_e_balance_sheet",
+        description=(
+            "Hält die E-Bilanz als neue Fassung fest. Vorher preview_e_balance_sheet zeigen und "
+            "alle Angaben vom Benutzer bestätigen lassen. Senden: "
+            "preflight_e_balance_sheet_elster."
+        ),
+        input_schema=_e_balance_sheet_schema(confirm=True),
+        http_method="POST",
+        path="/e-balance-sheets",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="list_e_balance_sheets",
+        description="Listet festgehaltene E-Bilanzen einer Gesellschaft mit Fassung und Status.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "fiscal_year_id": {
+                    "type": "integer",
+                    "description": "Optional die ID des Wirtschaftsjahres.",
+                },
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/e-balance-sheets",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_e_balance_sheet",
+        description=(
+            "Ruft eine festgehaltene E-Bilanz mit Positionen, Kontennachweis, Anlagenspiegel und "
+            "Abstimmung ab."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "e_balance_sheet_id": {"type": "integer", "description": "ID der E-Bilanz."}
+            },
+            "required": ["e_balance_sheet_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/e-balance-sheets/{e_balance_sheet_id}",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="list_e_balance_positions",
+        description="Listet die Positionen der E-Bilanz, denen sich Konten zuordnen lassen.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "taxonomy": {
+                    "type": "string",
+                    "enum": [item.version for item in TAXONOMIES],
+                    "description": "Taxonomie laut Vorschlag; Standard ist die neueste.",
+                }
+            },
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/e-balance-sheets/positions",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="set_e_balance_account_position",
+        description=(
+            "Ordnet ein Konto selbst einer Position der E-Bilanz zu, z. B. weil der Vorschlag "
+            "fehlt. Die Position nennt der Benutzer oder bestätigt sie; nie aus dem Kontonamen "
+            "raten. Ohne position gilt wieder der Vorschlag."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "account_id": {"type": "integer", "description": "ID des Kontos."},
+                "position": {
+                    "type": "string",
+                    "description": "Position aus list_e_balance_positions.",
+                },
+                "side": {
+                    "type": "string",
+                    "enum": ["debit", "credit"],
+                    "description": (
+                        "Nur Bilanzkonten: gilt für einen Saldo im Soll (debit) oder Haben "
+                        "(credit); ohne Angabe für beide."
+                    ),
+                },
+            },
+            "required": ["company_id", "account_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/e-balance-sheets/account-position",
+        arg_location="json",
+    ),
+    ToolSpec(
         name="list_elster_submissions",
         description="Listet ELSTER-Test-/Übermittlungsprotokolle einer Gesellschaft.",
         input_schema={
@@ -6517,7 +6722,11 @@ TOOLS: list[ToolSpec] = [
                 },
                 "income_tax_return_id": {
                     "type": "integer",
-                    "description": "Optional: nur Protokolle dieser Gewerbesteuererklärung.",
+                    "description": "Optional: nur Protokolle dieser KSt- oder GewSt-Erklärung.",
+                },
+                "e_balance_sheet_id": {
+                    "type": "integer",
+                    "description": "Optional: nur Protokolle dieser E-Bilanz.",
                 },
                 "status": {
                     "type": "string",
@@ -7025,6 +7234,34 @@ TOOLS: list[ToolSpec] = [
         ),
         http_method="POST",
         path="/elster/kst/preflight",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="submit_e_balance_sheet_elster",
+        description=(
+            "Übermittelt eine festgehaltene E-Bilanz über ELSTER an das Finanzamt. "
+            "environment=production ist verbindlich, erst nach dem Jahresabschluss und je "
+            "Wirtschaftsjahr nur einmal möglich: vorher preflight_e_balance_sheet_elster aufrufen "
+            "und die Werte vom Benutzer ausdrücklich bestätigen lassen."
+        ),
+        input_schema=_return_elster_schema(
+            "e_balance_sheet_id", "create_e_balance_sheet oder list_e_balance_sheets"
+        ),
+        http_method="POST",
+        path="/elster/ebilanz/submit",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="preflight_e_balance_sheet_elster",
+        description=(
+            "Prüft eine festgehaltene E-Bilanz, ohne zu senden. Mit transport=eric prüft ERiC den "
+            "amtlichen Datensatz."
+        ),
+        input_schema=_return_elster_schema(
+            "e_balance_sheet_id", "create_e_balance_sheet oder list_e_balance_sheets"
+        ),
+        http_method="POST",
+        path="/elster/ebilanz/preflight",
         arg_location="json",
     ),
     ToolSpec(

@@ -35,6 +35,8 @@ from domain.models import (
     DepreciationEntry,
     Document,
     DocumentCategory,
+    EBalanceAccountPosition,
+    EBalanceSheet,
     ElsterSubmission,
     ExchangeRate,
     FiscalYear,
@@ -128,6 +130,8 @@ EXPORT_TABLE_MODELS = {
     "zm_returns": ZmReturn,
     "wage_tax_returns": WageTaxReturn,
     "income_tax_returns": IncomeTaxReturn,
+    "e_balance_sheets": EBalanceSheet,
+    "e_balance_account_positions": EBalanceAccountPosition,
     "elster_submissions": ElsterSubmission,
     "audit_log": AuditLog,
     "account_history": AuditLog,
@@ -197,6 +201,13 @@ TABLE_DESCRIPTIONS = {
     "income_tax_returns": (
         "Festgehaltene Körperschaft- und Gewerbesteuerberechnungen und die Angaben der "
         "Gewerbesteuererklärung je Fassung (version)."
+    ),
+    "e_balance_sheets": (
+        "Festgehaltene E-Bilanzen je Fassung (version) mit Angaben, Positionen, Kontennachweis "
+        "und Abstimmung zur Buchhaltung."
+    ),
+    "e_balance_account_positions": (
+        "Eigene Zuordnungen von Konten zu Positionen der E-Bilanz je Saldoseite."
     ),
     "elster_submissions": "ELSTER-Nutzdaten und Übermittlungsprotokolle.",
     "audit_log": "Gesellschaftsbezogene Ausschnitte des verketteten Audit-Logs.",
@@ -645,6 +656,26 @@ def build_audit_export_package(
                 IncomeTaxReturn.date_to >= date_from if date_from is not None else None,
                 IncomeTaxReturn.date_from <= date_to if date_to is not None else None,
                 order_by=(IncomeTaxReturn.date_from, IncomeTaxReturn.id),
+            )
+        ],
+        "e_balance_sheets": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                EBalanceSheet,
+                EBalanceSheet.company_id == company.id,
+                EBalanceSheet.date_to >= date_from if date_from is not None else None,
+                EBalanceSheet.date_from <= date_to if date_to is not None else None,
+                order_by=(EBalanceSheet.date_from, EBalanceSheet.version),
+            )
+        ],
+        "e_balance_account_positions": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                EBalanceAccountPosition,
+                EBalanceAccountPosition.company_id == company.id,
+                order_by=(EBalanceAccountPosition.account_id,),
             )
         ],
         "elster_submissions": [

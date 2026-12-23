@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.services.audit_log import log_audit_event
 from app.services.corporate_tax import corporate_tax_filing_problem, corporate_tax_inputs_json
+from app.services.ebilanz import e_balance_filing_problem
 from app.services.elster_annual_xml import (
     AnnualInputs,
     annual_datenart_version,
@@ -40,6 +41,7 @@ from app.services.elster_certificates import (
     get_company_elster_certificate,
     serialize_company_elster_certificate,
 )
+from app.services.elster_ebilanz_xml import build_ebilanz_elster_xml, ebilanz_datenart_version
 from app.services.elster_gewst_xml import build_gewst_elster_xml, gewst_datenart_version
 from app.services.elster_kst_xml import build_kst_elster_xml, kst_datenart_version
 from app.services.elster_lsta_xml import build_lsta_elster_xml, lsta_datenart_version
@@ -68,6 +70,7 @@ from app.services.wage_tax_returns import wage_tax_filing_problem
 from app.services.zm import zm_filing_problem
 from app.version import get_version
 from domain.models import (
+    EBalanceSheet,
     ElsterSubmission,
     IncomeTaxReturn,
     VatReturn,
@@ -84,10 +87,12 @@ ELSTER_PROCEDURE_ZM = "zm"
 ELSTER_PROCEDURE_LSTA = "lsta"
 ELSTER_PROCEDURE_GEWST = "gewst"
 ELSTER_PROCEDURE_KST = "kst"
+ELSTER_PROCEDURE_EBILANZ = "ebilanz"
 ZM_DISPLAY_NAME = "Zusammenfassende Meldung"
 LSTA_DISPLAY_NAME = "Lohnsteuer-Anmeldung"
 GEWST_DISPLAY_NAME = "Gewerbesteuererklärung"
 KST_DISPLAY_NAME = "Körperschaftsteuererklärung"
+EBILANZ_DISPLAY_NAME = "E-Bilanz"
 ELSTER_STATUSES = {"created", "transmitted", "failed"}
 ELSTER_TRANSPORTS = {"mock", "eric"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -96,6 +101,10 @@ ALREADY_FILED = "Diese Meldung ist bereits übermittelt."
 CORRECTION_NOTE = "Eine Berichtigung geben Sie in Mein ELSTER ab."
 LSTA_CORRECTION_NOTE = (
     "Eine Änderung halten Sie unter „Lohn“ als Berichtigung (Kz 10) fest und senden sie."
+)
+EBILANZ_CORRECTION_NOTE = (
+    "Eine berichtigte E-Bilanz übermitteln Sie mit einem anderen Programm oder über Ihre "
+    "Steuerberatung."
 )
 ALREADY_FILED_MESSAGE = f"{ALREADY_FILED} {CORRECTION_NOTE}"
 
@@ -114,11 +123,11 @@ class ElsterDeclaration:
 
     Jede Steuerart beschreibt sich mit einer eigenen Funktion (``vat_declaration``,
     ``zm_declaration``, ``wage_tax_declaration``, ``trade_tax_declaration``,
-    ``corporate_tax_declaration``);
+    ``corporate_tax_declaration``, ``e_balance_declaration``);
     alles Weitere ist für alle Meldungen gleich.
     """
 
-    record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn
+    record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn | EBalanceSheet
     # Audit-Objekt; mit ``_id`` zugleich der Verweis an ``ElsterSubmission``.
     entity_type: str
     procedure: str
@@ -648,6 +657,31 @@ def build_income_tax_payload(
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
+def build_ebilanz_payload(sheet: EBalanceSheet) -> str:
+    """Interne Nutzlast einer E-Bilanz für den Mock und gescheiterte Versuche."""
+    root = ET.Element(
+        ELSTER_PAYLOAD_ROOT,
+        {"version": ELSTER_PAYLOAD_VERSION, "procedure": ELSTER_PROCEDURE_EBILANZ},
+    )
+    declaration = ET.SubElement(root, "EBalanceSheet")
+    for tag, value in (
+        ("TenantId", sheet.tenant_id),
+        ("CompanyId", sheet.company_id),
+        ("EBalanceSheetId", sheet.id),
+        ("Taxonomy", sheet.calculation["taxonomy"]),
+        ("Period", sheet.period_label),
+        ("Version", sheet.version),
+        ("DateFrom", sheet.date_from.isoformat()),
+        ("DateTo", sheet.date_to.isoformat()),
+    ):
+        ET.SubElement(declaration, tag).text = str(value)
+    values = ET.SubElement(declaration, "Values")
+    for position, amount in sheet.calculation["values"].items():
+        ET.SubElement(values, "Value", {"position": position}).text = str(amount)
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
 def elster_xml_options(*, environment: str, config: Mapping[str, object]) -> ElsterXmlOptions:
     return ElsterXmlOptions(
         hersteller_id=str(config.get("ELSTER_HERSTELLER_ID") or "").strip(),
@@ -871,6 +905,25 @@ def _income_tax_declaration(
     )
 
 
+def e_balance_declaration(session: Session, sheet: EBalanceSheet) -> ElsterDeclaration:
+    """E-Bilanz einer Kapitalgesellschaft; verbindlich erst nach dem Jahresabschluss."""
+    return ElsterDeclaration(
+        record=sheet,
+        entity_type="e_balance_sheet",
+        procedure=ELSTER_PROCEDURE_EBILANZ,
+        display_name=EBILANZ_DISPLAY_NAME,
+        datenart_version=ebilanz_datenart_version(sheet),
+        ticket_prefix="MOCK-EBILANZ",
+        build_xml=lambda options: build_ebilanz_elster_xml(
+            sheet=sheet, company=sheet.company, options=options, created_on=date.today()
+        ),
+        build_internal=lambda: build_ebilanz_payload(sheet),
+        filing_error=e_balance_filing_problem(session, sheet),
+        with_hints=True,
+        correction_note=EBILANZ_CORRECTION_NOTE,
+    )
+
+
 def _company_certificate_status(session: Session, company_id: int) -> dict[str, object]:
     return serialize_company_elster_certificate(
         get_company_elster_certificate(session, company_id), company_id=company_id
@@ -894,7 +947,7 @@ def _company_certificate_material(
         raise ElsterError(str(exc)) from exc
 
 
-_Record = TypeVar("_Record", VatReturn, ZmReturn, WageTaxReturn, IncomeTaxReturn)
+_Record = TypeVar("_Record", VatReturn, ZmReturn, WageTaxReturn, IncomeTaxReturn, EBalanceSheet)
 
 
 def _checked_mode(environment: str, transport: str) -> tuple[str, str, list[str]]:
@@ -1078,6 +1131,33 @@ def submit_corporate_tax_return(
     )
 
 
+def submit_e_balance_sheet(
+    *,
+    session: Session,
+    e_balance_sheet_id: int,
+    environment: str,
+    transport: str,
+    changed_by: str,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> ElsterSubmission:
+    """Übermittelt eine festgehaltene E-Bilanz."""
+    sheet = _record_for_submission(
+        session, EBalanceSheet, e_balance_sheet_id, environment, transport
+    )
+    if sheet is None:
+        raise ElsterError("E-balance sheet not found.")
+    return _submit(
+        session=session,
+        declaration=e_balance_declaration(session, sheet),
+        environment=environment,
+        transport=transport,
+        changed_by=changed_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
 def _submit(
     *,
     session: Session,
@@ -1207,17 +1287,17 @@ def _is_production_instance(config: Mapping[str, object]) -> bool:
 
 
 def filed_submission(
-    session: Session, record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn
+    session: Session,
+    record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn | EBalanceSheet,
 ) -> ElsterSubmission | None:
     """Die angenommene echte Übermittlung dieses Snapshots, falls es sie gibt."""
-    if isinstance(record, IncomeTaxReturn):
-        reference = ElsterSubmission.income_tax_return_id
-    elif isinstance(record, WageTaxReturn):
-        reference = ElsterSubmission.wage_tax_return_id
-    elif isinstance(record, ZmReturn):
-        reference = ElsterSubmission.zm_return_id
-    else:
-        reference = ElsterSubmission.vat_return_id
+    reference = {
+        VatReturn: ElsterSubmission.vat_return_id,
+        ZmReturn: ElsterSubmission.zm_return_id,
+        WageTaxReturn: ElsterSubmission.wage_tax_return_id,
+        IncomeTaxReturn: ElsterSubmission.income_tax_return_id,
+        EBalanceSheet: ElsterSubmission.e_balance_sheet_id,
+    }[type(record)]
     return session.scalars(
         select(ElsterSubmission)
         .where(
@@ -1414,6 +1494,31 @@ def preflight_corporate_tax_return(
     )
 
 
+def preflight_e_balance_sheet(
+    *,
+    session: Session,
+    e_balance_sheet_id: int,
+    environment: str,
+    transport: str,
+    requested_by: str | None = None,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Prüft eine festgehaltene E-Bilanz, ohne zu senden."""
+    sheet = session.get(EBalanceSheet, e_balance_sheet_id)
+    if sheet is None:
+        raise ElsterError("E-balance sheet not found.")
+    return _preflight(
+        session=session,
+        declaration=e_balance_declaration(session, sheet),
+        environment=environment,
+        transport=transport,
+        requested_by=requested_by,
+        certificate_alias=certificate_alias,
+        config=config,
+    )
+
+
 def _preflight(
     *,
     session: Session,
@@ -1596,6 +1701,10 @@ def retry_elster_submission(
             else submit_trade_tax_return
         )
         return submit(income_tax_return_id=submission.income_tax_return_id, **repeated)
+    if submission.e_balance_sheet_id is not None:
+        return submit_e_balance_sheet(
+            e_balance_sheet_id=submission.e_balance_sheet_id, **repeated
+        )
     return submit_vat_return(
         vat_return_id=submission.vat_return_id,
         annual_inputs=submission.annual_inputs,
@@ -1676,6 +1785,7 @@ def list_elster_submissions(
     zm_return_id: int | None = None,
     wage_tax_return_id: int | None = None,
     income_tax_return_id: int | None = None,
+    e_balance_sheet_id: int | None = None,
     status: str | None = None,
     transport: str | None = None,
     environment: str | None = None,
@@ -1703,6 +1813,8 @@ def list_elster_submissions(
         stmt = stmt.where(ElsterSubmission.wage_tax_return_id == wage_tax_return_id)
     if income_tax_return_id is not None:
         stmt = stmt.where(ElsterSubmission.income_tax_return_id == income_tax_return_id)
+    if e_balance_sheet_id is not None:
+        stmt = stmt.where(ElsterSubmission.e_balance_sheet_id == e_balance_sheet_id)
     if status is not None:
         stmt = stmt.where(ElsterSubmission.status == status)
     if transport is not None:

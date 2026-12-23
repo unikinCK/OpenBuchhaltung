@@ -1719,7 +1719,8 @@ class ElsterSubmission(Base):
     __tablename__ = "elster_submission"
     __table_args__ = (
         CheckConstraint(
-            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta', 'gewst', 'kst')",
+            "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta', 'gewst', 'kst', "
+            "'ebilanz')",
             name="ck_elster_submission_procedure_known",
         ),
         # Genau eine Meldung je Übermittlung.
@@ -1727,7 +1728,8 @@ class ElsterSubmission(Base):
             "(CASE WHEN vat_return_id IS NULL THEN 0 ELSE 1 END)"
             " + (CASE WHEN zm_return_id IS NULL THEN 0 ELSE 1 END)"
             " + (CASE WHEN wage_tax_return_id IS NULL THEN 0 ELSE 1 END)"
-            " + (CASE WHEN income_tax_return_id IS NULL THEN 0 ELSE 1 END) = 1",
+            " + (CASE WHEN income_tax_return_id IS NULL THEN 0 ELSE 1 END)"
+            " + (CASE WHEN e_balance_sheet_id IS NULL THEN 0 ELSE 1 END) = 1",
             name="ck_elster_submission_one_declaration",
         ),
         CheckConstraint(
@@ -1762,6 +1764,9 @@ class ElsterSubmission(Base):
     income_tax_return_id: Mapped[int | None] = mapped_column(
         ForeignKey("income_tax_return.id", ondelete="CASCADE"), index=True
     )
+    e_balance_sheet_id: Mapped[int | None] = mapped_column(
+        ForeignKey("e_balance_sheet.id", ondelete="CASCADE"), index=True
+    )
     procedure: Mapped[str] = mapped_column(String(20), nullable=False, default="ustva")
     environment: Mapped[str] = mapped_column(String(20), nullable=False, default="test")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="created")
@@ -1789,12 +1794,86 @@ class ElsterSubmission(Base):
     income_tax_return: Mapped[IncomeTaxReturn | None] = relationship(
         back_populates="elster_submissions"
     )
+    e_balance_sheet: Mapped[EBalanceSheet | None] = relationship(
+        back_populates="elster_submissions"
+    )
 
     @property
     def period_label(self) -> str:
         return (
-            self.vat_return or self.zm_return or self.wage_tax_return or self.income_tax_return
+            self.vat_return
+            or self.zm_return
+            or self.wage_tax_return
+            or self.income_tax_return
+            or self.e_balance_sheet
         ).period_label
+
+
+class EBalanceSheet(Base):
+    """Festgehaltene Fassung einer E-Bilanz (§ 5b EStG) mit allen gemeldeten Werten."""
+
+    __tablename__ = "e_balance_sheet"
+    __table_args__ = (
+        UniqueConstraint("fiscal_year_id", "version", name="uq_e_balance_sheet_version"),
+        CheckConstraint(
+            "status IN ('erstellt', 'uebermittelt')", name="ck_e_balance_sheet_status_known"
+        ),
+        CheckConstraint("version >= 1", name="ck_e_balance_sheet_version_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fiscal_year_id: Mapped[int] = mapped_column(
+        ForeignKey("fiscal_year.id", ondelete="RESTRICT"), nullable=False
+    )
+    period_label: Mapped[str] = mapped_column(String(20), nullable=False)
+    date_from: Mapped[date] = mapped_column(Date, nullable=False)
+    date_to: Mapped[date] = mapped_column(Date, nullable=False)
+    # Bis zur Abgabe ersetzt eine neue Fassung die alte.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    calculation: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="erstellt")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    company: Mapped[Company] = relationship()
+    fiscal_year: Mapped[FiscalYear] = relationship()
+    elster_submissions: Mapped[list[ElsterSubmission]] = relationship(
+        back_populates="e_balance_sheet", cascade="all, delete-orphan"
+    )
+
+
+class EBalanceAccountPosition(Base):
+    """Eigene Zuordnung eines Kontos zu einer Position der E-Bilanz, je Saldoseite."""
+
+    __tablename__ = "e_balance_account_position"
+    __table_args__ = (
+        CheckConstraint(
+            "debit_position IS NOT NULL OR credit_position IS NOT NULL",
+            name="ck_e_balance_account_position_any",
+        ),
+    )
+
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("account.id", ondelete="CASCADE"), primary_key=True
+    )
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    debit_position: Mapped[str | None] = mapped_column(String(200))
+    credit_position: Mapped[str | None] = mapped_column(String(200))
+
+    account: Mapped[Account] = relationship()
 
 
 class IncomeTaxReturn(Base):

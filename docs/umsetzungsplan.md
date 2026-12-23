@@ -506,7 +506,12 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Erklärung KSt 1 mit den Anlagen GK, ZVE, Z, Verluste und WA und KSt 1 F,
       Versand über ERiC 2022–2025 [ADR-011, Migration 0079], Testübermittlung
       angenommen [23.12.2026]; offen: 2026 mit ERiC 45, Berichtigung,
-      Zerlegung, E-Bilanz.)*
+      Zerlegung.)*
+- [x] **E-Bilanz** *(Bilanz, GuV, Ergebnisverwendung, Anlagenspiegel und
+      Kontennachweis für GmbH, UG, AG und SE mit SKR03/SKR04, Taxonomien 6.8
+      und 6.9, Versand über ERiC [ADR-015, Migration 0080],
+      Testübermittlungen angenommen [23.12.2026]; offen: Eröffnungsbilanz,
+      Berichtigung, Überleitungsrechnung, Taxonomie 6.10.)*
 - [x] **Lohnbuchhaltung-MVP** *(Sprint Z: Mitarbeiterstamm mit Lohn-/Verbindlichkeits-
       konten, konfigurierbare Abzugsraten, Lohnlauf-Entwurf je Zeitraum,
       automatische FiBu-Buchung [Brutto- und AG-SV-Aufwand an Netto-, Lohnsteuer-
