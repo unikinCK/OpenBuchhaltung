@@ -156,6 +156,13 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    - Eine Berichtigung bildet OpenBuchhaltung wie bei der Gewerbesteuer nicht ab.
 17. **E-Bilanz** (Migration 0080): Verfahren `ElsterBilanz`, Datenart `Bilanz`, Version `Bilanz_6.8` oder `Bilanz_6.9`. Inhalt,
    Zuordnung und Grenzen regelt ADR-015; Versand, Protokoll und Sperren folgen den übrigen Erklärungen.
+18. **Steuerkontoabfrage** (Migration 0081): Verfahren `ElsterKontoabfrage`, Datenart `Kontoabfrage`, Version
+   `ElsterKontoabfrage_6`. `app.services.elster_tax_account_xml` fragt in einer Anfrage offene Beträge (`O`),
+   Istbuchungen (`I`) und Sollstellungen je Steuer und Jahr (`ZS`) ab; das Schema erlaubt 75 Teile. Der Abruf startet nur
+   durch den Benutzer. Antwort, Zeitpunkt und Umgebung werden gespeichert, das Audit-Protokoll nennt keine Beträge.
+   Test- und Echtdaten erscheinen nie zusammen, Testdaten werden nicht mit der Buchhaltung verglichen.
+   Zeilen, deren Vorzeichen die Unterlagen nicht erklären (zweiter Antwortaufbau mit Zufluss und Abfluss), zeigt
+   OpenBuchhaltung wörtlich und ohne Summe. Der Abgleich nennt nur eindeutige Treffer und bucht nie.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -173,6 +180,9 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   ELSTER-Server am 23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
 - Zwei E-Bilanzen (Taxonomie 6.8 und 6.9) mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der
   ELSTER-Server am 23.12.2026 fehlerfrei angenommen (macOS-Bibliothek).
+- Steuerkontoabfragen mit Teststeuernummern, Testzertifikat und Testmerker hat der ELSTER-Server am 25.12.2026
+  beantwortet (macOS-Bibliothek), darunter eine Ablehnung wegen fehlender Berechtigung (`230077012`). Kein Testkonto
+  enthielt Beträge; deren Auswertung stützt sich auf die amtlichen Beispieldateien.
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
@@ -189,6 +199,14 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - Gewerbesteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`GewStZ`), Einheitswert bis 2024.
   - Körperschaftsteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`KStZ`), Beteiligungserträge (§ 8b KStG),
     mehrere Ausschüttungen mit Einlagenrückgewähr, Anteilseigner ohne deutsche Steuernummer.
+  - Steuerkontoabfrage:
+    - Das Handbuch (Kap. 9.4) nennt nur die Anmeldung mit Signaturkarte. Ob der Echtbetrieb eine Zertifikatsdatei
+      annimmt, zeigt erst ein echter Abruf.
+    - Das Schnittstellenpaket mit der Fehlerliste (`ElsterKontoabfrage_v*.zip`) lag nicht vor. Offen sind dadurch die
+      Bedeutung der Option `J`, der zweite Antwortaufbau und die Schreibweise monatlicher Zeiträume.
+    - Eine Vorgabe zur Aufbewahrung abgerufener Daten fand sich in Handbuch und Lizenz nicht. Löschen lassen sich
+      einzelne Abrufe bisher nicht.
+    - Sollstellungen zu Körperschaft- und Gewerbesteuer werden nicht mit den Erklärungen verglichen.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

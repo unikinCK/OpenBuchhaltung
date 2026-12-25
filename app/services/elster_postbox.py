@@ -33,19 +33,8 @@ from app.services.documents import (
     document_file_metadata,
     find_current_document_by_hash,
 )
-from app.services.elster import (
-    ElsterError,
-    ElsterNoticeRequiredError,
-    EricElsterTransport,
-    elster_eric_transport,
-    elster_readiness,
-    elster_xml_options,
-)
-from app.services.elster_certificates import (
-    get_company_elster_certificate,
-    serialize_company_elster_certificate,
-)
-from app.services.elster_notices import NOTICE_REQUIRED_MESSAGE, eric_notice_missing
+from app.services.elster import ElsterError
+from app.services.elster_access import ElsterAccess, open_elster_access
 from app.services.elster_postbox_xml import (
     CONFIRM_DATENART,
     CONFIRM_MAX_ITEMS,
@@ -81,64 +70,13 @@ class PostboxResult:
     errors: list[str] = field(default_factory=list)
 
 
-@dataclass(frozen=True, slots=True)
-class _Access:
-    company: Company
-    environment: str
-    transport: EricElsterTransport
-    config: Mapping[str, object]
-    changed_by: str
-
-    @property
-    def options(self):
-        return elster_xml_options(environment=self.environment, config=self.config)
-
-
-def _access(
-    session: Session, company_id: int, changed_by: str, config: Mapping[str, object]
-) -> _Access:
-    company = session.get(Company, company_id)
-    if company is None:
-        raise ElsterError("Gesellschaft nicht gefunden.")
-    status = serialize_company_elster_certificate(
-        get_company_elster_certificate(session, company_id), company_id=company_id
-    )
-    readiness = elster_readiness(config, status)
-    if not readiness["eric_validation_available"]:
-        raise ElsterError(
-            "Der Abruf braucht ERiC und die Hersteller-ID; beides richtet der Betreiber ein."
-        )
-    if eric_notice_missing(session, changed_by, config):
-        raise ElsterNoticeRequiredError(NOTICE_REQUIRED_MESSAGE)
-    if not readiness["certificate_exists"]:
-        raise ElsterError("Für diese Gesellschaft fehlt ein gültiges ELSTER-Zertifikat.")
-    return _Access(
-        company=company,
-        environment=str(readiness["environment"]),
-        transport=elster_eric_transport(session, company_id, config),
-        config=config,
-        changed_by=changed_by,
+def _request(access: ElsterAccess, datenart: str, payload_xml: str) -> str:
+    return access.request(
+        payload_xml, datenart_version=f"{datenart}_{POSTBOX_VERSION}", service="ELSTER-Postfach"
     )
 
 
-def _request(access: _Access, datenart: str, payload_xml: str) -> str:
-    response = access.transport.execute(
-        mode="send",
-        payload_xml=payload_xml,
-        datenart_version=f"{datenart}_{POSTBOX_VERSION}",
-    )
-    xml = str(response.get("server_response_xml") or "")
-    # Bei abgelehnten Anfragen steht der Grund in der Antwort des Servers.
-    if response.get("status") != "transmitted" and "<" not in xml:
-        raise ElsterError(
-            f"ELSTER-Postfach nicht erreichbar: {response.get('response_protocol') or 'Fehler'}"
-        )
-    if not xml:
-        raise ElsterError("Der ERiC-Aufruf hat keine Antwort des Postfachs geliefert.")
-    return xml
-
-
-def _query(access: _Access, *, include_fetched: bool) -> list[PostboxEntry]:
+def _query(access: ElsterAccess, *, include_fetched: bool) -> list[PostboxEntry]:
     entries: dict[str, PostboxEntry] = {}
     after_id: str | None = None
     for _ in range(MAX_PAGES):
@@ -232,7 +170,7 @@ def _apply_entry(item: ElsterPostboxItem, entry: PostboxEntry) -> None:
     item.message = entry.message
 
 
-def _new_item(access: _Access, entry: PostboxEntry, status: str) -> ElsterPostboxItem:
+def _new_item(access: ElsterAccess, entry: PostboxEntry, status: str) -> ElsterPostboxItem:
     item = ElsterPostboxItem(
         tenant_id=access.company.tenant_id,
         company_id=access.company.id,
@@ -245,7 +183,7 @@ def _new_item(access: _Access, entry: PostboxEntry, status: str) -> ElsterPostbo
     return item
 
 
-def _store(session: Session, access: _Access, entry: PostboxEntry) -> ElsterPostboxItem | None:
+def _store(session: Session, access: ElsterAccess, entry: PostboxEntry) -> ElsterPostboxItem | None:
     """Lädt die Dateien und legt sie als Belege ab (mit Commit).
 
     ``None``, wenn ein gleichzeitiger Abruf schneller war.
@@ -356,7 +294,7 @@ def _unlink(paths: Sequence[Path]) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _unconfirmed(session: Session, access: _Access) -> list[ElsterPostboxItem]:
+def _unconfirmed(session: Session, access: ElsterAccess) -> list[ElsterPostboxItem]:
     return list(
         session.scalars(
             select(ElsterPostboxItem)
@@ -371,7 +309,7 @@ def _unconfirmed(session: Session, access: _Access) -> list[ElsterPostboxItem]:
     )
 
 
-def _confirm(session: Session, access: _Access, result: PostboxResult) -> None:
+def _confirm(session: Session, access: ElsterAccess, result: PostboxResult) -> None:
     """Bestätigt alle abgelegten Dokumente; Fehler bleiben am Eintrag für den nächsten Versuch."""
     items = _unconfirmed(session, access)
     for start in range(0, len(items), CONFIRM_MAX_ITEMS):
@@ -403,7 +341,7 @@ def confirm_postbox(
     *, session: Session, company_id: int, changed_by: str, config: Mapping[str, object]
 ) -> PostboxResult:
     """Holt nur ausstehende Bestätigungen nach."""
-    access = _access(session, company_id, changed_by, config)
+    access = open_elster_access(session, company_id, changed_by, config)
     result = PostboxResult(environment=access.environment)
     _confirm(session, access, result)
     return result
@@ -429,7 +367,7 @@ def fetch_postbox(
     ``include_fetched``: auch Dokumente, die schon jemand (z. B. ein anderes Programm mit
     demselben Zertifikat) abgeholt hat.
     """
-    access = _access(session, company_id, changed_by, config)
+    access = open_elster_access(session, company_id, changed_by, config)
     company = access.company
     result = PostboxResult(environment=access.environment)
     try:

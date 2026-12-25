@@ -1713,6 +1713,42 @@ class ElsterPostboxItem(Base):
     confirm_error: Mapped[str | None] = mapped_column(String(300))
 
 
+class ElsterTaxAccountQuery(Base):
+    """Abruf des Steuerkontos beim Finanzamt mit der ausgewerteten Antwort (ADR-011).
+
+    Ein Abruf ändert sich nie. ``rejected``: ELSTER hat keine Daten geliefert, der Grund steht in
+    ``error_code`` und ``error``. ``environment`` trennt Test- von Echtdaten.
+    """
+
+    __tablename__ = "elster_tax_account_query"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('answered', 'rejected')", name="ck_elster_tax_account_query_status_known"
+        ),
+        Index("ix_elster_tax_account_query_company", "company_id", "environment"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    environment: Mapped[str] = mapped_column(String(20), nullable=False)
+    tax_number: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Beginn der abgefragten Zahlungen und Sollstellungen.
+    date_from: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(20))
+    error: Mapped[str | None] = mapped_column(String(300))
+    # Antwort je Teilabfrage wie ``TaxAccountAnswer.as_dict``; Beträge als Text mit Punkt.
+    answers: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    transfer_ticket: Mapped[str | None] = mapped_column(String(64))
+    queried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    queried_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
 class ElsterSubmission(Base):
     """Protokollierte ELSTER-Übermittlung bzw. Testübermittlung."""
 

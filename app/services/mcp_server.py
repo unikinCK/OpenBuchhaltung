@@ -6980,6 +6980,45 @@ TOOLS: list[ToolSpec] = [
         arg_location="none",
     ),
     ToolSpec(
+        name="get_elster_tax_account",
+        description=(
+            "Zeigt den zuletzt abgerufenen Stand des Steuerkontos beim Finanzamt, ohne ELSTER "
+            "abzufragen: offene Beträge (overdue, due_soon, open, credit, notice), "
+            "Sollstellungen, Zahlungen und die Gegenüberstellung mit Bankumsätzen und "
+            "Anmeldungen. Treffer sind Vorschläge; daraus nichts ungefragt buchen oder zahlen."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="GET",
+        path="/companies/{company_id}/elster-tax-account",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="fetch_elster_tax_account",
+        description=(
+            "Fragt das Steuerkonto der Gesellschaft über ELSTER ab und hält die Antwort fest. Nur "
+            "lesend, nur auf ausdrücklichen Wunsch des Benutzers. Lehnt ELSTER ab, stehen Grund "
+            "und nächste Schritte in latest_query (status=rejected, error, help)."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "year_from": {
+                    "type": "integer",
+                    "description": (
+                        "Zahlungen und Sollstellungen ab diesem Jahr; Standard ist das Vorjahr, "
+                        "höchstens zehn Jahre."
+                    ),
+                },
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/companies/{company_id}/elster-tax-account/fetch",
+        arg_location="json",
+    ),
+    ToolSpec(
         name="submit_vat_return_elster",
         description=(
             "Übermittelt eine festgehaltene UStVA über die ELSTER-Transportkante. "
