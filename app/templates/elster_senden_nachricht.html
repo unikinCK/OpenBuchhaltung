@@ -1,0 +1,10 @@
+{% extends "elster_senden.html" %}
+
+{% block subtitle %}{{ company.name }} · Vorschau{% endblock %}
+
+{% block values %}
+  {% if notices %}<ul class="flash-list">{% for notice in notices %}<li class="warning">{{ notice }}</li>{% endfor %}</ul>{% endif %}
+  {% include "_finanzamt_angaben.html" %}
+{% endblock %}
+
+{% block confirm_text %}Ich habe Text und Dateien geprüft und sende diese Nachricht verbindlich an das Finanzamt.{% endblock %}

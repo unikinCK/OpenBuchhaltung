@@ -129,7 +129,7 @@ _DEMO_BLOCKED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^/api/v1/companies/\d+/elster-tax-account(/|$)", "Steuerkontoabfrage"),
         (r"^/steuerkonto(/|$)", "Steuerkontoabfrage"),
         (
-            r"^/(ustva|zm|lohn|ertragsteuern|e-bilanz)/.*(elster-test|elster-senden|retry)$",
+            r"^/(ustva|zm|lohn|ertragsteuern|e-bilanz|finanzamt)/.*(elster-test|elster-senden|retry)$",
             "ELSTER-Übermittlung",
         ),
         (r"^/api/v1/document-signatures(/|$)", "Versand zur Unterschrift"),

@@ -45,6 +45,11 @@ from app.services.elster_ebilanz_xml import build_ebilanz_elster_xml, ebilanz_da
 from app.services.elster_gewst_xml import build_gewst_elster_xml, gewst_datenart_version
 from app.services.elster_kst_xml import build_kst_elster_xml, kst_datenart_version
 from app.services.elster_lsta_xml import build_lsta_elster_xml, lsta_datenart_version
+from app.services.elster_nachricht_xml import (
+    MESSAGE_KINDS,
+    archived_message_xml,
+    build_message_elster_xml,
+)
 from app.services.elster_notices import NOTICE_REQUIRED_MESSAGE, eric_notice_missing
 from app.services.elster_xml import (
     ElsterXmlError,
@@ -60,6 +65,15 @@ from app.services.income_taxes import (
     TAX_TYPE_TRADE_TAX,
 )
 from app.services.push import notify_elster_submission
+from app.services.tax_office_messages import (
+    ENTITY_TYPE as MESSAGE_ENTITY_TYPE,
+)
+from app.services.tax_office_messages import (
+    TaxOfficeMessageError,
+    load_message_files,
+    message_notices,
+    message_problems,
+)
 from app.services.trade_tax import trade_tax_filing_problem, trade_tax_inputs_json
 from app.services.vat_returns import (
     VAT_RETURN_KIND_ANNUAL,
@@ -73,6 +87,7 @@ from domain.models import (
     EBalanceSheet,
     ElsterSubmission,
     IncomeTaxReturn,
+    TaxOfficeMessage,
     VatReturn,
     WageTaxReturn,
     ZmReturn,
@@ -106,6 +121,20 @@ EBILANZ_CORRECTION_NOTE = (
     "Eine berichtigte E-Bilanz übermitteln Sie mit einem anderen Programm oder über Ihre "
     "Steuerberatung."
 )
+MESSAGE_CORRECTION_NOTE = (
+    "Sie lässt sich nicht zurückholen. Bei Bedarf schreiben Sie dem Finanzamt erneut."
+)
+MESSAGE_CONFIRMATION_REQUIRED = (
+    "Eine Nachricht ans Finanzamt hat rechtliche Wirkung. Verbindlich senden braucht "
+    "confirmed=true und payload_hash aus der Vorschau (preflight, elster_xml.payload_hash), "
+    "nachdem der Benutzer Text und Anhänge gesehen und zugestimmt hat."
+)
+MESSAGE_CHANGED = (
+    "Inhalt oder Anhänge haben sich seit der Vorschau geändert. Bitte erneut prüfen und bestätigen."
+)
+# Ab dieser Größe (Anhänge) dauern Prüfung und Versand länger.
+LARGE_PAYLOAD_CHARS = 2_000_000
+LARGE_PAYLOAD_TIMEOUT_SECONDS = 150
 ALREADY_FILED_MESSAGE = f"{ALREADY_FILED} {CORRECTION_NOTE}"
 
 
@@ -123,11 +152,13 @@ class ElsterDeclaration:
 
     Jede Steuerart beschreibt sich mit einer eigenen Funktion (``vat_declaration``,
     ``zm_declaration``, ``wage_tax_declaration``, ``trade_tax_declaration``,
-    ``corporate_tax_declaration``, ``e_balance_declaration``);
+    ``corporate_tax_declaration``, ``e_balance_declaration``, ``message_declaration``);
     alles Weitere ist für alle Meldungen gleich.
     """
 
-    record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn | EBalanceSheet
+    record: (
+        VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn | EBalanceSheet | TaxOfficeMessage
+    )
     # Audit-Objekt; mit ``_id`` zugleich der Verweis an ``ElsterSubmission``.
     entity_type: str
     procedure: str
@@ -145,6 +176,8 @@ class ElsterDeclaration:
     with_hints: bool = False
     # Wie eine abgegebene Meldung berichtigt wird.
     correction_note: str = CORRECTION_NOTE
+    # Fassung fürs Protokoll aus Datensatz und Hash, falls er selbst zu groß ist (Anhänge).
+    archive: Callable[[str, str], str] | None = None
 
     @property
     def already_filed_message(self) -> str:
@@ -331,6 +364,9 @@ class EricElsterTransport:
                 env["PYTHONPATH"] = os.pathsep.join(
                     filter(None, [str(PROJECT_ROOT), env.get("PYTHONPATH")])
                 )
+            timeout = self.timeout_seconds
+            if len(payload_xml) > LARGE_PAYLOAD_CHARS:
+                timeout = max(timeout, LARGE_PAYLOAD_TIMEOUT_SECONDS)
             try:
                 completed = subprocess.run(
                     self.command(),
@@ -338,7 +374,7 @@ class EricElsterTransport:
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=self.timeout_seconds,
+                    timeout=timeout,
                     check=False,
                 )
             except subprocess.TimeoutExpired as exc:
@@ -682,6 +718,29 @@ def build_ebilanz_payload(sheet: EBalanceSheet) -> str:
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
+def build_message_payload(message: TaxOfficeMessage) -> str:
+    """Interne Nutzlast einer Nachricht für den Mock und gescheiterte Versuche."""
+    root = ET.Element(
+        ELSTER_PAYLOAD_ROOT, {"version": ELSTER_PAYLOAD_VERSION, "procedure": message.kind}
+    )
+    declaration = ET.SubElement(root, "TaxOfficeMessage")
+    for tag, value in (
+        ("TenantId", message.tenant_id),
+        ("CompanyId", message.company_id),
+        ("TaxOfficeMessageId", message.id),
+        ("Content", json.dumps(message.content, ensure_ascii=False, sort_keys=True)),
+    ):
+        ET.SubElement(declaration, tag).text = str(value)
+    for item in message.attachments:
+        ET.SubElement(
+            declaration,
+            "Attachment",
+            {"document_id": str(item.document_id), "sha256": item.file_sha256},
+        ).text = item.name
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
 def elster_xml_options(*, environment: str, config: Mapping[str, object]) -> ElsterXmlOptions:
     return ElsterXmlOptions(
         hersteller_id=str(config.get("ELSTER_HERSTELLER_ID") or "").strip(),
@@ -924,6 +983,45 @@ def e_balance_declaration(session: Session, sheet: EBalanceSheet) -> ElsterDecla
     )
 
 
+def message_declaration(message: TaxOfficeMessage) -> ElsterDeclaration:
+    """Nachricht ans Finanzamt; unvollständige Angaben ergeben keinen Datensatz."""
+    kind = MESSAGE_KINDS[message.kind]
+
+    def build_xml(options: ElsterXmlOptions) -> str:
+        if problems := message_problems(message):
+            raise ElsterXmlError(" ".join(problems))
+        try:
+            files = load_message_files(message)
+        except TaxOfficeMessageError as exc:
+            raise ElsterXmlError(str(exc)) from exc
+        return build_message_elster_xml(
+            kind=kind,
+            message_id=message.id,
+            content=message.content,
+            files=files,
+            company=message.company,
+            options=options,
+        )
+
+    return ElsterDeclaration(
+        record=message,
+        entity_type=MESSAGE_ENTITY_TYPE,
+        procedure=kind.key,
+        display_name=kind.label,
+        datenart_version=kind.datenart_version,
+        ticket_prefix="MOCK-NACHRICHT",
+        build_xml=build_xml,
+        build_internal=lambda: build_message_payload(message),
+        with_hints=True,
+        correction_note=MESSAGE_CORRECTION_NOTE,
+        archive=lambda payload_xml, payload_hash: archived_message_xml(
+            payload_xml,
+            payload_hash,
+            [(item.file_sha256, item.document_id) for item in message.attachments],
+        ),
+    )
+
+
 def _company_certificate_status(session: Session, company_id: int) -> dict[str, object]:
     return serialize_company_elster_certificate(
         get_company_elster_certificate(session, company_id), company_id=company_id
@@ -947,7 +1045,15 @@ def _company_certificate_material(
         raise ElsterError(str(exc)) from exc
 
 
-_Record = TypeVar("_Record", VatReturn, ZmReturn, WageTaxReturn, IncomeTaxReturn, EBalanceSheet)
+_Record = TypeVar(
+    "_Record",
+    VatReturn,
+    ZmReturn,
+    WageTaxReturn,
+    IncomeTaxReturn,
+    EBalanceSheet,
+    TaxOfficeMessage,
+)
 
 
 def _checked_mode(environment: str, transport: str) -> tuple[str, str, list[str]]:
@@ -1158,6 +1264,49 @@ def submit_e_balance_sheet(
     )
 
 
+def submit_tax_office_message(
+    *,
+    session: Session,
+    tax_office_message_id: int,
+    environment: str,
+    transport: str,
+    changed_by: str,
+    confirmed: bool = False,
+    payload_hash: str | None = None,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> ElsterSubmission:
+    """Sendet eine Nachricht ans Finanzamt.
+
+    Verbindlich nur mit ausdrücklicher Bestätigung zu genau dem Datensatz, den die Vorschau
+    gezeigt hat (``payload_hash``). Das gilt für Oberfläche, REST und MCP gleichermaßen.
+    """
+    message = _record_for_submission(
+        session, TaxOfficeMessage, tax_office_message_id, environment, transport
+    )
+    if message is None:
+        raise ElsterError("Tax office message not found.")
+    declaration = message_declaration(message)
+    is_filing = environment.strip().lower() == "production"
+    if message.status == "uebermittelt":
+        raise ElsterError(declaration.already_filed_message)
+    if problems := message_problems(message):
+        raise ElsterError(" ".join(problems))
+    payload_hash = str(payload_hash or "").strip().lower() or None
+    if is_filing and (confirmed is not True or payload_hash is None):
+        raise ElsterError(MESSAGE_CONFIRMATION_REQUIRED)
+    return _submit(
+        session=session,
+        declaration=declaration,
+        environment=environment,
+        transport=transport,
+        changed_by=changed_by,
+        certificate_alias=certificate_alias,
+        config=config,
+        confirmed_hash=payload_hash if is_filing else None,
+    )
+
+
 def _submit(
     *,
     session: Session,
@@ -1167,6 +1316,7 @@ def _submit(
     changed_by: str,
     certificate_alias: str | None,
     config: Mapping[str, object] | None,
+    confirmed_hash: str | None = None,
 ) -> ElsterSubmission:
     """Baut, sendet und protokolliert eine Meldung (``_record_for_submission`` geht voraus)."""
     config = config or {}
@@ -1194,6 +1344,13 @@ def _submit(
     else:
         payload_xml = declaration.build_internal()
     payload_hash = hashlib.sha256(payload_xml.encode("utf-8")).hexdigest()
+    if confirmed_hash is not None and payload_error is None and payload_hash != confirmed_hash:
+        raise ElsterError(MESSAGE_CHANGED)
+    # Protokolliert wird, was ins Archiv gehört; Anhänge stehen dort als Verweis auf den Beleg.
+    stored_xml, stored_hash = payload_xml, payload_hash
+    if declaration.archive is not None and transport == "eric" and payload_error is None:
+        stored_xml = declaration.archive(payload_xml, payload_hash)
+        stored_hash = hashlib.sha256(stored_xml.encode("utf-8")).hexdigest()
     certificate: CertificateMaterial | None = None
     if transport == "eric" and payload_error is None:
         try:
@@ -1228,8 +1385,8 @@ def _submit(
             environment=environment,
             transport=transport,
             certificate_alias=effective_certificate_alias,
-            payload_hash=payload_hash,
-            payload_xml=payload_xml,
+            payload_hash=stored_hash,
+            payload_xml=stored_xml,
             status="failed",
             response_protocol=str(exc),
             transfer_ticket=None,
@@ -1245,8 +1402,8 @@ def _submit(
         environment=environment,
         transport=transport,
         certificate_alias=effective_certificate_alias,
-        payload_hash=payload_hash,
-        payload_xml=payload_xml,
+        payload_hash=stored_hash,
+        payload_xml=stored_xml,
         status=result.status,
         response_protocol=result.response_protocol,
         transfer_ticket=result.transfer_ticket,
@@ -1288,7 +1445,12 @@ def _is_production_instance(config: Mapping[str, object]) -> bool:
 
 def filed_submission(
     session: Session,
-    record: VatReturn | ZmReturn | WageTaxReturn | IncomeTaxReturn | EBalanceSheet,
+    record: VatReturn
+    | ZmReturn
+    | WageTaxReturn
+    | IncomeTaxReturn
+    | EBalanceSheet
+    | TaxOfficeMessage,
 ) -> ElsterSubmission | None:
     """Die angenommene echte Übermittlung dieses Snapshots, falls es sie gibt."""
     reference = {
@@ -1297,6 +1459,7 @@ def filed_submission(
         WageTaxReturn: ElsterSubmission.wage_tax_return_id,
         IncomeTaxReturn: ElsterSubmission.income_tax_return_id,
         EBalanceSheet: ElsterSubmission.e_balance_sheet_id,
+        TaxOfficeMessage: ElsterSubmission.tax_office_message_id,
     }[type(record)]
     return session.scalars(
         select(ElsterSubmission)
@@ -1519,6 +1682,47 @@ def preflight_e_balance_sheet(
     )
 
 
+def preflight_tax_office_message(
+    *,
+    session: Session,
+    tax_office_message_id: int,
+    environment: str,
+    transport: str,
+    requested_by: str | None = None,
+    certificate_alias: str | None = None,
+    config: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Vorschau einer Nachricht: prüft, was gesendet würde, ohne zu senden."""
+    message = session.get(TaxOfficeMessage, tax_office_message_id)
+    if message is None:
+        raise ElsterError("Tax office message not found.")
+    result = _preflight(
+        session=session,
+        declaration=message_declaration(message),
+        environment=environment,
+        transport=transport,
+        requested_by=requested_by,
+        certificate_alias=certificate_alias,
+        config=config,
+        # Über ERiC meldet sie der Datensatz selbst.
+        extra_errors=message_problems(message) if transport.strip().lower() == "mock" else None,
+    )
+    return {
+        **result,
+        "content": message.content,
+        "attachments": [
+            {
+                "document_id": item.document_id,
+                "name": item.name,
+                "file_size_bytes": item.file_size_bytes,
+                "file_sha256": item.file_sha256,
+            }
+            for item in message.attachments
+        ],
+        "notices": message_notices(session, message),
+    }
+
+
 def _preflight(
     *,
     session: Session,
@@ -1680,6 +1884,10 @@ def retry_elster_submission(
         raise ElsterError("ELSTER submission not found.")
     if submission.status != "failed":
         raise ElsterError("Only failed ELSTER submissions can be retried.")
+    if submission.tax_office_message_id is not None:
+        raise ElsterError(
+            "Nachrichten ans Finanzamt lassen sich nur über Vorschau und Bestätigung erneut senden."
+        )
     repeated = {
         "session": session,
         "environment": submission.environment,
@@ -1786,6 +1994,7 @@ def list_elster_submissions(
     wage_tax_return_id: int | None = None,
     income_tax_return_id: int | None = None,
     e_balance_sheet_id: int | None = None,
+    tax_office_message_id: int | None = None,
     status: str | None = None,
     transport: str | None = None,
     environment: str | None = None,
@@ -1815,6 +2024,8 @@ def list_elster_submissions(
         stmt = stmt.where(ElsterSubmission.income_tax_return_id == income_tax_return_id)
     if e_balance_sheet_id is not None:
         stmt = stmt.where(ElsterSubmission.e_balance_sheet_id == e_balance_sheet_id)
+    if tax_office_message_id is not None:
+        stmt = stmt.where(ElsterSubmission.tax_office_message_id == tax_office_message_id)
     if status is not None:
         stmt = stmt.where(ElsterSubmission.status == status)
     if transport is not None:
@@ -1862,7 +2073,7 @@ def get_elster_submission(
 
 
 def elster_payload_filename(submission: ElsterSubmission) -> str:
-    period_label = submission.period_label.replace("/", "-")
+    period_label = submission.period_label.replace("/", "-").replace(" ", "")
     return f"elster-{submission.procedure}-{period_label}-{submission.id}.xml"
 
 

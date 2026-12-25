@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Nachrichten ans Finanzamt – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Nachrichten ans Finanzamt</h1>
+      <p class="page-subtitle">Anträge stellen, Einspruch einlegen und Belege nachreichen über ELSTER</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.elster_postbox_page', company_id=selected_company_id) }}">ELSTER-Postfach</a>
+    </div>
+  </div>
+
+  {% if not selected_company_id %}
+    <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>
+  {% else %}
+    {% if can_write %}
+      <section class="card">
+        <h2>Neue Nachricht</h2>
+        <p>Sie schreiben zuerst einen Entwurf. Gesendet wird erst nach der Vorschau und Ihrer Bestätigung.</p>
+        <table data-no-sort>
+          <tbody>
+            {% for kind in kinds %}
+              <tr><td style="white-space:nowrap;"><a href="{{ url_for('main.new_tax_office_message_page', company_id=selected_company_id, kind=kind.key) }}">{{ kind.label }}</a></td><td>{{ kind.description }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="muted">Neue Bankverbindung oder Anschrift, Selbst- und Strafanzeigen, Grundsteuer und Meldungen an das Bundeszentralamt für Steuern erledigen Sie in <a href="https://www.elster.de" rel="noopener noreferrer" target="_blank">Mein ELSTER</a>.</p>
+      </section>
+    {% endif %}
+
+    <section class="card" id="entwuerfe">
+      <h2>Entwürfe</h2>
+      {% if drafts %}
+        <table>
+          <thead><tr><th>Nr.</th><th>Art</th><th>Worum es geht</th><th>Anhänge</th><th>Geändert</th><th>Stand</th></tr></thead>
+          <tbody>
+            {% for row in drafts %}
+              <tr>
+                <td>{{ row.message.id }}</td>
+                <td><a href="{{ url_for('main.tax_office_message_page', message_id=row.message.id) }}">{{ row.kind.label }}</a></td>
+                <td>{{ row.subject or "–" }}</td>
+                <td>{{ row.message.attachments | length or "–" }}</td>
+                <td>{{ row.message.updated_at | datum_zeit }}<br /><span class="muted small">{{ row.message.updated_by }}</span></td>
+                <td>{{ "nur getestet" if row.label == "nur getestet" else "Entwurf" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted">Keine Entwürfe.</p>
+      {% endif %}
+    </section>
+
+    <section class="card" id="gesendet">
+      <h2>Gesendet</h2>
+      {% if sent %}
+        <table>
+          <thead><tr><th>Nr.</th><th>Art</th><th>Worum es geht</th><th>Anhänge</th><th>Eingegangen</th><th>Transferticket</th></tr></thead>
+          <tbody>
+            {% for row in sent %}
+              <tr>
+                <td>{{ row.message.id }}</td>
+                <td><a href="{{ url_for('main.tax_office_message_page', message_id=row.message.id) }}">{{ row.kind.label }}</a></td>
+                <td>{{ row.subject or "–" }}</td>
+                <td>{{ row.message.attachments | length or "–" }}</td>
+                <td>{{ row.submission.submitted_at | datum_zeit if row.submission else "–" }}</td>
+                <td>{{ row.submission.transfer_ticket if row.submission else "–" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted">Noch nichts gesendet.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

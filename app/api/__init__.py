@@ -50,6 +50,7 @@ from app.api import (  # noqa: F401
     sales_invoices,
     system,
     tax_codes,
+    tax_office_messages,
     tenants,
     two_factor,
     users,

@@ -1756,7 +1756,8 @@ class ElsterSubmission(Base):
     __table_args__ = (
         CheckConstraint(
             "procedure IN ('ustva', 'ust_jahreserklaerung', 'zm', 'lsta', 'gewst', 'kst', "
-            "'ebilanz')",
+            "'ebilanz', 'sonstige_nachricht', 'belegnachreichung', 'fristverlaengerung', "
+            "'anpassung_vz', 'stundung', 'einspruch', 'einspruch_ruecknahme')",
             name="ck_elster_submission_procedure_known",
         ),
         # Genau eine Meldung je Übermittlung.
@@ -1765,7 +1766,8 @@ class ElsterSubmission(Base):
             " + (CASE WHEN zm_return_id IS NULL THEN 0 ELSE 1 END)"
             " + (CASE WHEN wage_tax_return_id IS NULL THEN 0 ELSE 1 END)"
             " + (CASE WHEN income_tax_return_id IS NULL THEN 0 ELSE 1 END)"
-            " + (CASE WHEN e_balance_sheet_id IS NULL THEN 0 ELSE 1 END) = 1",
+            " + (CASE WHEN e_balance_sheet_id IS NULL THEN 0 ELSE 1 END)"
+            " + (CASE WHEN tax_office_message_id IS NULL THEN 0 ELSE 1 END) = 1",
             name="ck_elster_submission_one_declaration",
         ),
         CheckConstraint(
@@ -1803,6 +1805,9 @@ class ElsterSubmission(Base):
     e_balance_sheet_id: Mapped[int | None] = mapped_column(
         ForeignKey("e_balance_sheet.id", ondelete="CASCADE"), index=True
     )
+    tax_office_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tax_office_message.id", ondelete="CASCADE"), index=True
+    )
     procedure: Mapped[str] = mapped_column(String(20), nullable=False, default="ustva")
     environment: Mapped[str] = mapped_column(String(20), nullable=False, default="test")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="created")
@@ -1833,6 +1838,9 @@ class ElsterSubmission(Base):
     e_balance_sheet: Mapped[EBalanceSheet | None] = relationship(
         back_populates="elster_submissions"
     )
+    tax_office_message: Mapped[TaxOfficeMessage | None] = relationship(
+        back_populates="elster_submissions"
+    )
 
     @property
     def period_label(self) -> str:
@@ -1842,7 +1850,96 @@ class ElsterSubmission(Base):
             or self.wage_tax_return
             or self.income_tax_return
             or self.e_balance_sheet
+            or self.tax_office_message
         ).period_label
+
+
+class TaxOfficeMessage(Base):
+    """Nachricht ans Finanzamt über ELSTER: Entwurf, nach dem Versand unveränderlich (ADR-011).
+
+    ``kind`` ist zugleich das Verfahren an ``ElsterSubmission``; ``content`` hängt von der Art ab
+    (``app.services.tax_office_messages``).
+    """
+
+    __tablename__ = "tax_office_message"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('sonstige_nachricht', 'belegnachreichung', 'fristverlaengerung', "
+            "'anpassung_vz', 'stundung', 'einspruch', 'einspruch_ruecknahme')",
+            name="ck_tax_office_message_kind_known",
+        ),
+        CheckConstraint(
+            "status IN ('entwurf', 'uebermittelt')", name="ck_tax_office_message_status_known"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="entwurf")
+    # Bescheid, um den es geht; er wird nicht mitgesendet.
+    notice_document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("document.id", ondelete="SET NULL")
+    )
+    # Rücknahme: der hier abgegebene Einspruch.
+    objection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tax_office_message.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    company: Mapped[Company] = relationship()
+    notice_document: Mapped[Document | None] = relationship()
+    objection: Mapped[TaxOfficeMessage | None] = relationship(remote_side="TaxOfficeMessage.id")
+    attachments: Mapped[list[TaxOfficeMessageAttachment]] = relationship(
+        back_populates="message",
+        cascade="all, delete-orphan",
+        order_by="TaxOfficeMessageAttachment.position",
+    )
+    elster_submissions: Mapped[list[ElsterSubmission]] = relationship(
+        back_populates="tax_office_message",
+        cascade="all, delete-orphan",
+        order_by="ElsterSubmission.id",
+    )
+
+    @property
+    def period_label(self) -> str:
+        return f"Nr. {self.id}"
+
+
+class TaxOfficeMessageAttachment(Base):
+    """Beleg, der mit einer Nachricht ans Finanzamt geht, mit dem Stand beim Anhängen."""
+
+    __tablename__ = "tax_office_message_attachment"
+    __table_args__ = (
+        UniqueConstraint("message_id", "document_id", name="uq_tax_office_message_attachment"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[int] = mapped_column(
+        ForeignKey("tax_office_message.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    document_id: Mapped[int] = mapped_column(ForeignKey("document.id"), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Bezeichnung, unter der das Finanzamt die Datei sieht.
+    name: Mapped[str] = mapped_column(String(50), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    message: Mapped[TaxOfficeMessage] = relationship(back_populates="attachments")
+    document: Mapped[Document] = relationship()
 
 
 class EBalanceSheet(Base):
