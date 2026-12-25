@@ -61,6 +61,7 @@ from app.services.elster_nachricht_xml import (
     forbidden_characters,
 )
 from app.services.elster_xml import ElsterXmlError, elster_tax_number
+from domain.formatting import plain_number
 from domain.models import (
     Company,
     Document,
@@ -134,11 +135,9 @@ def _date(value: object) -> str | None:
 
 def _amount(value: object) -> str | None:
     """Betrag als Text mit zwei Nachkommastellen, Dezimalpunkt oder deutsche Schreibweise."""
-    text = str(value if value is not None else "").strip().replace(" ", "")
+    text = plain_number(value)
     if not text:
         return None
-    if "," in text:
-        text = text.replace(".", "").replace(",", ".")
     try:
         amount = Decimal(text)
         if not amount.is_finite() or amount != amount.quantize(Decimal("0.01")):

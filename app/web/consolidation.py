@@ -31,6 +31,7 @@ from app.web.helpers import (
     require_company_access,
     search_args,
 )
+from domain.formatting import plain_number
 from domain.models import ConsolidationAdjustment, ConsolidationGroup
 
 # So viele Zeilen bietet das Formular für eine manuelle Buchung an.
@@ -245,7 +246,13 @@ def _adjustment_lines_from_form() -> list[dict[str, str]]:
     lines = []
     for code, debit, credit in zip(codes, debits, credits):
         if code.strip() or debit.strip() or credit.strip():
-            lines.append({"account_code": code, "debit_amount": debit, "credit_amount": credit})
+            lines.append(
+                {
+                    "account_code": code,
+                    "debit_amount": plain_number(debit),
+                    "credit_amount": plain_number(credit),
+                }
+            )
     return lines
 
 

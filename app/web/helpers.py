@@ -19,6 +19,7 @@ from app.services.documents import (
 from app.services.incoming_invoice import InvoiceTaxSplit, parse_tax_splits
 from app.services.journal_entries import parse_decimal
 from app.services.scoping import scoped_select
+from domain.formatting import plain_number
 from domain.models import Company, FiscalYear, Period
 
 ALLOWED_DOCUMENT_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
@@ -279,11 +280,14 @@ def document_upload_error(uploaded_file, file_name: str) -> str | None:
 
 
 def parse_form_amount(raw: str) -> Decimal:
-    """Betrag aus einem Formularfeld, deutsch (``1.234,56``) oder technisch (``1234.56``)."""
-    text = (raw or "").strip().replace(" ", "").replace("\u202f", "").replace("€", "")
-    if "," in text:
-        text = text.replace(".", "").replace(",", ".")
-    return parse_decimal(text)
+    """Betrag aus einem Formularfeld, deutsch (``1.234,56``, ``300.000``) oder ``1234.56``."""
+    return parse_decimal(plain_number(raw))
+
+
+def optional_form_amount(raw: str | None) -> Decimal | None:
+    """Wie ``parse_form_amount``; ein leeres Feld ergibt ``None``."""
+    raw = (raw or "").strip()
+    return parse_form_amount(raw) if raw else None
 
 
 def optional_decimal(raw: str, *, places: int | None = 2) -> Decimal | None:
@@ -328,6 +332,5 @@ def form_tax_splits(form) -> list[InvoiceTaxSplit] | None:
 
 def form_tip_amount(form) -> Decimal | None:
     """Trinkgeld aus der Belegbuchungsmaske (leer = keins)."""
-    raw = (form.get("tip_amount") or "").strip()
-    return parse_form_amount(raw) if raw else None
+    return optional_form_amount(form.get("tip_amount"))
 

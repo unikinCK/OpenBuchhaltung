@@ -359,7 +359,7 @@ def test_incomplete_drafts_can_be_saved_but_not_sent(
         ("sonstige_nachricht", ["x"], "Objekt"),
         ("einspruch", {"assessment_date": "31.12.2025"}, "kein gültiges Datum"),
         ("einspruch", {"year": "25"}, "vierstelliges Jahr"),
-        ("stundung", {"taxes": [{"amount": "1.234"}]}, "kein gültiger Betrag"),
+        ("stundung", {"taxes": [{"amount": "1.2345"}]}, "kein gültiger Betrag"),
         ("stundung", {"taxes": {"amount": "1"}}, "Liste"),
         ("stundung", {"taxes": [{"betrag": "1"}]}, "Unbekannte Angabe"),
     ],
@@ -372,6 +372,8 @@ def test_unreadable_values_are_refused(db, company, kind, content, expected) -> 
 def test_amounts_accept_german_notation(db, company) -> None:
     message = _create(db, company, "stundung", {"taxes": [{"amount": "1.234,5"}]})
     assert message.content["taxes"][0]["amount"] == "1234.50"
+    message = _create(db, company, "stundung", {"taxes": [{"amount": "300.000"}]})
+    assert message.content["taxes"][0]["amount"] == "300000.00"
 
 
 # --- Einspruchsfrist --------------------------------------------------------------------------

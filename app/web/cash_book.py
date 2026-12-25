@@ -37,8 +37,8 @@ from app.web.helpers import (
     changed_by,
     company_context,
     get_session_factory,
+    optional_form_amount,
     pagination_args,
-    parse_form_amount,
     require_company_access,
     search_args,
 )
@@ -73,8 +73,7 @@ def _form_date(field: str) -> date | None:
 
 
 def _form_amount(field: str) -> object | None:
-    raw = (request.form.get(field) or "").strip()
-    return parse_form_amount(raw) if raw else None
+    return optional_form_amount(request.form.get(field))
 
 
 def _book_url(book_id: int, company_id: int):

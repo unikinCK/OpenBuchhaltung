@@ -393,6 +393,45 @@ def test_fixed_assets_ui_create_and_depreciate(tmp_path: Path) -> None:
         assert current_book_value(session=db_session, asset=asset) == Decimal("9600.00")
 
 
+def test_fixed_assets_ui_reads_german_amounts(tmp_path: Path) -> None:
+    app = _create_ui_app(tmp_path)
+    client = app.test_client()
+    client.post("/auth/login", data={"username": "admin", "password": "admin123"})
+    client.post("/tenants", data={"tenant_name": "Anlagen UI", "company_name": "Anlagen UI GmbH"})
+    for code, account_type in (("0400", "asset"), ("4830", "expense")):
+        client.post(
+            "/accounts",
+            data={"company_id": "1", "code": code, "name": code, "account_type": account_type},
+        )
+    client.post(
+        "/anlagen",
+        data={
+            "company_id": "1",
+            "asset_number": "A-1",
+            "name": "Maschine",
+            "acquisition_date": "2026-01-01",
+            "acquisition_cost": "12.000",
+            "residual_value": "1.000,50",
+            "method": "linear",
+            "useful_life_months": "60",
+            "asset_account_id": "1",
+            "depreciation_account_id": "2",
+        },
+    )
+    # Ein unlesbarer Erlös darf nicht als Abgang ohne Erlös gebucht werden.
+    refused = client.post(
+        "/anlagen/1/abgang",
+        data={"company_id": "1", "disposal_date": "2026-06-30", "proceeds": "viel"},
+        follow_redirects=True,
+    )
+    assert "Abgangsdatum oder Erlös ist ungültig." in refused.text
+    with app.extensions["db_session_factory"]() as db_session:
+        asset = db_session.get(FixedAsset, 1)
+        assert asset.acquisition_cost == Decimal("12000.00")
+        assert asset.residual_value == Decimal("1000.50")
+        assert asset.disposal_date is None
+
+
 def test_fixed_assets_api_impairment_and_disposal(tmp_path: Path) -> None:
     app = _create_ui_app(tmp_path)
     client = app.test_client()

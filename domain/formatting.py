@@ -1,12 +1,31 @@
 """Deutsche Schreibweise für Zahlen in Oberfläche und Meldungstexten.
 
 Nur für Text, den Menschen lesen – Formularwerte, CSV-Exporte und die API-Felder
-behalten das maschinenlesbare Format (``1234.50``).
+behalten das maschinenlesbare Format (``1234.50``). ``plain_number`` geht den umgekehrten Weg
+für Eingaben von Menschen.
 """
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal, InvalidOperation
+
+# „300.000“ sind dreihunderttausend; „0.125“ bleibt eine Dezimalzahl.
+_GROUPED_WHOLE_NUMBER = re.compile(r"[-−+]?[1-9]\d{0,2}(\.\d{3})+")
+
+
+def plain_number(raw: object) -> str:
+    """Eingabe eines Menschen als technische Zahl: ``1.234,56 €``, ``300.000``, ``1234.56``.
+
+    Punkte vor Dreiergruppen sind Tausenderpunkte. Nicht für Sätze und Faktoren verwenden, die
+    mit drei Nachkommastellen vorbelegt sein können (``14.600``). Prüft die Zahl nicht.
+    """
+    text = re.sub(r"[\s€]", "", str(raw if raw is not None else ""))
+    if "," in text:
+        text = text.replace(".", "").replace(",", ".")
+    elif _GROUPED_WHOLE_NUMBER.fullmatch(text):
+        text = text.replace(".", "")
+    return text.replace("−", "-")
 
 
 def _german_separators(text: str) -> str:

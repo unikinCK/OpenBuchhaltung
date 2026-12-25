@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from flask import (
@@ -45,6 +46,7 @@ from app.web.helpers import (
     require_company_access,
     sort_args,
 )
+from domain.formatting import plain_number
 from domain.models import (
     SALES_INVOICE_DRAFT,
     SALES_INVOICE_STATUSES,
@@ -120,10 +122,9 @@ def _load_invoice(session, invoice_id: int) -> SalesInvoice:
     return invoice
 
 
-def _form_decimal(raw: str) -> str:
-    """Zahl aus dem Formular, deutsch (``1.234,56``) oder technisch (``1234.56``)."""
-    text = (raw or "").strip().replace(" ", "").replace("€", "")
-    return text.replace(".", "").replace(",", ".") if "," in text else text
+def _shown_number(value: Decimal) -> str:
+    """Zahl im Eingabefeld mit Komma, damit ``1,125`` nicht als Tausenderpunkt gelesen wird."""
+    return format(value.normalize(), "f").replace(".", ",")
 
 
 def _form_lines() -> list[dict[str, str]]:
@@ -154,8 +155,8 @@ def _form_fields() -> dict[str, object]:
     fields["lines"] = [
         {
             **row,
-            "quantity": _form_decimal(row["quantity"]),
-            "unit_price": _form_decimal(row["unit_price"]),
+            "quantity": plain_number(row["quantity"]),
+            "unit_price": plain_number(row["unit_price"]),
         }
         for row in _form_lines()
     ]
@@ -236,9 +237,9 @@ def _invoice_form_values(invoice: SalesInvoice) -> tuple[dict[str, object], list
     lines = [
         {
             "description": line.description,
-            "quantity": format(line.quantity.normalize(), "f"),
+            "quantity": _shown_number(line.quantity),
             "unit_code": line.unit_code,
-            "unit_price": format(line.unit_price.normalize(), "f"),
+            "unit_price": _shown_number(line.unit_price),
             "tax_code_id": line.tax_code_id or "",
             "revenue_account_id": line.revenue_account_id or "",
         }
