@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}Steuerkonto – OpenBuchhaltung{% endblock %}
+
+{% macro amount(value) %}{% if value is none %}–{% else %}{{ value | betrag }} €{% endif %}{% endmacro %}
+
+{% macro open_badge(status) %}
+  {% if status == "overdue" %}<span class="badge badge-danger">überfällig</span>
+  {% elif status == "due_soon" %}<span class="badge badge-warning">bald fällig</span>
+  {% elif status == "open" %}<span class="badge badge-info">offen</span>
+  {% elif status == "credit" %}<span class="badge badge-success">Guthaben</span>
+  {% else %}<span class="badge">Hinweis</span>{% endif %}
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Steuerkonto</h1>
+      <p class="page-subtitle">Was laut Finanzamt offen, fällig und gezahlt ist</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.elster_postbox_page', company_id=selected_company_id) }}">ELSTER-Postfach</a>
+    </div>
+  </div>
+
+  {% if company %}
+    <ul class="flash-list">
+      {% if readiness.environment != "production" %}
+        <li class="info"><strong>Testmodus:</strong> Alle Angaben auf dieser Seite sind Testdaten von ELSTER. Ihr echtes Steuerkonto erscheint nur im Echtbetrieb.</li>
+      {% endif %}
+      {% if notice_missing %}
+        <li class="warning">Bestätigen Sie vor dem ersten Abruf bitte die <a href="{{ url_for('main.elster_notices_page', company_id=company.id) }}">ELSTER-Hinweise</a>.</li>
+      {% endif %}
+      {% if not readiness.eric_validation_available %}
+        <li class="warning">ERiC oder die Hersteller-ID ist auf diesem Server nicht eingerichtet. Ohne sie ist kein Abruf möglich.</li>
+      {% elif not readiness.certificate_exists %}
+        <li class="warning">Für diese Gesellschaft fehlt ein gültiges ELSTER-Zertifikat. Hinterlegen Sie es in den <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a>.</li>
+      {% endif %}
+      {% if rejected %}
+        <li class="error"><strong>ELSTER hat den Abruf vom {{ rejected.queried_at | datum_zeit }} abgelehnt:</strong> {{ rejected.error }} (Code {{ rejected.error_code }})<br />{{ rejected_help }}</li>
+      {% endif %}
+    </ul>
+  {% endif %}
+
+  <section class="card">
+    <h2>Abrufen</h2>
+    {% if company %}
+      <p>Der Abruf liest nur. Er meldet, zahlt und bucht nichts.</p>
+      {% if can_write %}
+        <form method="post" action="{{ url_for('main.elster_tax_account_fetch_action') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="company_id" value="{{ company.id }}" />
+          <label for="year_from">Zahlungen und Sollstellungen ab</label>
+          <select id="year_from" name="year_from">
+            {% for year in years %}<option value="{{ year }}"{% if year == default_year %} selected{% endif %}>{{ year }}</option>{% endfor %}
+          </select>
+          <button type="submit">Steuerkonto abrufen</button>
+        </form>
+      {% endif %}
+      <details>
+        <summary>Voraussetzung: Freischaltung in Mein ELSTER</summary>
+        <ol>
+          <li>Mit dem Zertifikat der Gesellschaft in Mein ELSTER anmelden und unter „Formulare und Leistungen“ → „Vollmachten verwalten“ die „Registrierung als Vollmachtnehmer“ ausfüllen.</li>
+          <li>Danach dort „Anlegen einer Abrufvollmacht“ mit der Steuernummer der Gesellschaft wählen.</li>
+          <li>Den Vollmachtcode aus dem Brief in der „Vollmachtnehmersicht“ mit „Vollmacht freischalten“ eingeben.</li>
+          <li>Warten, bis die Steuernummer dort als „aktiv“ steht. Registrierung, Brief und Aktivierung dauern laut ELSTER in der Regel je ein bis zwei Wochen.</li>
+        </ol>
+        <p class="muted">Das ERiC-Handbuch nennt für diese Abfrage nur die Anmeldung mit Signaturkarte. OpenBuchhaltung verwendet eine Zertifikatsdatei; der Testserver nimmt sie an, für den Echtbetrieb ist das nicht bestätigt.</p>
+      </details>
+    {% else %}
+      <p class="muted">Es ist noch keine Gesellschaft angelegt.</p>
+    {% endif %}
+  </section>
+
+  {% if overview %}
+    <p>Stand laut Finanzamt: <strong>{{ account.queried_at | datum_zeit }}</strong>{% if account.environment != "production" %} <span class="badge">Test</span>{% endif %}. Spätere Zahlungen und Bescheide fehlen; auch frische Zahlungen verbucht das Finanzamt oft erst nach einigen Tagen.</p>
+    {% if overview.errors or overview.unclassified %}
+      <ul class="flash-list">
+        {% for error in overview.errors %}
+          <li class="warning">Nicht geliefert: {{ {"O": "offene Beträge", "I": "Zahlungen", "ZS": "Sollstellungen"}.get(error.kind, "Teilabfrage") }}{% if error.kind == "ZS" %} {{ tax_types.get(error.tax_type, error.tax_type) }} {{ error.year }}{% endif %}. {{ error.message }} (Code {{ error.code }})</li>
+        {% endfor %}
+        {% if overview.unclassified %}
+          <li class="warning">Das Finanzamt hat Beträge in einer Form geliefert, die OpenBuchhaltung nicht sicher einordnen kann. Sie stehen unverändert in der Spalte „Hinweis“ und fehlen in den Summen.</li>
+        {% endif %}
+      </ul>
+    {% endif %}
+
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-label">Überfällig</div><div class="stat-value{% if overview.totals.overdue %} negative{% endif %}">{{ amount(overview.totals.overdue) }}</div></div>
+      <div class="stat-card"><div class="stat-label">Fällig in {{ due_soon_days }} Tagen</div><div class="stat-value">{{ amount(overview.totals.due_soon) }}</div></div>
+      <div class="stat-card"><div class="stat-label">Später fällig</div><div class="stat-value">{{ amount(overview.totals.open) }}</div></div>
+      {% if overview.totals.credit %}<div class="stat-card"><div class="stat-label">Guthaben</div><div class="stat-value">{{ amount(-overview.totals.credit) }}</div></div>{% endif %}
+      <div class="stat-card"><div class="stat-label">Gezahlt seit {{ account.date_from | datum }}</div><div class="stat-value">{{ amount(overview.totals.paid) }}</div></div>
+      {% if overview.totals.refunded %}<div class="stat-card"><div class="stat-label">Erstattet seit {{ account.date_from | datum }}</div><div class="stat-value">{{ amount(overview.totals.refunded) }}</div></div>{% endif %}
+    </div>
+
+    <section class="card">
+      <h2>Offene Beträge</h2>
+      {% if overview.open_items %}
+        <table>
+          <thead><tr><th>Status</th><th>Steuer</th><th>Zeitraum</th><th>Fällig</th><th class="num">Betrag</th><th>Hinweis</th></tr></thead>
+          <tbody>
+            {% for row in overview.open_items %}
+              <tr><td>{{ open_badge(row.status) }}</td><td>{{ row.tax }}</td><td>{{ row.period or "–" }}</td><td style="white-space:nowrap;">{{ row.due | datum if row.due else "–" }}</td><td class="num">{{ amount(row.amount) }}</td><td>{{ row.note }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted">{% if "O" in overview.unknown_kinds %}Nicht oder nur teilweise geliefert, siehe oben.{% else %}Keine offenen Beträge gemeldet.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Zahlungen und Erstattungen</h2>
+      {% if comparison and comparison.payments %}
+        <p class="muted">Ein Bankumsatz erscheint nur, wenn Betrag, Datum (höchstens zehn Tage Abstand) und Empfänger eindeutig passen. Das ist ein Vorschlag; gebucht oder ausgeglichen wird nichts.</p>
+        <table>
+          <thead><tr><th>Wertstellung</th><th>Steuer</th><th class="num">Betrag</th><th>Bankumsatz</th></tr></thead>
+          <tbody>
+            {% for row in comparison.payments %}
+              <tr>
+                <td style="white-space:nowrap;">{{ row.date | datum if row.date else "–" }}</td>
+                <td>{{ row.taxes | join(" + ") }}{% if row.amount is not none and row.amount < 0 %} <span class="badge badge-success">Erstattung</span>{% endif %}{% if row.note %}<br /><span class="muted small">{{ row.note }}</span>{% endif %}</td>
+                <td class="num">{{ amount(row.amount) }}</td>
+                <td>
+                  {% if row.state == "match" %}
+                    <span class="badge badge-success">passt</span> {{ row.transaction.booking_date | datum }}, {{ row.transaction.counterparty or row.transaction.purpose }}
+                    {% if row.transaction.journal_entry_id %}(<a href="{{ url_for('main.journal_entry_detail_page', journal_entry_id=row.transaction.journal_entry_id) }}">Buchung</a>){% else %}<span class="badge badge-warning">noch nicht gebucht</span>{% endif %}
+                  {% elif row.state == "ambiguous" %}<span class="badge badge-info">mehrere möglich</span>
+                  {% elif row.state == "missing" %}<span class="badge badge-warning">kein passender Umsatz</span>
+                  {% elif row.state == "unclear" %}<span class="muted">nicht vergleichbar</span>
+                  {% else %}<span class="muted">keine Bankumsätze aus dieser Zeit</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% elif overview.paid %}
+        <table>
+          <thead><tr><th>Wertstellung</th><th>Steuer</th><th>Zeitraum</th><th class="num">Betrag</th><th>Hinweis</th></tr></thead>
+          <tbody>
+            {% for row in overview.paid %}
+              <tr><td style="white-space:nowrap;">{{ row.due | datum if row.due else "–" }}</td><td>{{ row.tax }}</td><td>{{ row.period or "–" }}</td><td class="num">{{ amount(row.amount) }}</td><td>{{ row.note }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted">{% if "I" in overview.unknown_kinds %}Nicht oder nur teilweise geliefert, siehe oben.{% else %}Keine Zahlungen seit {{ account.date_from | datum }} gemeldet.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    {% if comparison %}
+      {% if comparison.bank_only %}
+        <section class="card">
+          <h2>Bankumsätze ohne Gegenstück im Steuerkonto</h2>
+          <p class="muted">Diese Umsätze nennen das Finanzamt, passen aber zu keiner Zeile des Steuerkontos. Mögliche Gründe: frische Zahlung, Sammelzahlung, andere Steuernummer.</p>
+          <table>
+            <thead><tr><th>Datum</th><th>Empfänger/Zahler</th><th>Verwendungszweck</th><th class="num">Betrag</th></tr></thead>
+            <tbody>
+              {% for item in comparison.bank_only %}
+                <tr><td style="white-space:nowrap;">{{ item.booking_date | datum }}</td><td>{{ item.counterparty or "–" }}</td><td>{{ item.purpose }}</td><td class="num">{{ amount(item.amount) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      {% endif %}
+      {% if comparison.assessments %}
+        <section class="card">
+          <h2>Anmeldungen im Vergleich</h2>
+          <p class="muted">Sollstellungen des Finanzamts gegen den Gesamtbetrag (Kz 83) der hier festgehaltenen Umsatzsteuer-Voranmeldungen und Lohnsteuer-Anmeldungen.</p>
+          <table>
+            <thead><tr><th>Steuer</th><th>Zeitraum</th><th class="num">Finanzamt</th><th class="num">Buchhaltung</th><th class="num">Differenz</th><th>Ergebnis</th></tr></thead>
+            <tbody>
+              {% for row in comparison.assessments %}
+                <tr><td>{{ row.tax }}</td><td>{{ row.period }}</td><td class="num">{{ amount(row.assessed) }}</td><td class="num">{{ amount(row.reported) }}</td><td class="num">{{ amount(row.difference) }}</td>
+                  <td>{% if row.state == "match" %}<span class="badge badge-success">passt</span>{% elif row.state == "different" %}<span class="badge badge-warning">Abweichung</span>{% else %}<span class="muted">hier nicht festgehalten</span>{% endif %}{% if row.reported is not none and not row.filed %} <span class="muted small">hier nicht als abgegeben markiert</span>{% endif %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      {% endif %}
+    {% else %}
+      <p class="muted">Testdaten werden nicht mit Ihrer Buchhaltung verglichen.</p>
+    {% endif %}
+
+    <section class="card">
+      <h2>Sollstellungen</h2>
+      {% if overview.assessed %}
+        <table>
+          <thead><tr><th>Fällig</th><th>Steuer</th><th>Zeitraum</th><th class="num">Betrag</th><th>Hinweis</th></tr></thead>
+          <tbody>
+            {% for row in overview.assessed %}
+              <tr><td style="white-space:nowrap;">{{ row.due | datum if row.due else "–" }}{% if row.upcoming %} <span class="badge badge-info">künftig</span>{% endif %}</td><td>{{ row.tax }}</td><td>{{ row.period or "–" }}</td><td class="num">{{ amount(row.amount) }}</td><td>{{ row.note }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted">{% if "ZS" in overview.unknown_kinds %}Nicht oder nur teilweise geliefert, siehe oben.{% else %}Keine Sollstellungen seit {{ account.date_from | datum }} gemeldet.{% endif %}</p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if queries %}
+    <section class="card">
+      <h2>Letzte Abrufe</h2>
+      <table>
+        <thead><tr><th>Zeitpunkt</th><th>Benutzer</th><th>Daten ab</th><th>Ergebnis</th></tr></thead>
+        <tbody>
+          {% for query in queries %}
+            <tr><td style="white-space:nowrap;">{{ query.queried_at | datum_zeit }}{% if query.environment != "production" %} <span class="badge">Test</span>{% endif %}</td><td>{{ query.queried_by }}</td><td>{{ query.date_from | datum }}</td><td>{% if query.status == "answered" %}beantwortet{% else %}abgelehnt: {{ query.error }} ({{ query.error_code }}){% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
+{% endblock %}

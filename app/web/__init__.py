@@ -25,6 +25,7 @@ from app.web import (  # noqa: F401
     e_balance,
     einvoice,
     elster_postbox,
+    elster_tax_account,
     exchange_rates,
     fixed_assets,
     formatting,

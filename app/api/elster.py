@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from datetime import date
 
 from flask import current_app, jsonify, make_response, request
 
@@ -55,6 +56,7 @@ from app.services.elster_postbox import (
     serialize_postbox_item,
     serialize_postbox_result,
 )
+from app.services.elster_tax_account import fetch_tax_account, serialize_tax_account
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
 from domain.models import (
     EBalanceSheet,
@@ -652,3 +654,48 @@ def confirm_elster_postbox_via_api(company_id: int):
         except ElsterError as exc:
             return jsonify({"error": str(exc)}), 422
         return jsonify(serialize_postbox_result(result))
+
+
+def _tax_account_response(session, company):
+    return jsonify(
+        serialize_tax_account(
+            session,
+            company=company,
+            environment=str(elster_readiness(current_app.config)["environment"]),
+            today=date.today(),
+        )
+    )
+
+
+@api_bp.get("/companies/<int:company_id>/elster-tax-account")
+def get_elster_tax_account_via_api(company_id: int):
+    with get_session_factory()() as session:
+        company = api_scoped_company(session, company_id)
+        if company is None:
+            return jsonify({"error": "Company not found."}), 404
+        return _tax_account_response(session, company)
+
+
+@api_bp.post("/companies/<int:company_id>/elster-tax-account/fetch")
+def fetch_elster_tax_account_via_api(company_id: int):
+    if not api_can_write():
+        return forbidden()
+    payload = request.get_json(silent=True) or {}
+    year_from = payload.get("year_from")
+    if year_from is not None and type(year_from) is not int:
+        return jsonify({"error": "year_from must be an integer."}), 400
+    with get_session_factory()() as session:
+        company = api_scoped_company(session, company_id)
+        if company is None:
+            return jsonify({"error": "Company not found."}), 404
+        try:
+            fetch_tax_account(
+                session=session,
+                company_id=company_id,
+                changed_by=_api_changed_by(),
+                config=current_app.config,
+                year_from=year_from,
+            )
+        except ElsterError as exc:
+            return jsonify({"error": str(exc)}), 422
+        return _tax_account_response(session, company)

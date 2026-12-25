@@ -120,6 +120,7 @@ Wichtig zur Einordnung:
   Kapitalgesellschaften mit einer Gemeinde und die Körperschaftsteuererklärung (2022 bis 2025) füllen Sie
   unter Ertragsteuern aus. Die [E-Bilanz](#e-bilanz-über-elster) entsteht aus der Buchhaltung (Steuern & Berichte → „E-Bilanz“).
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
+  „[Steuerkonto](#steuerkonto-beim-finanzamt)“ zeigt, was laut Finanzamt offen, fällig und gezahlt ist.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.
@@ -1757,6 +1758,42 @@ Anlagenspiegel und der Kontennachweis mit den Salden aller Konten.
 Nicht abgebildet sind abweichende Steuerbilanz und Überleitungsrechnung, Umsatzkostenverfahren, Branchentaxonomien,
 Personengesellschaften, Einzelunternehmen, Konzern, Organschaft, Liquidation, Berichtigungen und die Eröffnungsbilanz als
 eigene Meldung. Diese Fälle übermitteln Sie mit einem anderen Programm oder über Ihre Steuerberatung.
+
+## Steuerkonto beim Finanzamt
+
+„Steuerkonto“ (Steuern & Berichte) fragt das Steuerkonto der Gesellschaft über ELSTER ab. Der Abruf liest nur: Er
+meldet, zahlt und bucht nichts, und er startet nur auf Klick oder Aufruf.
+
+**Voraussetzung:** Die Steuernummer muss für das ELSTER-Zertifikat der Gesellschaft freigeschaltet sein. In Mein ELSTER,
+angemeldet mit diesem Zertifikat:
+
+1. „Formulare und Leistungen“ → „Vollmachten verwalten“ → „Registrierung als Vollmachtnehmer“ (laut ELSTER in der Regel
+   sieben Tage).
+2. „Anlegen einer Abrufvollmacht“ mit der Steuernummer der Gesellschaft. Der Vollmachtcode kommt per Brief, in der Regel
+   binnen 14 Tagen.
+3. Den Code unter „Vollmachtnehmersicht“ mit „Vollmacht freischalten“ eingeben und warten, bis die Steuernummer als
+   „aktiv“ steht (in der Regel weitere 14 Tage).
+
+Das ERiC-Handbuch nennt für diese Abfrage nur die Anmeldung mit Signaturkarte. OpenBuchhaltung verwendet eine
+Zertifikatsdatei (.pfx). Der Testserver nimmt sie an, für den Echtbetrieb ist das nicht bestätigt.
+
+**Übersicht:** offene Beträge (überfällig, fällig in 30 Tagen, später fällig, Guthaben), Zahlungen und Erstattungen
+sowie Sollstellungen zu Körperschaft-, Umsatz-, Lohn-, Kapitalertrag- und Gewerbesteuer, ab dem Vorjahr oder einem
+früheren Jahr (höchstens zehn Jahre). Teile, die ELSTER nicht liefert, sind benannt und zählen nicht als 0 €.
+
+**Vergleich mit der Buchhaltung** (nur Echtdaten):
+
+- Eine Zahlung passt zu einem Bankumsatz, wenn Betrag und Empfänger stimmen und höchstens zehn Tage dazwischenliegen.
+  Kommen mehrere Umsätze in Frage, ordnet OpenBuchhaltung nichts zu.
+- Sollstellungen zu Umsatz- und Lohnsteuer stehen neben Kennzahl 83 der festgehaltenen Anmeldung.
+
+| Schicht | Letzter Stand | Neu abrufen |
+|---|---|---|
+| REST | `GET /api/v1/companies/<id>/elster-tax-account` | `POST /api/v1/companies/<id>/elster-tax-account/fetch` (`year_from` optional) |
+| MCP | `get_elster_tax_account` | `fetch_elster_tax_account` |
+
+Jeder Abruf wird mit Zeitpunkt, Umgebung, Benutzer und Antwort gespeichert, auch ein abgelehnter. Testdaten erscheinen
+nur bei `ELSTER_ENVIRONMENT=test`.
 
 ## UStVA: EU-Umsätze, Reverse Charge und Zusammenfassende Meldung
 

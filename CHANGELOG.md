@@ -8,6 +8,17 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Steuerkonto
+- **Neu:** Unter Steuern & Berichte → „Steuerkonto“ rufen Sie ab, was laut Finanzamt offen, bald fällig, überfällig und
+  gezahlt ist, dazu die Sollstellungen je Steuer (REST `/companies/<id>/elster-tax-account`, MCP
+  `get_elster_tax_account`, `fetch_elster_tax_account`). Der Abruf liest nur und startet nur auf Klick oder Aufruf.
+  Zeitpunkt, Umgebung und Antwort werden gespeichert. Migration 0081.
+- **Neu:** Zahlungen im Steuerkonto stehen neben passenden Bankumsätzen, Sollstellungen neben den festgehaltenen
+  Umsatzsteuer-Voranmeldungen und Lohnsteuer-Anmeldungen. Gebucht oder ausgeglichen wird nichts.
+- **Neu:** Lehnt ELSTER den Abruf mangels Freischaltung ab, nennt OpenBuchhaltung die Schritte in Mein ELSTER.
+- **Hinweis:** Die Steuernummer muss vorher als Abrufvollmacht in Mein ELSTER aktiv sein. Laut ERiC-Handbuch verlangt die
+  Abfrage eine Signaturkarte; ob der Echtbetrieb eine Zertifikatsdatei annimmt, ist nicht bestätigt.
+
 ### ELSTER: E-Bilanz
 - **Neu:** GmbH, UG, AG und SE können die E-Bilanz (§ 5b EStG) für Wirtschaftsjahre mit Beginn 2025 (Taxonomie 6.8) und
   2026 (Taxonomie 6.9) erstellen, festhalten, mit ERiC prüfen, als Test senden und verbindlich an das Finanzamt

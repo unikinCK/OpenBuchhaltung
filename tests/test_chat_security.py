@@ -106,6 +106,8 @@ EXPECTED_BLOCKED_TOOLS = {
     "list_elster_postbox",
     "fetch_elster_postbox",
     "confirm_elster_postbox",
+    "get_elster_tax_account",
+    "fetch_elster_tax_account",
     "submit_vat_return_elster",
     "preflight_vat_return_elster",
     "submit_vat_annual_return_elster",

@@ -275,6 +275,8 @@ TOOL_TITLES: dict[str, str] = {
     "list_elster_postbox": "ELSTER-Postfach anzeigen",
     "fetch_elster_postbox": "ELSTER-Dokumente abrufen",
     "confirm_elster_postbox": "ELSTER-Empfang bestätigen",
+    "get_elster_tax_account": "Steuerkonto anzeigen",
+    "fetch_elster_tax_account": "Steuerkonto abrufen",
     "submit_vat_return_elster": "UStVA an ELSTER senden",
     "preflight_vat_return_elster": "UStVA für ELSTER prüfen",
     "submit_vat_annual_return_elster": "USt-Jahreserklärung an ELSTER senden",

@@ -486,6 +486,8 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Prüfen und Senden in der Oberfläche, echte Meldung nur einmal.
       USt-Jahreserklärung 2023–2026 über ERiC [Migration 0074].
       Bescheide und Schreiben aus dem ELSTER-Postfach als Belege [Migration 0075].
+      Steuerkonto abrufen und mit Bank und Anmeldungen vergleichen [Migration 0081];
+      offen: Echtbetrieb mit Zertifikatsdatei statt Signaturkarte.
       Zusammenfassende Meldung [`ZMDO`] mit Fassungen [Migration 0076],
       Testübermittlung angenommen [23.12.2026]; offen: berichtigte ZM.)*
 - [x] **Gewerbesteuer** *(Sprint AC: GewSt-Erklärung und
