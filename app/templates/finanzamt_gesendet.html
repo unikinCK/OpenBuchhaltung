@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}{{ kind.label }} {{ message.period_label }} – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ kind.label }} {{ message.period_label }}</h1>
+      <p class="page-subtitle">{{ company.name }} · gesendet und unveränderlich</p>
+    </div>
+    <div class="page-actions">
+      {% if can_withdraw %}<a class="button-secondary btn-sm" href="{{ url_for('main.new_tax_office_message_page', company_id=company.id, kind='einspruch_ruecknahme', objection_id=message.id) }}">Einspruch zurücknehmen</a>{% endif %}
+      <a class="button-secondary btn-sm" href="{{ url_for('main.tax_office_messages_page', company_id=company.id) }}">Alle Nachrichten</a>
+    </div>
+  </div>
+
+  {% if submission %}
+    <section class="card">
+      <p><span class="badge badge-success">übermittelt</span> Am {{ submission.submitted_at | datum_zeit }} beim Finanzamt eingegangen, Transferticket {{ submission.transfer_ticket }}. {{ correction_note }}</p>
+    </section>
+  {% endif %}
+
+  {% include "_finanzamt_angaben.html" %}
+
+  <section class="card" id="protokoll">
+    <h2>Protokoll</h2>
+    {% for item in submissions | reverse %}
+      <div class="submission-history-item">
+        <strong>{{ item.created_at | datum_zeit }}</strong>
+        {% if item.status == "transmitted" %}<span class="badge badge-success">angenommen</span>{% else %}<span class="badge badge-danger">fehlgeschlagen</span>{% endif %}
+        <span class="badge">{{ "Echt" if item.environment == "production" else "Test" }}</span>
+        <div class="muted">{{ item.created_by }}{% if item.transfer_ticket %} · Transferticket {{ item.transfer_ticket }}{% endif %}</div>
+        <details><summary>Protokoll</summary><pre>{{ item.response_protocol }}</pre></details>
+        <a href="{{ url_for('main.download_elster_payload_action', submission_id=item.id) }}">Datensatz (XML)</a>
+      </div>
+    {% endfor %}
+  </section>
+{% endblock %}

@@ -163,6 +163,22 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    Test- und Echtdaten erscheinen nie zusammen, Testdaten werden nicht mit der Buchhaltung verglichen.
    Zeilen, deren Vorzeichen die Unterlagen nicht erklären (zweiter Antwortaufbau mit Zufluss und Abfluss), zeigt
    OpenBuchhaltung wörtlich und ohne Summe. Der Abgleich nennt nur eindeutige Treffer und bucht nie.
+19. **Nachrichten ans Finanzamt** (Migration 0082): Verfahren `ElsterNachricht`. `app.services.elster_nachricht_xml` baut
+   `SonstigeNachrichten_22`, `Belegnachreichung_24`, `Fristverlaengerung_22`, `AnpassungVorauszahlung_22`,
+   `StundungAntrag_1`, `Einspruch_23` und `EinspruchRuecknahme_2`; `app.services.tax_office_messages` hält Entwürfe,
+   Anhänge und Fristberechnung.
+   - **Bestätigung:** Eine Nachricht hat rechtliche Wirkung. Verbindlich gesendet wird nur mit `confirmed` und dem
+     `payload_hash` der Vorschau, in Oberfläche, REST und MCP gleich. Weicht der Datensatz ab, bricht der Versand vor
+     jeder Protokollierung ab. Im KI-Chat sind Vorschau und Versand gesperrt, Entwürfe brauchen dort wie jede
+     Schreibaktion eine Bestätigung.
+   - **Unveränderlich:** Nach dem verbindlichen Versand sind Ändern, Löschen und erneutes Senden gesperrt. Schon nach
+     einem gescheiterten verbindlichen Versuch bleibt der Entwurf samt Protokoll erhalten. Eine automatische
+     Wiederholung gibt es nicht: Nach einem Abbruch ohne Antwort muss der Benutzer prüfen, ob die Nachricht ankam.
+   - **Anhänge:** nur PDF-Belege der Gesellschaft. Der SHA-256 beim Anhängen wird beim Senden erneut geprüft. Das Archiv
+     speichert statt der Dateiinhalte Belegnummer und Prüfsumme sowie den Hash des gesendeten Datensatzes; daraus lässt
+     er sich wiederherstellen.
+   - **Frist:** Die Einspruchsfrist folgt §§ 108, 122, 122a, 355 AO mit bundesweiten Feiertagen. Sie ist eine
+     Orientierung und sperrt das Senden nicht.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -183,6 +199,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
 - Steuerkontoabfragen mit Teststeuernummern, Testzertifikat und Testmerker hat der ELSTER-Server am 25.12.2026
   beantwortet (macOS-Bibliothek), darunter eine Ablehnung wegen fehlender Berechtigung (`230077012`). Kein Testkonto
   enthielt Beträge; deren Auswertung stützt sich auf die amtlichen Beispieldateien.
+- Je eine Nachricht aller sieben Arten mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der
+  ELSTER-Server am 25.12.2026 fehlerfrei angenommen (macOS-Bibliothek), sechs davon mit PDF-Anhang.
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
@@ -207,6 +225,9 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
     - Eine Vorgabe zur Aufbewahrung abgerufener Daten fand sich in Handbuch und Lizenz nicht. Löschen lassen sich
       einzelne Abrufe bisher nicht.
     - Sollstellungen zu Körperschaft- und Gewerbesteuer werden nicht mit den Erklärungen verglichen.
+  - Nachrichten: Stundung ohne Verrechnung (Fragebogen), Einspruch ergänzen oder einschränken (`EinspruchNachtrag`),
+    Landesfeiertage in der Fristberechnung. Stundungsanträge nimmt ELSTER im Echtbetrieb laut Unterlagen ab 01.06.2026
+    zunächst nur für Niedersachsen an.
   - Im Herstellerforum klären, wie sich eine Hersteller-ID mit einem Open-Source-Produkt verträgt, das andere
     selbst betreiben.
 

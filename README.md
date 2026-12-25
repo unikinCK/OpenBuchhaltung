@@ -121,6 +121,7 @@ Wichtig zur Einordnung:
   unter Ertragsteuern aus. Die [E-Bilanz](#e-bilanz-über-elster) entsteht aus der Buchhaltung (Steuern & Berichte → „E-Bilanz“).
   Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
   „[Steuerkonto](#steuerkonto-beim-finanzamt)“ zeigt, was laut Finanzamt offen, fällig und gezahlt ist.
+  Anträge, Einsprüche und Belege schicken Sie über „[Finanzamt schreiben](#nachrichten-ans-finanzamt)“.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.
@@ -1794,6 +1795,54 @@ früheren Jahr (höchstens zehn Jahre). Teile, die ELSTER nicht liefert, sind be
 
 Jeder Abruf wird mit Zeitpunkt, Umgebung, Benutzer und Antwort gespeichert, auch ein abgelehnter. Testdaten erscheinen
 nur bei `ELSTER_ENVIRONMENT=test`.
+
+## Nachrichten ans Finanzamt
+
+„Finanzamt schreiben“ (Steuern & Berichte) sendet Anträge und Mitteilungen über ELSTER (Verfahren `ElsterNachricht`):
+
+| Art (`kind`) | Zweck | Anhänge |
+|---|---|---|
+| `sonstige_nachricht` | Allgemeine Nachricht | ja |
+| `belegnachreichung` | Belege zu einer Erklärung oder Anmeldung nachreichen | ja |
+| `fristverlaengerung` | Frist für Steuererklärungen verlängern | ja |
+| `anpassung_vz` | Vorauszahlungen anpassen | ja |
+| `stundung` | Steuer bis zur Verrechnung mit einer erwarteten Erstattung stunden | ja |
+| `einspruch` | Einspruch, auf Wunsch mit Aussetzung der Vollziehung | ja |
+| `einspruch_ruecknahme` | Einspruch vollständig zurücknehmen | nein |
+
+**Ablauf**
+
+1. **Entwurf schreiben.** Er darf unvollständig sein; offene Punkte nennt OpenBuchhaltung. Entwürfe lassen sich ändern
+   und löschen, gelöscht allerdings nur, solange kein verbindlicher Sendeversuch vorliegt.
+2. **Vorschau prüfen.** Sie zeigt den Inhalt und jede Datei, die ans Finanzamt geht. Ist ERiC eingebunden, prüft es den
+   Datensatz. „Als Test senden“ gibt nichts ab.
+3. **Bestätigen und senden.** Die Bestätigung gilt nur für den gezeigten Inhalt. Wurde er inzwischen geändert, ist eine
+   neue Vorschau nötig. Nach dem verbindlichen Senden ist die Nachricht gesperrt und nennt Transferticket und Anhänge.
+
+**Anhänge** sind Belege der Gesellschaft im PDF-Format ohne Passwort: höchstens 20 Dateien, je 10 MB und 200 Seiten. Laut
+Finanzverwaltung wahren Anhänge keine Frist. Antrag, Einspruch und Begründung gehören deshalb in den Text.
+
+**Einspruch:** Aus Bescheiddatum und Bekanntgabe rechnet OpenBuchhaltung das Ende der Monatsfrist aus (§§ 108, 122, 355
+AO). Bundesweite Feiertage sind berücksichtigt, Landesfeiertage und fehlerhafte Rechtsbehelfsbelehrungen nicht. Das ist
+eine Orientierung, keine Rechtsberatung. Ein Einspruch schiebt die Zahlung nur mit Aussetzung der Vollziehung auf. Aus
+dem ELSTER-Postfach führt „Einspruch vorbereiten“ direkt vom Bescheid zum Entwurf.
+
+| Schritt | REST | MCP |
+|---|---|---|
+| Arten, Felder und Schlüssel | `GET /api/v1/tax-office-messages/options` | `get_tax_office_message_options` |
+| Auflisten, ansehen | `GET /api/v1/tax-office-messages`, `GET …/<id>` | `list_tax_office_messages`, `get_tax_office_message` |
+| Angaben aus einem Bescheid | `GET /api/v1/tax-office-messages/objection-proposal` | `get_objection_proposal` |
+| Entwurf anlegen, ändern, löschen | `POST /api/v1/tax-office-messages`, `PATCH …/<id>`, `POST …/<id>/delete` | `create_tax_office_message`, `update_tax_office_message`, `delete_tax_office_message` |
+| Vorschau | `POST /api/v1/elster/nachrichten/preflight` | `preflight_tax_office_message_elster` |
+| Senden | `POST /api/v1/elster/nachrichten/submit` | `submit_tax_office_message_elster` |
+
+Verbindlich senden verlangt `confirmed: true` und `payload_hash` aus der Vorschau (`elster_xml.payload_hash`). Der KI-Chat
+schreibt nur Entwürfe; Vorschau und Versand sind dort gesperrt.
+
+**Nicht enthalten:** Stundung ohne Verrechnung (das Finanzamt verlangt dafür einen Fragebogen), Ergänzung eines Einspruchs,
+neue Bankverbindung oder Anschrift, Selbst- und Strafanzeigen, Grundsteuer sowie Meldungen an das Bundeszentralamt für
+Steuern und die Kassen. Dafür gibt es Mein ELSTER. Stundungsanträge nimmt ELSTER im Echtbetrieb laut ERiC-Unterlagen
+zunächst nur für Niedersachsen an (ab 01.06.2026).
 
 ## UStVA: EU-Umsätze, Reverse Charge und Zusammenfassende Meldung
 

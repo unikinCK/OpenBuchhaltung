@@ -15,6 +15,7 @@
       <p class="page-subtitle">Bescheide und Schreiben des Finanzamts abrufen und als Belege ablegen</p>
     </div>
     <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.tax_office_messages_page', company_id=selected_company_id) }}">Nachrichten ans Finanzamt</a>
       <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page', company_id=selected_company_id) }}">Umsatzsteuer</a>
     </div>
   </div>
@@ -107,7 +108,7 @@
               <td>{{ item.title }}{% if item.environment != "production" %} <span class="badge">Test</span>{% endif %}<br /><span class="muted small">{{ type_labels.get(item.document_type, item.document_type) }}</span>
                 {% if item.message %}<details><summary>Nachricht</summary><p style="white-space:pre-line;">{{ item.message }}</p></details>{% endif %}</td>
               <td style="white-space:nowrap;">{{ item.document_date | datum if item.document_date else "–" }}</td>
-              <td>{{ document_links(item) }}</td>
+              <td>{{ document_links(item) }}{% if can_write and item.document_type in objectable_types and documents.get(item.document_ids | first) %}<br /><a class="small" href="{{ url_for('main.new_tax_office_message_page', company_id=company.id, kind='einspruch', document_id=item.document_ids | first) }}">Einspruch vorbereiten</a>{% endif %}</td>
               <td>{{ item.fetched_at | datum_zeit }}<br /><span class="muted small">{{ item.fetched_by }}</span></td>
               <td>{% if item.confirmed_at %}bestätigt{% else %}offen{% if item.confirm_error %}<br /><span class="muted small">{{ item.confirm_error }}</span>{% endif %}{% endif %}</td>
             </tr>

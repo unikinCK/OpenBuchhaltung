@@ -488,6 +488,8 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Bescheide und Schreiben aus dem ELSTER-Postfach als Belege [Migration 0075].
       Steuerkonto abrufen und mit Bank und Anmeldungen vergleichen [Migration 0081];
       offen: Echtbetrieb mit Zertifikatsdatei statt Signaturkarte.
+      Nachrichten ans Finanzamt [Anträge, Einspruch mit Rücknahme, Belege,
+      Migration 0082]; offen: Stundung mit Fragebogen, Einspruch ergänzen.
       Zusammenfassende Meldung [`ZMDO`] mit Fassungen [Migration 0076],
       Testübermittlung angenommen [23.12.2026]; offen: berichtigte ZM.)*
 - [x] **Gewerbesteuer** *(Sprint AC: GewSt-Erklärung und

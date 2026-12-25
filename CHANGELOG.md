@@ -8,6 +8,20 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Nachrichten ans Finanzamt
+- **Neu:** Unter Steuern & Berichte → „Finanzamt schreiben“ stellen Sie Anträge auf Fristverlängerung, Anpassung der
+  Vorauszahlungen und Verrechnungsstundung, legen Einspruch ein (auch mit Aussetzung der Vollziehung), nehmen ihn
+  zurück, reichen Belege nach und schreiben allgemeine Nachrichten (REST `/tax-office-messages` und
+  `/elster/nachrichten/…`, MCP `create_tax_office_message`, `submit_tax_office_message_elster` und weitere).
+  Migration 0082.
+- **Neu:** Entwürfe lassen sich speichern, ändern und löschen. Die Vorschau zeigt Inhalt und Dateien, die das Haus
+  verlassen. Verbindlich gesendet wird nur mit Bestätigung genau dieser Vorschau und nur einmal; danach ist die
+  Nachricht samt Transferticket und Anhangsliste unveränderlich.
+- **Neu:** Belege im PDF-Format lassen sich anhängen. Beim Einspruch rechnet OpenBuchhaltung das Ende der Frist als
+  Orientierung aus und übernimmt Angaben aus einem abgerufenen Bescheid.
+- **Hinweis:** Anhänge wahren laut Finanzverwaltung keine Frist; der Antrag oder Einspruch muss im Text stehen. Stundung
+  ohne erwartete Erstattung, neue Bankverbindung oder Anschrift und Selbstanzeigen gehören in Mein ELSTER.
+
 ### ELSTER: Steuerkonto
 - **Neu:** Unter Steuern & Berichte → „Steuerkonto“ rufen Sie ab, was laut Finanzamt offen, bald fällig, überfällig und
   gezahlt ist, dazu die Sollstellungen je Steuer (REST `/companies/<id>/elster-tax-account`, MCP

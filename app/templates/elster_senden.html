@@ -9,7 +9,7 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">{{ display_name }} {{ record.period_label }} über ELSTER</h1>
-      <p class="page-subtitle">{{ company.name }} · {{ record.date_from | datum }} bis {{ record.date_to | datum }}</p>
+      <p class="page-subtitle">{% block subtitle %}{{ company.name }} · {{ record.date_from | datum }} bis {{ record.date_to | datum }}{% endblock %}</p>
     </div>
     <div class="page-actions">
       <a class="button-secondary btn-sm" href="{{ back_url }}">{{ back_label }}</a>
@@ -77,7 +77,7 @@
         <input type="hidden" name="environment" value="{{ environment }}" />
         {{ input_fields() }}
         <label class="check"><input type="checkbox" name="confirmed" value="1" required />
-          {% if production %}Ich habe die Werte geprüft und gebe die Meldung verbindlich beim {{ recipient }} ab.{% else %}Ich sende diese Meldung als Test an ELSTER.{% endif %}</label>
+          {% if production %}{% block confirm_text %}Ich habe die Werte geprüft und gebe die Meldung verbindlich beim {{ recipient }} ab.{% endblock %}{% else %}Ich sende diese Meldung als Test an ELSTER.{% endif %}</label>
         <button type="submit">{% if production %}Verbindlich an das {{ recipient }} senden{% else %}Als Test an ELSTER senden{% endif %}</button>
       </form>
     {% endif %}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 from datetime import date
+from functools import partial
 
 from flask import current_app, jsonify, make_response, request
 
@@ -22,6 +23,7 @@ from app.services.elster import (
     list_elster_submissions,
     preflight_corporate_tax_return,
     preflight_e_balance_sheet,
+    preflight_tax_office_message,
     preflight_trade_tax_return,
     preflight_vat_return,
     preflight_wage_tax_return,
@@ -29,6 +31,7 @@ from app.services.elster import (
     retry_elster_submission,
     submit_corporate_tax_return,
     submit_e_balance_sheet,
+    submit_tax_office_message,
     submit_trade_tax_return,
     submit_vat_return,
     submit_wage_tax_return,
@@ -62,6 +65,7 @@ from domain.models import (
     EBalanceSheet,
     ElsterSubmission,
     IncomeTaxReturn,
+    TaxOfficeMessage,
     VatReturn,
     WageTaxReturn,
     ZmReturn,
@@ -84,6 +88,7 @@ def _submission_dict(
         "wage_tax_return_id": submission.wage_tax_return_id,
         "income_tax_return_id": submission.income_tax_return_id,
         "e_balance_sheet_id": submission.e_balance_sheet_id,
+        "tax_office_message_id": submission.tax_office_message_id,
         "procedure": submission.procedure,
         "environment": submission.environment,
         "status": submission.status,
@@ -224,6 +229,7 @@ def list_elster_submissions_via_api():
     wage_tax_return_id = request.args.get("wage_tax_return_id", type=int)
     income_tax_return_id = request.args.get("income_tax_return_id", type=int)
     e_balance_sheet_id = request.args.get("e_balance_sheet_id", type=int)
+    tax_office_message_id = request.args.get("tax_office_message_id", type=int)
     status = (request.args.get("status") or "").strip() or None
     transport = (request.args.get("transport") or "").strip() or None
     environment = (request.args.get("environment") or "").strip() or None
@@ -241,6 +247,7 @@ def list_elster_submissions_via_api():
                 wage_tax_return_id=wage_tax_return_id,
                 income_tax_return_id=income_tax_return_id,
                 e_balance_sheet_id=e_balance_sheet_id,
+                tax_office_message_id=tax_office_message_id,
                 status=status,
                 transport=transport,
                 environment=environment,
@@ -257,6 +264,7 @@ def list_elster_submissions_via_api():
                         "wage_tax_return_id": wage_tax_return_id,
                         "income_tax_return_id": income_tax_return_id,
                         "e_balance_sheet_id": e_balance_sheet_id,
+                        "tax_office_message_id": tax_office_message_id,
                         "status": status,
                         "transport": transport,
                         "environment": environment,
@@ -470,6 +478,33 @@ def submit_e_balance_sheet_elster_via_api():
 def preflight_e_balance_sheet_elster_via_api():
     return _return_elster_response(
         EBalanceSheet, "e_balance_sheet_id", "E-balance sheet", check=preflight_e_balance_sheet
+    )
+
+
+@api_bp.post("/elster/nachrichten/submit")
+def submit_tax_office_message_elster_via_api():
+    payload = request.get_json(silent=True)
+    payload = payload if isinstance(payload, dict) else {}
+    return _return_elster_response(
+        TaxOfficeMessage,
+        "tax_office_message_id",
+        "Tax office message",
+        # Verbindlich nur mit der Bestätigung zu genau dem Datensatz aus der Vorschau.
+        submit=partial(
+            submit_tax_office_message,
+            confirmed=payload.get("confirmed") is True,
+            payload_hash=payload.get("payload_hash"),
+        ),
+    )
+
+
+@api_bp.post("/elster/nachrichten/preflight")
+def preflight_tax_office_message_elster_via_api():
+    return _return_elster_response(
+        TaxOfficeMessage,
+        "tax_office_message_id",
+        "Tax office message",
+        check=preflight_tax_office_message,
     )
 
 

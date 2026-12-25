@@ -120,6 +120,8 @@ EXPECTED_BLOCKED_TOOLS = {
     "preflight_trade_tax_return_elster",
     "submit_corporate_tax_return_elster",
     "preflight_corporate_tax_return_elster",
+    "submit_tax_office_message_elster",
+    "preflight_tax_office_message_elster",
     "submit_e_balance_sheet_elster",
     "preflight_e_balance_sheet_elster",
     # SEPA / Bankdaten von Zahlungsempfängern

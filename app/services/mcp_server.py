@@ -32,6 +32,7 @@ from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
 from app.services.ebilanz import ASSET_FIELD_LABELS
 from app.services.ebilanz import SPECIAL_CASES as E_BALANCE_SPECIAL_CASES
 from app.services.ebilanz_taxonomy import CHARTS, TAXONOMIES
+from app.services.elster_nachricht_xml import MESSAGE_KINDS
 from app.services.tool_titles import tool_title
 from app.services.trade_tax import FINANCING_ITEMS, SPECIAL_CASES
 
@@ -191,6 +192,92 @@ def _return_elster_schema(reference: str, source: str) -> dict[str, Any]:
         },
         "required": [reference],
         "additionalProperties": False,
+    }
+
+
+def _tax_office_message_schema(*, change: bool = False, create: bool = False) -> dict[str, Any]:
+    """Nachricht ans Finanzamt: Verweis und (mit ``change``) die Angaben des Entwurfs."""
+    if create:
+        properties: dict[str, Any] = {
+            "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+            "kind": {"type": "string", "enum": list(MESSAGE_KINDS), "description": "Art."},
+        }
+    else:
+        properties = {
+            "tax_office_message_id": {
+                "type": "integer",
+                "description": "ID aus list_tax_office_messages.",
+            }
+        }
+    required = list(properties)
+    if change:
+        properties |= {
+            "content": {
+                "type": "object",
+                "description": (
+                    "Angaben je Art, Schlüssel aus get_tax_office_message_options. Datum als "
+                    "JJJJ-MM-TT, Betrag als 1234.56."
+                ),
+            },
+            "attachments": {
+                "type": "array",
+                "description": "Belege, die als PDF mitgesendet werden, in dieser Reihenfolge.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "document_id": {"type": "integer", "description": "ID des Belegs."},
+                        "name": {
+                            "type": "string",
+                            "description": "Bezeichnung fürs Finanzamt, höchstens 50 Zeichen.",
+                        },
+                    },
+                    "required": ["document_id"],
+                    "additionalProperties": False,
+                },
+            },
+            "notice_document_id": {
+                "type": "integer",
+                "description": "Bescheid (Beleg), um den es geht; er wird nicht mitgesendet.",
+            },
+            "objection_id": {
+                "type": "integer",
+                "description": (
+                    "Nur Rücknahme: ID des hier gesendeten Einspruchs; dessen Angaben werden "
+                    "übernommen."
+                ),
+            },
+        }
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
+
+
+def _message_submit_schema() -> dict[str, Any]:
+    schema = _return_elster_schema(
+        "tax_office_message_id", "create_tax_office_message oder list_tax_office_messages"
+    )
+    return {
+        **schema,
+        "properties": {
+            **schema["properties"],
+            "confirmed": {
+                "type": "boolean",
+                "description": (
+                    "Nur true, wenn der Benutzer nach der Vorschau ausdrücklich zugestimmt hat. "
+                    "Pflicht bei environment=production."
+                ),
+            },
+            "payload_hash": {
+                "type": "string",
+                "description": (
+                    "elster_xml.payload_hash aus der Vorschau. Pflicht bei "
+                    "environment=production; nach einer Änderung ist eine neue Vorschau nötig."
+                ),
+            },
+        },
     }
 
 
@@ -6728,6 +6815,10 @@ TOOLS: list[ToolSpec] = [
                     "type": "integer",
                     "description": "Optional: nur Protokolle dieser E-Bilanz.",
                 },
+                "tax_office_message_id": {
+                    "type": "integer",
+                    "description": "Optional: nur Protokolle dieser Nachricht ans Finanzamt.",
+                },
                 "status": {
                     "type": "string",
                     "description": "Optional: created, transmitted oder failed.",
@@ -7301,6 +7392,126 @@ TOOLS: list[ToolSpec] = [
         ),
         http_method="POST",
         path="/elster/ebilanz/preflight",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="get_tax_office_message_options",
+        description=(
+            "Arten von Nachrichten ans Finanzamt (sonstige Nachricht, Belegnachreichung, "
+            "Fristverlängerung, Anpassung der Vorauszahlungen, Verrechnungsstundung, Einspruch, "
+            "Rücknahme) mit ihren Angaben, Schlüsseln und Grenzen. Vor dem Entwerfen aufrufen."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="GET",
+        path="/tax-office-messages/options",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="list_tax_office_messages",
+        description="Listet Entwürfe und gesendete Nachrichten ans Finanzamt.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "kind": {"type": "string", "enum": list(MESSAGE_KINDS)},
+                "status": {"type": "string", "enum": ["entwurf", "uebermittelt"]},
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/tax-office-messages",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_tax_office_message",
+        description=(
+            "Zeigt eine Nachricht ans Finanzamt mit Angaben, Anhängen, offenen Punkten (problems), "
+            "Hinweisen und bei einem Einspruch dem voraussichtlichen Fristende (Orientierung, "
+            "keine Rechtsberatung)."
+        ),
+        input_schema=_tax_office_message_schema(),
+        http_method="GET",
+        path="/tax-office-messages/{tax_office_message_id}",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="get_objection_proposal",
+        description=(
+            "Schlägt Angaben für einen Einspruch gegen einen Bescheid aus den Belegen vor. "
+            "Datum, Jahr und Bescheidart vom Benutzer prüfen lassen."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "document_id": {"type": "integer", "description": "ID des Bescheids (Beleg)."},
+            },
+            "required": ["company_id", "document_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/tax-office-messages/objection-proposal",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="create_tax_office_message",
+        description=(
+            "Legt den Entwurf einer Nachricht ans Finanzamt an; gesendet wird nichts. Angaben in "
+            "content je Art aus get_tax_office_message_options. Tatsachen und Begründung nur vom "
+            "Benutzer übernehmen. Anträge und Einsprüche gehören in den Text, nicht in Anhänge: "
+            "Diese wahren keine Frist."
+        ),
+        input_schema=_tax_office_message_schema(change=True, create=True),
+        http_method="POST",
+        path="/tax-office-messages",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="update_tax_office_message",
+        description=(
+            "Ändert den Entwurf einer Nachricht ans Finanzamt. content ersetzt nur die genannten "
+            "Angaben, attachments die ganze Liste. Gesendete Nachrichten sind unveränderlich."
+        ),
+        input_schema=_tax_office_message_schema(change=True),
+        http_method="PATCH",
+        path="/tax-office-messages/{tax_office_message_id}",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="delete_tax_office_message",
+        description="Löscht den Entwurf einer Nachricht ans Finanzamt.",
+        input_schema=_tax_office_message_schema(),
+        http_method="POST",
+        path="/tax-office-messages/{tax_office_message_id}/delete",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="preflight_tax_office_message_elster",
+        description=(
+            "Vorschau einer Nachricht ans Finanzamt, ohne zu senden: Angaben, Anhänge, Hinweise "
+            "und mit transport=eric die amtliche Prüfung. elster_xml.payload_hash steht für genau "
+            "diesen Datensatz und wird zum verbindlichen Senden gebraucht."
+        ),
+        input_schema=_return_elster_schema(
+            "tax_office_message_id", "create_tax_office_message oder list_tax_office_messages"
+        ),
+        http_method="POST",
+        path="/elster/nachrichten/preflight",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="submit_tax_office_message_elster",
+        description=(
+            "Sendet eine Nachricht über ELSTER ans Finanzamt. environment=production ist "
+            "verbindlich, hat rechtliche Wirkung und lässt sich nicht zurückholen. Vorher "
+            "preflight_tax_office_message_elster mit denselben Einstellungen aufrufen, dem "
+            "Benutzer Text und Anhänge vollständig zeigen und seine ausdrückliche Zustimmung zum "
+            "Senden abwarten. Erst dann confirmed=true und payload_hash aus der Vorschau setzen."
+        ),
+        input_schema=_message_submit_schema(),
+        http_method="POST",
+        path="/elster/nachrichten/submit",
         arg_location="json",
     ),
     ToolSpec(

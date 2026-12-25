@@ -54,6 +54,8 @@ from domain.models import (
     SalesInvoice,
     SalesInvoiceLine,
     TaxCode,
+    TaxOfficeMessage,
+    TaxOfficeMessageAttachment,
     Tenant,
     User,
     VatExchangeRate,
@@ -132,6 +134,8 @@ EXPORT_TABLE_MODELS = {
     "income_tax_returns": IncomeTaxReturn,
     "e_balance_sheets": EBalanceSheet,
     "e_balance_account_positions": EBalanceAccountPosition,
+    "tax_office_messages": TaxOfficeMessage,
+    "tax_office_message_attachments": TaxOfficeMessageAttachment,
     "elster_submissions": ElsterSubmission,
     "audit_log": AuditLog,
     "account_history": AuditLog,
@@ -208,6 +212,13 @@ TABLE_DESCRIPTIONS = {
     ),
     "e_balance_account_positions": (
         "Eigene Zuordnungen von Konten zu Positionen der E-Bilanz je Saldoseite."
+    ),
+    "tax_office_messages": (
+        "Nachrichten ans Finanzamt (Anträge, Einsprüche, Belegnachreichungen) mit Angaben und "
+        "Status; Protokoll und Transferticket stehen in elster_submissions."
+    ),
+    "tax_office_message_attachments": (
+        "Mitgesendete Belege je Nachricht mit Bezeichnung und SHA-256 der Datei."
     ),
     "elster_submissions": "ELSTER-Nutzdaten und Übermittlungsprotokolle.",
     "audit_log": "Gesellschaftsbezogene Ausschnitte des verketteten Audit-Logs.",
@@ -676,6 +687,27 @@ def build_audit_export_package(
                 EBalanceAccountPosition,
                 EBalanceAccountPosition.company_id == company.id,
                 order_by=(EBalanceAccountPosition.account_id,),
+            )
+        ],
+        "tax_office_messages": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                TaxOfficeMessage,
+                TaxOfficeMessage.company_id == company.id,
+                order_by=(TaxOfficeMessage.id,),
+            )
+        ],
+        "tax_office_message_attachments": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                TaxOfficeMessageAttachment,
+                TaxOfficeMessageAttachment.message.has(company_id=company.id),
+                order_by=(
+                    TaxOfficeMessageAttachment.message_id,
+                    TaxOfficeMessageAttachment.position,
+                ),
             )
         ],
         "elster_submissions": [

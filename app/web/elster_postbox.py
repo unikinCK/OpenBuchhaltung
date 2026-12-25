@@ -20,6 +20,7 @@ from app.services.elster_postbox import (
     list_postbox_items,
 )
 from app.services.elster_postbox_xml import DOCUMENT_TYPES
+from app.services.tax_office_messages import OBJECTABLE_NOTICES
 from app.web.blueprint import main_bp
 from app.web.helpers import (
     changed_by,
@@ -73,6 +74,7 @@ def elster_postbox_page():
             ),
             documents=documents,
             type_labels=DOCUMENT_TYPES,
+            objectable_types=OBJECTABLE_NOTICES,
             category_name=DOCUMENT_CATEGORY_NAME,
         )
 

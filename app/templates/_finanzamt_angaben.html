@@ -1,0 +1,42 @@
+{# Angaben, Text und Dateien einer Nachricht (Vorschau und gesendete Nachricht). #}
+{% macro size(bytes) %}{% if bytes >= 1048576 %}{{ ("%.1f" % (bytes / 1048576)).replace(".", ",") }} MB{% else %}{{ [bytes // 1024, 1] | max }} KB{% endif %}{% endmacro %}
+<section class="card">
+  <h2>{{ kind.label }}</h2>
+  <table data-no-sort>
+    <tbody>
+      <tr><th scope="row" style="white-space:normal;">Absender</th><td>{{ company.name }}, Steuernummer {{ company.tax_number or "fehlt" }}</td></tr>
+      {% for label, value in details %}<tr><th scope="row" style="white-space:normal;">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if message.content.text %}
+    <h3 style="margin-top:1rem;">Text</h3>
+    <p style="white-space:pre-wrap;">{{ message.content.text }}</p>
+  {% endif %}
+  {% if message.notice_document %}
+    <p>Bescheid in den Belegen (wird nicht mitgesendet): <a href="{{ url_for('main.download_document', document_id=message.notice_document_id) }}">{{ message.notice_document.file_name }}</a></p>
+  {% endif %}
+</section>
+{% if kind.attachments %}
+  <section class="card" id="dateien">
+    <h2>{{ "Gesendete Dateien" if message.status == "uebermittelt" else "Diese Dateien gehen ans Finanzamt" }}</h2>
+    {% if message.attachments %}
+      <table data-no-sort>
+        <thead><tr><th style="white-space:normal;">Bezeichnung</th><th style="white-space:normal;">Beleg</th><th class="num">Größe</th></tr></thead>
+        <tbody>
+          {% for item in message.attachments %}
+            <tr><td>{{ item.name }}</td><td><a href="{{ url_for('main.download_document', document_id=item.document_id) }}">{{ item.document.file_name }}</a></td><td class="num">{{ size(item.file_size_bytes) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">Keine Dateien, nur der Text.</p>
+    {% endif %}
+  </section>
+{% endif %}
+{% if deadline %}
+  <section class="card" id="frist">
+    <h2>Einspruchsfrist</h2>
+    <p>Voraussichtliches Fristende: <strong>{{ deadline.ends_on | datum }}</strong> (Bekanntgabe am {{ deadline.notified_on | datum }}).</p>
+    <p class="muted">{{ deadline.note }}</p>
+  </section>
+{% endif %}

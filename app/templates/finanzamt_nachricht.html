@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+
+{% block title %}{{ kind.label }} – OpenBuchhaltung{% endblock %}
+
+{% macro choices(options, selected, empty="Bitte wählen") %}
+  <option value="">{{ empty }}</option>
+  {% for key, label in options.items() %}<option value="{{ key }}"{% if selected == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+{% endmacro %}
+
+{% macro text_field(label, required=true, hint="", limit=15000) %}
+  <div class="field field-full">
+    <label for="text">{{ label }}</label>
+    <textarea id="text" name="text" rows="10" maxlength="{{ limit }}">{{ values.text or "" }}</textarea>
+    {% if hint %}<span class="muted small">{{ hint }}</span>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro attachment_row(document="", name="") %}
+  <div class="form-grid">
+    <div class="field field-wide"><label>Beleg (PDF)<input name="attachment" list="belegliste" value="{{ document }}" placeholder="Name oder Nummer tippen" autocomplete="off" /></label></div>
+    <div class="field"><label>Bezeichnung fürs Finanzamt<input name="attachment_name" value="{{ name }}" maxlength="50" placeholder="wie Dateiname" /></label></div>
+  </div>
+{% endmacro %}
+
+{% macro item_row(row={}) %}
+  <div class="form-grid">
+    <div class="field"><label>Steuerart<select name="items_tax_type">{{ choices(options.prepayment_tax_types, row.tax_type) }}</select></label></div>
+    <div class="field"><label>Gilt ab<select name="items_quarter">{{ choices(options.prepayment_quarters, row.quarter, "ganzes Jahr (Messbetrag)") }}</select></label></div>
+    <div class="field"><label>Jahr<input name="items_year" inputmode="numeric" maxlength="4" value="{{ row.year or '' }}" /></label></div>
+  </div>
+{% endmacro %}
+
+{% macro claim_row(group, amount_label, row={}) %}
+  <div class="form-grid">
+    <div class="field"><label>Abgabe<select name="{{ group }}_tax_type">{{ choices(options.claim_types, row.tax_type) }}</select></label></div>
+    <div class="field"><label>Zeitraum<select name="{{ group }}_period">{{ choices(claim_periods, row.period) }}</select></label></div>
+    <div class="field"><label>Jahr<input name="{{ group }}_year" inputmode="numeric" maxlength="4" value="{{ row.year or '' }}" /></label></div>
+    {% if group == "taxes" %}<div class="field"><label>Fällig am (freiwillig)<input type="date" name="taxes_due_date" value="{{ row.due_date or '' }}" /></label></div>{% endif %}
+    <div class="field"><label>{{ amount_label }}<input name="{{ group }}_amount" inputmode="decimal" value="{{ (row.amount or '') | replace('.', ',') if (row.amount or '').count(',') == 0 else row.amount }}" /></label></div>
+  </div>
+{% endmacro %}
+
+{% macro assessment_fields() %}
+  {% set types = options.assessment_types %}
+  <div class="field field-wide">
+    <label for="assessment_type">Bescheid</label>
+    <select id="assessment_type" name="assessment_type" data-toggle-group="bescheid">
+      <option value="">Bitte wählen</option>
+      {% for key, item in types.items() %}<option value="{{ key }}"{% if values.assessment_type == key %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+    </select>
+  </div>
+  {% macro shown(field) %}data-toggle-of="bescheid" data-toggle-values="{% for key, item in types.items() if item[field] is not false %}{{ key }}{{ ' ' if not loop.last }}{% endfor %}"{% endmacro %}
+  <div class="field" data-toggle-of="bescheid" data-toggle-values="57"><label for="assessment_name">Bezeichnung des Bescheids</label><input id="assessment_name" name="assessment_name" maxlength="100" value="{{ values.assessment_name or '' }}" /></div>
+  <div class="field" {{ shown("year") }}><label for="year">Steuerjahr</label><input id="year" name="year" inputmode="numeric" maxlength="4" value="{{ values.year or '' }}" /></div>
+  <div class="field" {{ shown("period") }}><label for="period">Monat oder Quartal</label><select id="period" name="period">{{ choices(periods, values.period) }}</select></div>
+  <div class="field" {{ shown("reference_date") }}><label for="reference_date">Stichtag</label><input type="date" id="reference_date" name="reference_date" value="{{ values.reference_date or '' }}" /></div>
+  <div class="field"><label for="assessment_date">Datum des Bescheids</label><input type="date" id="assessment_date" name="assessment_date" value="{{ values.assessment_date or '' }}" /></div>
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ kind.label }}{% if message %} {{ message.period_label }}{% endif %}</h1>
+      <p class="page-subtitle">{{ company.name }} · Entwurf</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.tax_office_messages_page', company_id=company.id) }}">Alle Nachrichten</a>
+    </div>
+  </div>
+
+  {% if problems %}
+    <section class="card" id="offen">
+      <h2>Vor dem Senden noch offen</h2>
+      <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
+  {% if deadline %}
+    <section class="card" id="frist">
+      <h2>Einspruchsfrist</h2>
+      <p>Voraussichtliches Fristende: <strong>{{ deadline.ends_on | datum }}</strong> (Bekanntgabe am {{ deadline.notified_on | datum }}).</p>
+      <p class="muted">{{ deadline.note }}</p>
+    </section>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('main.update_tax_office_message_action', message_id=message.id) if message else url_for('main.create_tax_office_message_action') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="company_id" value="{{ company.id }}" />
+    <input type="hidden" name="kind" value="{{ kind.key }}" />
+    <datalist id="belegliste">{% for label in document_labels %}<option value="{{ label }}"></option>{% endfor %}</datalist>
+
+    <section class="card">
+      <h2>Angaben</h2>
+      <p>{{ kind.description }}</p>
+
+      {% if kind.key == "sonstige_nachricht" %}
+        <div class="form-grid">
+          <div class="field field-full"><label for="subject">Betreff</label><input id="subject" name="subject" maxlength="99" value="{{ values.subject or '' }}" /></div>
+          {{ text_field("Text") }}
+        </div>
+
+      {% elif kind.key in ("belegnachreichung", "fristverlaengerung") %}
+        <fieldset>
+          <legend>Steuerart</legend>
+          {% for key, label in tax_types.items() %}
+            <label class="check"><input type="checkbox" name="tax_types" value="{{ key }}"{% if key in values.tax_types %} checked{% endif %} /> {{ label }}</label>
+          {% endfor %}
+        </fieldset>
+        <div class="form-grid">
+          <div class="field"><label for="year">Steuerjahr</label><input id="year" name="year" inputmode="numeric" maxlength="4" value="{{ values.year or '' }}" /></div>
+          <div class="field"><label for="period">Monat oder Quartal</label><select id="period" name="period">{{ choices(periods, values.period, "nur bei Voranmeldung oder Anmeldung") }}</select></div>
+          {% if kind.key == "fristverlaengerung" %}
+            <div class="field"><label for="requested_until">Frist verlängern bis</label><input type="date" id="requested_until" name="requested_until" value="{{ values.requested_until or '' }}" /></div>
+            <div class="field"><label for="processing">Bearbeitung</label><select id="processing" name="processing">{% for key, label in options.processing.items() %}<option value="{{ key }}"{% if values.processing == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+          {% endif %}
+          {{ text_field("Begründung" if kind.key == "fristverlaengerung" else "Text (freiwillig)") }}
+        </div>
+        {% if kind.key == "fristverlaengerung" %}<p class="muted">Der Antrag allein verlängert die Frist nicht. Es gilt, was das Finanzamt antwortet.</p>{% endif %}
+
+      {% elif kind.key == "anpassung_vz" %}
+        <div id="vz-zeilen">{% for row in values["items"] or [{}] %}{{ item_row(row) }}{% endfor %}</div>
+        <p><button type="button" class="secondary btn-sm" data-add-row="#vz-zeilen" data-template="#vz-zeile">+ Weitere Steuerart</button></p>
+        <template id="vz-zeile">{{ item_row() }}</template>
+        <div class="form-grid">{{ text_field("Begründung", hint="Für die Höhe gibt es kein eigenes Feld. Nennen Sie hier das erwartete Einkommen oder den gewünschten Betrag und warum.") }}</div>
+        <p class="muted">Solange das Finanzamt nicht entschieden hat, bleiben die bisherigen Vorauszahlungen fällig.</p>
+
+      {% elif kind.key == "stundung" %}
+        <p class="muted">{{ deferral_note }}</p>
+        <h3>Diese Steuer soll gestundet werden</h3>
+        <div id="stundung-zeilen">{% for row in values.taxes or [{}] %}{{ claim_row("taxes", "Betrag in Euro", row) }}{% endfor %}</div>
+        <p><button type="button" class="secondary btn-sm" data-add-row="#stundung-zeilen" data-template="#stundung-zeile">+ Weitere Abgabe</button></p>
+        <template id="stundung-zeile">{{ claim_row("taxes", "Betrag in Euro") }}</template>
+        <h3>Diese Erstattung erwarten Sie</h3>
+        <div id="erstattung-zeilen">{% for row in values.refunds or [{}] %}{{ claim_row("refunds", "Erwarteter Betrag in Euro", row) }}{% endfor %}</div>
+        <p><button type="button" class="secondary btn-sm" data-add-row="#erstattung-zeilen" data-template="#erstattung-zeile">+ Weitere Erstattung</button></p>
+        <template id="erstattung-zeile">{{ claim_row("refunds", "Erwarteter Betrag in Euro") }}</template>
+        <div class="form-grid">
+          <div class="field"><label for="refund_reason">Worauf beruht die Erstattung?</label><select id="refund_reason" name="refund_reason" data-toggle-group="erstattung">{{ choices(options.refund_reasons, values.refund_reason) }}</select></div>
+          <div class="field" data-toggle-of="erstattung" data-toggle-values="2"><label for="refund_request">Art des Antrags</label><input id="refund_request" name="refund_request" maxlength="200" value="{{ values.refund_request or '' }}" /></div>
+          {{ text_field("Erläuterung (freiwillig)", limit=5000) }}
+        </div>
+
+      {% elif kind.key == "einspruch" %}
+        <div class="form-grid">
+          {{ assessment_fields() }}
+          <div class="field field-wide"><label for="delivery">Bekanntgabe</label><select id="delivery" name="delivery">{% for key, label in options.delivery.items() %}<option value="{{ key }}"{% if values.delivery == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="received_on">Erhalten oder zugestellt am</label><input type="date" id="received_on" name="received_on" value="{{ values.received_on or '' }}" /><span class="muted small">Bei Post und ELSTER nur nötig, wenn der Bescheid später als vier Tage nach seinem Datum ankam.</span></div>
+          <div class="field field-wide"><label for="notice_document">Bescheid in den Belegen (wird nicht mitgesendet)</label><input id="notice_document" name="notice_document" list="belegliste" value="{{ notice_document }}" placeholder="Name oder Nummer tippen" autocomplete="off" /></div>
+          <div class="field field-wide"><label for="suspension">Aussetzung der Vollziehung (Zahlung aufschieben)</label><select id="suspension" name="suspension">{% for key, label in options.suspension.items() %}<option value="{{ key }}"{% if values.suspension == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><span class="muted small">Ohne Aussetzung bleibt die Steuer fällig. Bleibt der Einspruch erfolglos, fallen auf ausgesetzte Beträge Zinsen an (§ 237 AO).</span></div>
+          <div class="field field-full"><label for="subject">Stichwort zur Begründung</label><input id="subject" name="subject" maxlength="99" value="{{ values.subject or '' }}" /></div>
+          {{ text_field("Begründung", hint="ELSTER verlangt einen Text. Wenn die Frist drängt, genügt der Hinweis, dass die Begründung folgt; Sie reichen sie dann als sonstige Nachricht nach.") }}
+        </div>
+
+      {% elif kind.key == "einspruch_ruecknahme" %}
+        {% if objections %}
+          <div class="form-grid">
+            <div class="field field-full"><label for="objection_id">Hier gesendeter Einspruch</label>
+              <select id="objection_id" name="objection_id">
+                <option value="">Anderer Einspruch (unten eintragen)</option>
+                {% for item in objections %}<option value="{{ item.id }}"{% if item.id == objection_id %} selected{% endif %}>Nr. {{ item.id }}: {{ message_subject(item) }}</option>{% endfor %}
+              </select><span class="muted small">Die Angaben zum Bescheid übernimmt OpenBuchhaltung beim Speichern aus diesem Einspruch.</span></div>
+          </div>
+        {% endif %}
+        <div class="form-grid">
+          {{ assessment_fields() }}
+          <div class="field"><label for="original_ticket">Transferticket des Einspruchs (freiwillig)</label><input id="original_ticket" name="original_ticket" maxlength="32" value="{{ values.original_ticket or '' }}" /></div>
+        </div>
+        <label class="check"><input type="checkbox" name="complete" value="1"{% if values.complete %} checked{% endif %} /> Ich nehme den Einspruch vollständig zurück. Das Einspruchsverfahren endet damit.</label>
+      {% endif %}
+    </section>
+
+    {% if kind.attachments %}
+      <section class="card" id="anhaenge">
+        <h2>Anhänge</h2>
+        <p>Nur PDF aus den Belegen, höchstens {{ options.attachment_limits.count }} Dateien mit je 10 MB. Leere Zeilen zählen nicht; zum Entfernen den Beleg löschen.</p>
+        <p><strong>Anhänge wahren keine Frist.</strong> Was Sie beantragen oder einwenden, gehört in den Text oben. Das Finanzamt kann Anhänge nach einer Virenprüfung löschen.</p>
+        <div id="anhang-zeilen">{% for row in attachments or [{}] %}{{ attachment_row(row.document or "", row.name or "") }}{% endfor %}</div>
+        <p><button type="button" class="secondary btn-sm" data-add-row="#anhang-zeilen" data-template="#anhang-zeile">+ Weiterer Beleg</button></p>
+        <template id="anhang-zeile">{{ attachment_row() }}</template>
+      </section>
+    {% endif %}
+
+    {% if can_write %}
+      <div class="form-actions">
+        <button type="submit" name="action" value="check">Speichern und Vorschau</button>
+        <button type="submit" class="secondary" name="action" value="save">Entwurf speichern</button>
+      </div>
+    {% endif %}
+  </form>
+
+  {% if message and can_write %}
+    <form method="post" action="{{ url_for('main.delete_tax_office_message_action', message_id=message.id) }}" data-confirm="Entwurf löschen?">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="danger">Entwurf löschen</button>
+    </form>
+  {% endif %}
+{% endblock %}

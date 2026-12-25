@@ -202,6 +202,18 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "set_e_balance_account_position",
         ),
     ),
+    "finanzamt": (
+        "Nachrichten ans Finanzamt entwerfen (Antrag, Einspruch, Belege); Senden nur in der App",
+        (
+            "get_tax_office_message_options",
+            "list_tax_office_messages",
+            "get_tax_office_message",
+            "get_objection_proposal",
+            "create_tax_office_message",
+            "update_tax_office_message",
+            "delete_tax_office_message",
+        ),
+    ),
     "controlling": (
         "Kostenstellen und Profitcenter",
         (

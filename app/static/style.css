@@ -482,6 +482,11 @@ textarea:focus {
   min-width: 0;
 }
 
+/* display: flex würde das Attribut hidden sonst aufheben */
+.field[hidden] {
+  display: none;
+}
+
 .field > label,
 .field-label {
   font-size: 0.85rem;

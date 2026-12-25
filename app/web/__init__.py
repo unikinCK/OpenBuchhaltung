@@ -46,6 +46,7 @@ from app.web import (  # noqa: F401
     receipt_ocr,
     reports,
     sales_invoices,
+    tax_office_messages,
     trade_tax,
     vat_returns,
     wage_tax_returns,
