@@ -376,7 +376,10 @@
   // anzeigen und Zeilen entfernen (mindestens zwei bleiben stehen).
   function parseAmount(raw) {
     var text = (raw || "").replace(/[\s€]/g, "");
-    if (text.indexOf(",") >= 0) text = text.replace(/\./g, "").replace(",", ".");
+    // „300.000“ ohne Komma: Tausenderpunkte, wie plain_number auf dem Server.
+    if (text.indexOf(",") >= 0 || /^[+\-−]?[1-9]\d{0,2}(\.\d{3})+$/.test(text)) {
+      text = text.replace(/\./g, "").replace(",", ".");
+    }
     var value = parseFloat(text);
     return isNaN(value) ? 0 : value;
   }

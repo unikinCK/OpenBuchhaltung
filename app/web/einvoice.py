@@ -48,6 +48,7 @@ from app.web.helpers import (
     get_session_factory,
     require_company_access,
 )
+from domain.formatting import plain_number
 from domain.models import Account, BusinessPartner, ControllingUnit, Document, TaxCode
 from domain.services.journal_entry_validation import JournalEntryValidationError
 
@@ -366,9 +367,9 @@ def einvoice_export_action():
             lines.append(
                 InvoiceLine(
                     name=name,
-                    quantity=Decimal(qty_raw),
-                    unit_price=Decimal(price_raw),
-                    tax_rate=Decimal(rate_raw or "0"),
+                    quantity=Decimal(plain_number(qty_raw)),
+                    unit_price=Decimal(plain_number(price_raw)),
+                    tax_rate=Decimal((rate_raw or "0").replace(",", ".")),
                 )
             )
     except (ArithmeticError, ValueError):

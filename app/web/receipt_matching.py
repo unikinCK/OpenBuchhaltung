@@ -7,7 +7,7 @@ from datetime import date
 from flask import abort, flash, jsonify, redirect, render_template, request, url_for
 from sqlalchemy import select
 
-from app.services.journal_entries import JournalEntryCreationError, parse_decimal
+from app.services.journal_entries import JournalEntryCreationError
 from app.services.llm_settings import PURPOSE_RECEIPT_MATCH, receipt_analysis_options
 from app.services.receipt_match_jobs import get_job, job_dict, latest_jobs, start_match_job
 from app.services.receipt_matching import (
@@ -29,6 +29,7 @@ from app.web.helpers import (
     form_tax_splits,
     form_tip_amount,
     get_session_factory,
+    parse_form_amount,
     require_company_access,
 )
 from domain.models import (
@@ -292,8 +293,8 @@ def receipt_matching_book(suggestion_id: int):
         return redirect(url_for("main.receipt_matching_page", company_id=company_id))
 
     try:
-        net_amount = parse_decimal(request.form.get("net_amount") or "0")
-        tax_amount = parse_decimal(request.form.get("tax_amount") or "0")
+        net_amount = parse_form_amount(request.form.get("net_amount") or "0")
+        tax_amount = parse_form_amount(request.form.get("tax_amount") or "0")
         tax_splits = form_tax_splits(request.form)
         tip_amount = form_tip_amount(request.form)
     except (JournalEntryCreationError, ValueError):

@@ -19,7 +19,7 @@ from app.services.incoming_invoice import (
     invoice_gross_amount,
     tax_splits_audit,
 )
-from app.services.journal_entries import JournalEntryCreationError, parse_decimal
+from app.services.journal_entries import JournalEntryCreationError
 from app.services.llm_settings import PURPOSE_RECEIPT, receipt_analysis_options
 from app.services.receipt_ocr import (
     ReceiptExtraction,
@@ -43,6 +43,7 @@ from app.web.helpers import (
     form_tax_splits,
     form_tip_amount,
     get_session_factory,
+    parse_form_amount,
     require_company_access,
 )
 from domain.models import Account, ControllingUnit, Document, TaxCode
@@ -284,8 +285,8 @@ def receipt_ocr_book():
     profit_center_id = request.form.get("profit_center_id", type=int)
 
     try:
-        net_amount = parse_decimal(request.form.get("net_amount") or "0")
-        tax_amount = parse_decimal(request.form.get("tax_amount") or "0")
+        net_amount = parse_form_amount(request.form.get("net_amount") or "0")
+        tax_amount = parse_form_amount(request.form.get("tax_amount") or "0")
         tax_splits = form_tax_splits(request.form)
         tip_amount = form_tip_amount(request.form)
     except (JournalEntryCreationError, ValueError):

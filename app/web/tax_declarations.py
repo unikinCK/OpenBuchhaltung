@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Mapping
 
 from flask import abort, flash, redirect, render_template, request, url_for
@@ -21,16 +20,12 @@ from domain.formatting import format_amount
 from domain.models import FiscalYear, IncomeTaxReturn
 
 EMPTY_ROWS = 3
-# „300.000“ sind hier dreihunderttausend Euro; Beträge mit drei Nachkommastellen gibt es nicht.
-_GROUPED_WHOLE_AMOUNT = re.compile(r"[-−+]?\d{1,3}(\.\d{3})+")
 
 
 def service_amount(raw: str, label: str) -> str:
     """Deutscher Betrag für den Service; ein leeres Feld bleibt leer und gilt nicht als 0."""
     if not raw:
         return ""
-    if _GROUPED_WHOLE_AMOUNT.fullmatch(raw):
-        raw = raw.replace(".", "")
     try:
         return str(parse_form_amount(raw))
     except ValueError as exc:

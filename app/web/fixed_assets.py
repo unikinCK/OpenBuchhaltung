@@ -21,7 +21,6 @@ from app.services.fixed_assets import (
     record_impairment,
     update_fixed_asset,
 )
-from app.services.journal_entries import parse_decimal
 from app.services.scoping import scoped_select
 from app.web.blueprint import main_bp
 from app.web.formatting import format_amount
@@ -30,6 +29,8 @@ from app.web.helpers import (
     company_context,
     get_session_factory,
     optional_decimal,
+    optional_form_amount,
+    parse_form_amount,
     require_company_access,
     safe_optional_decimal,
 )
@@ -124,14 +125,12 @@ def create_fixed_asset_action():
         acquisition_date = date.fromisoformat(request.form.get("acquisition_date", "").strip())
         in_service_raw = request.form.get("in_service_date", "").strip()
         in_service_date = date.fromisoformat(in_service_raw) if in_service_raw else None
-        acquisition_cost = parse_decimal(request.form.get("acquisition_cost", "").strip())
+        acquisition_cost = parse_form_amount(request.form.get("acquisition_cost", ""))
         useful_life_raw = request.form.get("useful_life_months", "").strip()
         useful_life_months = int(useful_life_raw) if useful_life_raw else None
         degressive_rate = optional_decimal(request.form.get("degressive_rate", ""), places=None)
         total_units = optional_decimal(request.form.get("total_units", ""), places=None)
-        residual_value = optional_decimal(request.form.get("residual_value", "")) or Decimal(
-            "0.00"
-        )
+        residual_value = optional_form_amount(request.form.get("residual_value")) or Decimal("0.00")
     except ValueError:
         flash("Datum, Betrag oder Nutzungsdauer ist ungültig.", "error")
         return redirect(url_for("main.fixed_assets_page", company_id=company_id))
@@ -228,7 +227,7 @@ def impair_fixed_asset_action(asset_id: int):
         require_company_access(session, asset.company_id)
         company_id = asset.company_id
         try:
-            amount = parse_decimal(amount_raw)
+            amount = parse_form_amount(amount_raw)
         except ValueError:
             flash("Betrag ist ungültig.", "error")
             return redirect(
@@ -255,7 +254,6 @@ def impair_fixed_asset_action(asset_id: int):
 @main_bp.post("/anlagen/<int:asset_id>/abgang")
 def dispose_fixed_asset_action(asset_id: int):
     company_id = request.form.get("company_id", type=int)
-    proceeds = safe_optional_decimal(request.form.get("proceeds", ""))
 
     session_factory = get_session_factory()
     with session_factory() as session:
@@ -268,8 +266,9 @@ def dispose_fixed_asset_action(asset_id: int):
             disposal_date = date.fromisoformat(
                 request.form.get("disposal_date", "").strip() or date.today().isoformat()
             )
+            proceeds = optional_form_amount(request.form.get("proceeds"))
         except ValueError:
-            flash("Abgangsdatum ist ungültig.", "error")
+            flash("Abgangsdatum oder Erlös ist ungültig.", "error")
             return redirect(
                 url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id)
             )
@@ -300,7 +299,6 @@ def update_fixed_asset_action(asset_id: int):
             abort(404)
         require_company_access(session, asset.company_id)
         company_id = asset.company_id
-        acquisition_cost = safe_optional_decimal(request.form.get("acquisition_cost", ""))
         name = request.form.get("name")
         notes = request.form.get("notes")
         method = (request.form.get("method") or "").strip() or None
@@ -308,8 +306,9 @@ def update_fixed_asset_action(asset_id: int):
         in_service_raw = (request.form.get("in_service_date") or "").strip()
         try:
             useful_life_months = int(useful_life_raw) if useful_life_raw else None
+            acquisition_cost = optional_form_amount(request.form.get("acquisition_cost"))
         except ValueError:
-            flash("Nutzungsdauer ist ungültig.", "error")
+            flash("Nutzungsdauer oder Anschaffungskosten sind ungültig.", "error")
             return redirect(
                 url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id)
             )

@@ -27,6 +27,7 @@ from app.web.helpers import (
     filter_url_args,
     get_session_factory,
     pagination_args,
+    parse_form_amount,
     require_company_access,
     search_args,
     sort_args,
@@ -241,8 +242,8 @@ def create_open_item_action():
         entry_date = date.fromisoformat(entry_date_raw) if entry_date_raw else date.today()
         due_date = date.fromisoformat(due_date_raw) if due_date_raw else None
         # Mit Fremdbetrag ergibt sich der Betrag in Firmenwährung aus dem Kurs.
-        amount = parse_decimal(amount_raw) if amount_raw else parse_decimal("0.00")
-        foreign_amount = parse_decimal(foreign_amount_raw) if foreign_amount_raw else None
+        amount = parse_form_amount(amount_raw) if amount_raw else parse_decimal("0.00")
+        foreign_amount = parse_form_amount(foreign_amount_raw) if foreign_amount_raw else None
         exchange_rate = parse_decimal(exchange_rate_raw, places=None) if exchange_rate_raw else None
     except ValueError:
         flash("Datum oder Betrag ist ungültig.", "error")
@@ -320,8 +321,8 @@ def settle_open_item_action(open_item_id: int):
     exchange_rate_raw = request.form.get("exchange_rate", "").strip().replace(",", ".")
 
     try:
-        amount = parse_decimal(amount_raw) if amount_raw else None
-        foreign_amount = parse_decimal(foreign_amount_raw) if foreign_amount_raw else None
+        amount = parse_form_amount(amount_raw) if amount_raw else None
+        foreign_amount = parse_form_amount(foreign_amount_raw) if foreign_amount_raw else None
         exchange_rate = parse_decimal(exchange_rate_raw, places=None) if exchange_rate_raw else None
     except ValueError:
         flash("Ausgleichsbetrag ist ungültig.", "error")

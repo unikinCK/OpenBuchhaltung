@@ -468,8 +468,8 @@
                     {% for index in adjustment_form_lines %}
                       <tr>
                         <td><input name="line_account_code" list="consolidation-accounts" aria-label="Kontonummer Zeile {{ index + 1 }}" /></td>
-                        <td class="num"><input name="line_debit_amount" type="number" step="0.01" min="0" aria-label="Soll Zeile {{ index + 1 }}" /></td>
-                        <td class="num"><input name="line_credit_amount" type="number" step="0.01" min="0" aria-label="Haben Zeile {{ index + 1 }}" /></td>
+                        <td class="num"><input name="line_debit_amount" inputmode="decimal" aria-label="Soll Zeile {{ index + 1 }}" /></td>
+                        <td class="num"><input name="line_credit_amount" inputmode="decimal" aria-label="Haben Zeile {{ index + 1 }}" /></td>
                       </tr>
                     {% endfor %}
                   </tbody>

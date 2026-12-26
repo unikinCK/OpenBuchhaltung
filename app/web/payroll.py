@@ -43,6 +43,7 @@ from app.web.helpers import (
     get_session_factory,
     require_company_access,
 )
+from domain.formatting import plain_number
 from domain.models import Account, ControllingUnit, PayrollEmployee, PayrollRun
 
 
@@ -54,11 +55,16 @@ def _form_decimal(name: str, default: str = "0.00"):
     return decimal_from_payload(raw, default)
 
 
+def _form_amount(name: str):
+    """Betrag; anders als bei Sätzen ist ``4.500`` hier viertausendfünfhundert."""
+    return decimal_from_payload(plain_number(request.form.get(name)))
+
+
 def _form_salary():
     """Bruttogehalt; leer bleibt ``None``, damit es nicht als 0 € gespeichert wird."""
     if not (request.form.get("gross_monthly_salary") or "").strip():
         return None
-    return _form_decimal("gross_monthly_salary")
+    return _form_amount("gross_monthly_salary")
 
 
 def _form_flag(name: str, default: bool) -> bool:
@@ -82,15 +88,15 @@ def _pap_form_values() -> dict[str, object]:
             "health_insurance_additional_rate", "2.90"
         ),
         "private_health_insurance": _form_flag("private_health_insurance", False),
-        "private_health_premium": _form_decimal("private_health_premium"),
-        "private_health_employer_subsidy": _form_decimal("private_health_employer_subsidy"),
+        "private_health_premium": _form_amount("private_health_premium"),
+        "private_health_employer_subsidy": _form_amount("private_health_employer_subsidy"),
         "care_insurance_children": int(request.form.get("care_insurance_children") or 0),
         "pension_insurance_compulsory": _form_flag("pension_insurance_compulsory", True),
         "unemployment_insurance_compulsory": _form_flag(
             "unemployment_insurance_compulsory", True
         ),
-        "monthly_tax_allowance": _form_decimal("monthly_tax_allowance"),
-        "monthly_tax_addition": _form_decimal("monthly_tax_addition"),
+        "monthly_tax_allowance": _form_amount("monthly_tax_allowance"),
+        "monthly_tax_addition": _form_amount("monthly_tax_addition"),
         "tax_factor": _form_decimal("tax_factor") if factor else None,
     }
 
@@ -481,7 +487,7 @@ def calculate_wage_tax_action():
     error = None
     try:
         values = {
-            "gross_monthly_salary": _form_decimal("gross_monthly_salary"),
+            "gross_monthly_salary": _form_amount("gross_monthly_salary"),
             "tax_class": int(request.form.get("tax_class", "1")),
             "child_allowances": _form_decimal("child_allowances", "0.0"),
             "birth_date": _form_date("birth_date"),

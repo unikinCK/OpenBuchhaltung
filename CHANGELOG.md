@@ -8,6 +8,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Beträge mit Tausenderpunkt
+- **Behoben:** „300.000“ ohne Komma galt in Formularen als 300,00 € und gilt jetzt als dreihunderttausend. Betroffen waren
+  Buchungen samt Live-Summe, Kassenbuch, Belegbuchung, offene Posten, Anlagen, Lohn, Rechnungen, Konsolidierung,
+  Umsatzsteuer-Jahreserklärung und Stundungsantrag. REST und MCP erwarten weiter technische Zahlen (`1234.56`).
+- **Behoben:** Offene Posten, Belegbuchung, Anlagen, E-Rechnung und Konsolidierung nehmen Beträge auch als „1.234,56“ an.
+- **Behoben:** Ein unlesbarer Erlös beim Anlagenabgang wird abgelehnt, statt den Abgang ohne Erlös zu buchen.
+
 ### ELSTER: Nachrichten ans Finanzamt
 - **Neu:** Unter Steuern & Berichte → „Finanzamt schreiben“ stellen Sie Anträge auf Fristverlängerung, Anpassung der
   Vorauszahlungen und Verrechnungsstundung, legen Einspruch ein (auch mit Aussetzung der Vollziehung), nehmen ihn
