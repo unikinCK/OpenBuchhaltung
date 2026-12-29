@@ -25,6 +25,10 @@ dem Ende des letzten MCP-Abrufs, nie aber vor dem Tag nach dem letzten Umsatz oh
 UUID-Referenz (Altbestand aus CSV oder Handerfassung lässt sich nicht sicher
 entdoppeln); beim ersten Abruf ab dem Tag nach dem letzten Umsatz, ohne Bestand 90 Tage.
 
+Fehlen die Werkzeuge in der gespeicherten Werkzeugliste des Servers (er lieferte sie einmal
+unvollständig), ruft :class:`ServerCaller` die Liste vor dem Abbruch einmal neu ab. Solche
+Server bleiben in :func:`bank_sync_servers` sichtbar, mit :func:`incomplete_tools_hint`.
+
 Welche Wallet zu welchem Bankkonto gehört, merkt sich der Abruf im Audit-Log
 (``bank_mcp_sync``) und schlägt sie beim nächsten Mal vor.
 """
@@ -52,10 +56,16 @@ from app.services.bank_statement import (
     row_from_finom_mcp_transaction,
 )
 from app.services.mcp_client import McpToolResult
-from app.services.mcp_connections import McpConnectionError, cached_tools, server_toolbox
+from app.services.mcp_connections import (
+    McpConnectionError,
+    blocked_tools,
+    cached_tools,
+    server_toolbox,
+)
 from domain.models import (
     Account,
     AuditLog,
+    BankAutoSync,
     BankTransaction,
     Company,
     FinTSConnection,
@@ -204,8 +214,68 @@ def bank_adapter(server: McpServer) -> str | None:
     return None
 
 
+def _missing_bank_tools(server: McpServer) -> list[str]:
+    names = {tool.name for tool in cached_tools(server)}
+    return [name for name in _ADAPTER_TOOLS[ADAPTER_FINOM] if name not in names]
+
+
+def incomplete_tools_hint(server: McpServer) -> str | None:
+    """Hinweis, wenn der gespeicherten Werkzeugliste eines Bank-Servers Werkzeuge fehlen."""
+    missing = _missing_bank_tools(server)
+    if not missing:
+        return None
+    return (
+        f"Gespeicherte Werkzeugliste unvollständig (es fehlt {' und '.join(missing)}). Der "
+        "nächste Abruf holt sie automatisch einmal neu. Bleibt es dabei, das Bankangebot und "
+        "die Anmeldung prüfen; ein Administrator kann die Liste unter Verwaltung → MCP-Server "
+        "mit „Werkzeuge abrufen“ erneuern."
+    )
+
+
+def _used_bank_server_ids(session: Session, *, tenant_id: int | None) -> set[int]:
+    """Server, über die im Mandanten schon Umsätze kamen oder täglich kommen sollen."""
+    ids = set(
+        session.execute(
+            select(BankAutoSync.mcp_server_id).where(
+                BankAutoSync.tenant_id == tenant_id, BankAutoSync.mcp_server_id.is_not(None)
+            )
+        ).scalars()
+    )
+    payloads = session.execute(
+        select(AuditLog.payload)
+        .where(AuditLog.tenant_id == tenant_id, AuditLog.entity_type == AUDIT_ENTITY)
+        .order_by(AuditLog.id.desc())
+        .limit(200)
+    ).scalars()
+    ids.update(
+        payload["server_id"]
+        for payload in payloads
+        if isinstance(payload, dict) and isinstance(payload.get("server_id"), int)
+    )
+    return ids
+
+
 def bank_sync_servers(session: Session, *, tenant_id: int | None) -> list[McpServer]:
-    """Aktive MCP-Server des Mandanten, über die sich Bankumsätze abrufen lassen."""
+    """Aktive MCP-Server des Mandanten, über die sich Bankumsätze abrufen lassen.
+
+    Ein Server mit unvollständiger Werkzeugliste bleibt dabei, wenn er erkennbar ein
+    Bank-Server ist: eines der Werkzeuge steht in der Liste, beide sind ausdrücklich
+    freigegeben, oder es gab schon einen Abruf. Sonst fehlte der Weg, ihn zu reparieren.
+    Nicht freigegebene Werkzeuge blenden den Server weiterhin aus.
+    """
+    required = _ADAPTER_TOOLS[ADAPTER_FINOM]
+    used: set[int] | None = None
+
+    def usable(server: McpServer) -> bool:
+        nonlocal used
+        if blocked_tools(server, required):
+            return False
+        if len(_missing_bank_tools(server)) < len(required) or server.allowed_tools is not None:
+            return True
+        if used is None:
+            used = _used_bank_server_ids(session, tenant_id=tenant_id)
+        return server.id in used
+
     servers = (
         session.execute(
             select(McpServer)
@@ -218,7 +288,7 @@ def bank_sync_servers(session: Session, *, tenant_id: int | None) -> list[McpSer
     return [
         server
         for server in servers
-        if (server.tenant_id is None or server.tenant_id == tenant_id) and bank_adapter(server)
+        if (server.tenant_id is None or server.tenant_id == tenant_id) and usable(server)
     ]
 
 
@@ -237,7 +307,11 @@ def _result_json(result: McpToolResult, tool: str) -> dict[str, Any]:
 
 
 class ServerCaller:
-    """Ruft Werkzeuge eines MCP-Servers mit dem Zugang des Benutzers (Kontextmanager)."""
+    """Ruft Werkzeuge eines MCP-Servers mit dem Zugang des Benutzers (Kontextmanager).
+
+    Beim Aufbau ist geprüft, dass der Server den Umsatzabruf anbietet; fehlen die Werkzeuge
+    nur in der gespeicherten Liste, wird sie dafür einmal neu abgerufen.
+    """
 
     def __init__(
         self,
@@ -255,6 +329,7 @@ class ServerCaller:
                 tenant_id=tenant_id,
                 company_id=company_id,
                 user=user,
+                required=_ADAPTER_TOOLS[ADAPTER_FINOM],
             )
         except McpConnectionError as exc:
             raise McpBankSyncError(str(exc)) from exc
@@ -581,6 +656,11 @@ def resolve_bank_account(session: Session, company: Company, bank_account_id: in
 
 
 def resolve_server(session: Session, company: Company, server_id: int) -> McpServer:
+    """Der Server, sofern er für die Gesellschaft gilt und die Werkzeuge freigegeben sind.
+
+    Ob er sie anbietet, prüft :class:`ServerCaller` mit dem Zugang des Benutzers: Die
+    gespeicherte Liste kann vorübergehend unvollständig sein.
+    """
     server = session.get(McpServer, server_id)
     if (
         server is None
@@ -588,10 +668,11 @@ def resolve_server(session: Session, company: Company, server_id: int) -> McpSer
         or (server.tenant_id is not None and server.tenant_id != company.tenant_id)
     ):
         raise McpBankSyncError("MCP-Server nicht gefunden.")
-    if bank_adapter(server) is None:
+    blocked = blocked_tools(server, _ADAPTER_TOOLS[ADAPTER_FINOM])
+    if blocked:
         raise McpBankSyncError(
-            f"{server.name} bietet keinen Umsatzabruf (benötigt {FINOM_LIST_WALLETS} und "
-            f"{FINOM_LIST_TRANSACTIONS}, freigegeben für Obi)."
+            f"{server.name} bietet keinen Umsatzabruf: {' und '.join(blocked)} nicht für Obi "
+            "freigegeben (Administrator: Verwaltung → MCP-Server)."
         )
     return server
 
@@ -720,7 +801,7 @@ def sync_mcp_bank_transactions(
             bank_account_id=account.id,
             items=fresh,
             changed_by=changed_by,
-            source=f"mcp_{bank_adapter(server)}",
+            source=f"mcp_{ADAPTER_FINOM}",
         )
     except BankImportError as exc:
         raise McpBankSyncError(str(exc)) from exc

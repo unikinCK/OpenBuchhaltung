@@ -18,6 +18,7 @@ from test_mcp_connections import (  # noqa: F401 – fake_mcp ist eine Fixture
     _create_app,
     _create_server,
     _login,
+    _user_id,
     fake_mcp,
 )
 
@@ -658,7 +659,13 @@ def test_api_lists_sources_wallets_previews_and_imports(bank_app):
     )
     assert sources.status_code == 200, sources.get_json()
     assert sources.get_json()["sources"] == [
-        {"server_id": ids["server"], "name": "Finom", "adapter": "finom"}
+        {
+            "server_id": ids["server"],
+            "name": "Finom",
+            "adapter": "finom",
+            "tools_complete": True,
+            "hint": None,
+        }
     ]
 
     wallets = client.get(
@@ -844,3 +851,233 @@ def test_server_toolbox_calls_by_remote_name_with_the_effective_login(
                 company_id=None,
                 user=None,
             )
+
+
+# ---------------------------------------------------------------------------
+# Unvollständige Werkzeugliste: einmal neu abrufen
+# ---------------------------------------------------------------------------
+
+PARTIAL_TOOLS = FINOM_TOOLS[:1]
+
+
+def live_bank(tmp_path, fake, *, cache=PARTIAL_TOOLS, scope="global", users=(), allowed=None):
+    """App mit Bank-MCP-Server (echtes HTTP), dessen frisch geprüfte Werkzeugliste ``cache`` ist."""
+    app = _create_app(tmp_path)
+    finom = FakeFinom([_tx("2026-11-03T08:00:00", 100.0, "Incoming", name="Kunde AG")])
+    fake.state.update(
+        tools=FINOM_TOOLS,
+        tool_handler=lambda name, arguments: finom.call_remote(0, name, arguments),
+        auth_header="Authorization",
+        required_auth="Bearer bank-token",
+    )
+    server_id = _create_server(
+        app, fake, name="Bankserver", tool_prefix="bank", auth_type="token", credential_scope=scope
+    )
+    for username in users:
+        response = app.test_client().post(
+            f"/api/v1/mcp-servers/{server_id}/credential",
+            json={"token": "bank-token"},
+            headers=_auth(username),
+        )
+        assert response.status_code == 200, response.get_json()
+    with app.extensions["db_session_factory"]() as db:
+        bank = Account(
+            tenant_id=app.config["_TEST_TENANT_ID"], company_id=app.config["_TEST_COMPANY_ID"],
+            code="1230", name="Bank", account_type="asset",
+        )
+        db.add(bank)
+        server = db.get(McpServer, server_id)
+        server.tools_cache = cache
+        server.allowed_tools = allowed
+        # Gerade erst geprüft: Die stündliche Erneuerung greift nicht.
+        server.tools_checked_at = datetime.now(timezone.utc)
+        server.last_error = None
+        db.commit()
+        ids = {"company": app.config["_TEST_COMPANY_ID"], "bank": bank.id, "server": server_id}
+    fake.state["requests"].clear()
+    return app, ids
+
+
+def list_calls(fake) -> int:
+    return [entry["method"] for entry in fake.state["requests"]].count("tools/list")
+
+
+def cached_names(app, server_id: int) -> list[str]:
+    with app.extensions["db_session_factory"]() as db:
+        return [tool["name"] for tool in db.get(McpServer, server_id).tools_cache or []]
+
+
+def _sync(app, ids, username="anna"):
+    return app.test_client().post(
+        f"/api/v1/bank-accounts/{ids['bank']}/mcp-sync",
+        json={"server_id": ids["server"], "from_date": "2026-11-01", "to_date": "2026-11-15"},
+        headers=_auth(username),
+    )
+
+
+ALL_NAMES = [tool["name"] for tool in FINOM_TOOLS]
+
+
+@pytest.mark.parametrize("cache", [PARTIAL_TOOLS, [], None])
+def test_incomplete_tool_list_is_refreshed_once_and_stored(tmp_path, fake_mcp, cache):  # noqa: F811
+    app, ids = live_bank(tmp_path, fake_mcp, cache=cache, users=("admin",))
+    response = _sync(app, ids)
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["report"]["imported_rows"] == 1
+    assert list_calls(fake_mcp) == 1
+    assert cached_names(app, ids["server"]) == ALL_NAMES
+    # Danach reicht die gespeicherte Liste.
+    assert _sync(app, ids).status_code == 200
+    assert list_calls(fake_mcp) == 1
+
+
+def test_complete_tool_list_is_not_refreshed(tmp_path, fake_mcp):  # noqa: F811
+    app, ids = live_bank(tmp_path, fake_mcp, cache=FINOM_TOOLS, users=("admin",))
+    assert _sync(app, ids).status_code == 200
+    assert list_calls(fake_mcp) == 0
+
+
+def test_personal_login_uses_the_fresh_list_without_storing_it(tmp_path, fake_mcp):  # noqa: F811
+    app, ids = live_bank(tmp_path, fake_mcp, scope="user", users=("anna", "chef"))
+    response = _sync(app, ids, "anna")
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["report"]["imported_rows"] == 1
+    assert list_calls(fake_mcp) == 1
+    assert cached_names(app, ids["server"]) == ALL_NAMES[:1]
+    with app.extensions["db_session_factory"]() as db:
+        entry = db.execute(
+            select(AuditLog).where(AuditLog.entity_type == "bank_import")
+        ).scalar_one()
+        assert entry.payload["source"] == "mcp_finom"
+
+
+def test_still_incomplete_list_names_the_refresh_and_the_missing_tool(
+    tmp_path, fake_mcp  # noqa: F811
+):
+    app, ids = live_bank(tmp_path, fake_mcp, users=("admin",))
+    fake_mcp.state["tools"] = PARTIAL_TOOLS
+    response = _sync(app, ids)
+    assert response.status_code == 422
+    error = response.get_json()["error"]
+    assert "gerade neu abgerufen" in error and "transactions__listTransactions" in error
+    assert "transactions__listWallets" not in error
+    assert list_calls(fake_mcp) == 1 and fake_mcp.state["calls"] == []
+
+    # Auch beim Einschalten des täglichen Abrufs nur ein Neuabruf.
+    fake_mcp.state["requests"].clear()
+    enable = app.test_client().post(
+        f"/api/v1/bank-accounts/{ids['bank']}/mcp-auto-sync",
+        json={"server_id": ids["server"], "wallet_id": WALLET["id"]},
+        headers=_auth("anna"),
+    )
+    assert enable.status_code == 422 and "gerade neu abgerufen" in enable.get_json()["error"]
+    assert list_calls(fake_mcp) == 1
+
+
+def test_failed_refresh_is_named(tmp_path, fake_mcp):  # noqa: F811
+    app, ids = live_bank(tmp_path, fake_mcp, users=("admin",))
+    fake_mcp.state["fail_tools_list"] = True
+    response = _sync(app, ids)
+    assert response.status_code == 422
+    assert "Neuabruf der Liste ist gerade fehlgeschlagen" in response.get_json()["error"]
+    assert cached_names(app, ids["server"]) == ALL_NAMES[:1]
+
+
+@pytest.mark.parametrize("scope", ["global", "user"])
+def test_missing_login_is_reported_without_a_refresh(tmp_path, fake_mcp, scope):  # noqa: F811
+    app, ids = live_bank(tmp_path, fake_mcp, scope=scope)
+    response = _sync(app, ids)
+    assert response.status_code == 422
+    expected = "zentrale Anmeldung" if scope == "global" else "nicht angemeldet"
+    assert expected in response.get_json()["error"]
+    assert fake_mcp.state["requests"] == []
+
+
+@pytest.mark.parametrize("cache", [PARTIAL_TOOLS, FINOM_TOOLS])
+def test_tools_not_released_are_neither_refreshed_nor_called(
+    tmp_path, fake_mcp, cache  # noqa: F811
+):
+    app, ids = live_bank(
+        tmp_path, fake_mcp, cache=cache, users=("admin",), allowed=["transactions__listWallets"]
+    )
+    response = _sync(app, ids)
+    assert response.status_code == 422
+    error = response.get_json()["error"]
+    assert "transactions__listTransactions nicht für Obi freigegeben" in error
+    assert "neu abgerufen" not in error
+    # Auch der Verbindungsaufbau selbst (ohne resolve_server davor) hält die Sperre ein.
+    with app.app_context(), pytest.raises(McpBankSyncError, match="nicht für Obi freigegeben"):
+        mcp_bank_sync.ServerCaller(
+            session_factory=app.extensions["db_session_factory"],
+            server_id=ids["server"],
+            tenant_id=app.config["_TEST_TENANT_ID"],
+            company_id=ids["company"],
+            user={"id": _user_id(app, "admin"), "username": "admin", "role": "Admin",
+                  "tenant_id": None},
+        )
+    assert fake_mcp.state["requests"] == [] and fake_mcp.state["calls"] == []
+    assert cached_names(app, ids["server"]) == [tool["name"] for tool in cache]
+
+
+def test_incomplete_server_stays_listed_with_a_hint(tmp_path, fake_mcp):  # noqa: F811
+    app, ids = live_bank(tmp_path, fake_mcp, users=("admin",))
+    client = app.test_client()
+
+    def sources():
+        return client.get(
+            "/api/v1/mcp-bank-sources", query_string={"company_id": ids["company"]},
+            headers=_auth("anna"),
+        ).get_json()["sources"]
+
+    (source,) = sources()
+    assert source["server_id"] == ids["server"] and source["adapter"] is None
+    assert source["tools_complete"] is False
+    assert "transactions__listTransactions" in source["hint"]
+    assert "Werkzeuge abrufen" in source["hint"]
+
+    called = client.post(
+        "/api/v1/mcp/call",
+        headers=_auth("anna"),
+        json={
+            "method": "tools/call",
+            "params": {
+                "name": "list_mcp_bank_sources", "arguments": {"company_id": ids["company"]}
+            },
+        },
+    ).get_json()["result"]
+    assert "tools_complete" in called["content"][0]["text"]
+
+    web = _login(app, "anna")
+    bank_page = web.get(f"/bank?company_id={ids['company']}").get_data(as_text=True)
+    assert "Umsätze von Bankserver abrufen" in bank_page
+    assert "Gespeicherte Werkzeugliste unvollständig" in bank_page
+    assert list_calls(fake_mcp) == 0
+    # Der Weg über die Abrufseite repariert die Liste.
+    page = web.get(
+        "/bank/mcp-abruf", query_string={"company_id": ids["company"], "server_id": ids["server"]}
+    ).get_data(as_text=True)
+    assert "Hauptkonto" in page and list_calls(fake_mcp) == 1
+    (source,) = sources()
+    assert source["adapter"] == "finom" and source["hint"] is None
+
+
+def test_only_recognizable_bank_servers_are_listed_without_their_tools(session):
+    company, bank, server = _seed(session)
+    server.tools_cache = []
+    session.commit()
+
+    def listed():
+        return mcp_bank_sync.bank_sync_servers(session, tenant_id=company.tenant_id)
+
+    # Ohne Werkzeuge, Freigabe und früheren Abruf könnte es jeder MCP-Server sein.
+    assert listed() == []
+    server.allowed_tools = ALL_NAMES
+    assert listed() == [server]
+    server.allowed_tools = None
+    sync_mcp_bank_transactions(
+        session=session, caller=_caller(FakeFinom([])), company=company, server=server,
+        bank_account_id=bank.id, wallet_id=WALLET["id"], changed_by="test",
+    )
+    assert listed() == [server]
+    server.allowed_tools = ["transactions__listWallets"]
+    assert listed() == []

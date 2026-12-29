@@ -570,12 +570,17 @@ def test_api_and_ui_cover_export_and_takeover(tmp_path: Path) -> None:
 
     export = client.get("/api/v1/exports/datev.csv", query_string={"company_id": company_id})
     assert export.status_code == 200
-    assert customer["debtor_number"] in export.get_data().decode("cp1252")
+    # Nur die Buchungszeilen vergleichen: Der Zeitstempel in der Kopfzeile kann die kurze
+    # Debitorennummer je nach Uhrzeit zufällig enthalten.
+    assert _summary(export.get_data().decode("cp1252")) == [
+        ("100,00", "S", customer["debtor_number"], "8400")
+    ]
     without = client.get(
         "/api/v1/exports/datev.csv",
         query_string={"company_id": company_id, "personal_accounts": "0"},
     )
-    assert customer["debtor_number"] not in without.get_data().decode("cp1252")
+    assert without.status_code == 200
+    assert _summary(without.get_data().decode("cp1252")) == [("100,00", "S", "1400", "8400")]
 
     partners = client.get(
         "/api/v1/exports/datev-partners.csv", query_string={"company_id": company_id}

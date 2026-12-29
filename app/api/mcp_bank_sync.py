@@ -27,6 +27,7 @@ from app.services.mcp_bank_sync import (
     bank_sync_servers,
     default_sync_range,
     default_wallet,
+    incomplete_tools_hint,
     last_bank_account_id,
     list_wallets,
     resolve_bank_account,
@@ -61,7 +62,11 @@ def _caller(server_id: int, company) -> ServerCaller:
 
 @api_bp.get("/mcp-bank-sources")
 def list_mcp_bank_sources():
-    """MCP-Server, über die sich Bankumsätze der Gesellschaft abrufen lassen."""
+    """MCP-Server, über die sich Bankumsätze der Gesellschaft abrufen lassen.
+
+    ``tools_complete: false`` (dann ohne ``adapter``, mit ``hint``): Der gespeicherten
+    Werkzeugliste fehlen Werkzeuge; der nächste Abruf holt sie einmal neu.
+    """
     if not api_can_write():
         return forbidden()
     company_id = request.args.get("company_id", type=int)
@@ -76,7 +81,13 @@ def list_mcp_bank_sources():
             {
                 "company_id": company.id,
                 "sources": [
-                    {"server_id": server.id, "name": server.name, "adapter": bank_adapter(server)}
+                    {
+                        "server_id": server.id,
+                        "name": server.name,
+                        "adapter": bank_adapter(server),
+                        "tools_complete": (hint := incomplete_tools_hint(server)) is None,
+                        "hint": hint,
+                    }
                     for server in servers
                 ],
             }

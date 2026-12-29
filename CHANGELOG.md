@@ -8,6 +8,17 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Bank-MCP-Abruf: unvollständige Werkzeugliste
+- **Behoben:** Lieferte der MCP-Server der Bank seine Werkzeugliste einmal unvollständig, scheiterte der tägliche Abruf, bis
+  jemand sie von Hand neu abrief. Hand- und Tagesabruf holen die Liste jetzt einmal neu, wenn die Werkzeuge für den
+  Umsatzabruf fehlen. Gespeichert wird sie nur bei zentralem Zugang oder durch Administratoren, sonst gilt sie nur für
+  diesen Abruf. Nicht für Obi freigegebene Werkzeuge bleiben gesperrt.
+- **Behoben:** Ein bekannter Bank-MCP-Server mit unvollständiger Werkzeugliste verschwindet nicht mehr aus Bankseite,
+  Abrufseite, REST `/mcp-bank-sources` und MCP `list_mcp_bank_sources`, sondern erscheint mit Hinweis (`tools_complete`,
+  `hint`).
+- **Geändert:** Bleibt der Abruf erfolglos, nennt die Meldung die fehlenden Werkzeuge und ob die Liste gerade neu
+  abgerufen wurde oder der Neuabruf fehlschlug.
+
 ### Beträge mit Tausenderpunkt
 - **Behoben:** „300.000“ ohne Komma galt in Formularen als 300,00 € und gilt jetzt als dreihunderttausend. Betroffen waren
   Buchungen samt Live-Summe, Kassenbuch, Belegbuchung, offene Posten, Anlagen, Lohn, Rechnungen, Konsolidierung,
