@@ -1801,8 +1801,8 @@ Abschlussbuchungen. Antworten und Fassungen enthalten es mit Herkunft und Prüfs
   werden. Eine Fassung aus der Zeit vor dem Einschalten ebenso.
 - **Steuerrückstellung:** Die Zahllast der Schätzung (`payable`) ist die Höhe der Rückstellung. Schon als Aufwand gebuchte
   Ertragsteuern gehören zu den Hinzurechnungen; deshalb ändert die gebuchte Rückstellung das Ergebnis nicht.
-- **Rundung:** Der Gewerbesteuer-Messbetrag wird auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009). Ohne Steuerbuch
-  rechnet OpenBuchhaltung ihn wie bisher auf den Cent; verbindlich ist der Messbescheid.
+- **Rundung:** Der Gewerbesteuer-Messbetrag wird auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009), auch ohne
+  Steuerbuch. Verbindlich ist der Messbescheid.
 - **Senden:** Prüfen mit ERiC und Senden bleiben für diese Jahre gesperrt, bis sich das Steuerbuch festschreiben lässt.
 
 ### Steuerliche Werte je Anlagegut

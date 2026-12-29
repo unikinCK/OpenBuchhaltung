@@ -274,16 +274,20 @@ def test_example_from_the_plan(db, chart: str) -> None:
         assert closed["declaration"]["tax_basis"] == basis
 
 
-def test_rounding_of_the_tax_base_only_with_the_ledger(db) -> None:
+def test_tax_base_is_rounded_down_with_and_without_the_ledger(db) -> None:
     """R 14.1 Satz 3 GewStR: 1.172,50 € Messbetrag werden 1.172 €."""
     books = Books(db)
     books.open_with_capital()
     books.book(books.on(3, 1), ("bank", "33590"), ("revenue", "-33590"))
-    without = _amounts(_estimate(books, "trade_tax"))
-    assert (without["tax_base_amount"], without["trade_tax"]) == (D("1172.50"), D("4690.00"))
-    _switch(books)
-    rounded = _amounts(_estimate(books, "trade_tax"))
-    assert (rounded["tax_base_amount"], rounded["trade_tax"]) == (D("1172.00"), D("4688.00"))
+    for enabled in (False, True):
+        if enabled:
+            _switch(books)
+        declared = _trade(
+            books, income_tax_expense="0", **({} if enabled else {"net_income": "33590"})
+        )
+        for result in (_estimate(books, "trade_tax"), declared):
+            amounts = _amounts(result)
+            assert (amounts["tax_base_amount"], amounts["trade_tax"]) == (D("1172"), D("4688"))
 
 
 def test_corporate_tax_rate_by_year(db) -> None:

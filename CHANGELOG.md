@@ -18,8 +18,11 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   `investment_deduction_reversal`.
 - **Neu:** Jede Fassung trägt eine Prüfsumme über Hauptbuch und Steuerbuch (`tax_basis`). Ändert sich eines davon, ist die
   Fassung veraltet und lässt sich nicht verwenden.
-- **Neu:** Die Schätzung nennt in Jahren mit Steuerbuch die Höhe der Steuerrückstellung und rundet wie das Finanzamt, den
-  Gewerbesteuer-Messbetrag auf volle Euro (R 14.1 Satz 3 GewStR 2009). Ohne Steuerbuch bleibt die Rundung wie bisher.
+- **Neu:** Die Schätzung nennt in Jahren mit Steuerbuch die Höhe der Steuerrückstellung und rundet dort Körperschaftsteuer
+  und Solidaritätszuschlag wie die Erklärung ab.
+- **Geändert:** Schätzung und Probeberechnung runden den Gewerbesteuer-Messbetrag auf volle Euro ab (R 14.1 Satz 3 GewStR
+  2009), auch ohne Steuerbuch. Die Gewerbesteuer kann dadurch um wenige Euro sinken. Festgehaltene Fassungen und die an
+  ELSTER gesendeten Angaben ändern sich nicht.
 - **Behoben:** Der Körperschaftsteuersatz sinkt ab 2028 jährlich um einen Punkt bis auf 10 % ab 2032 (§ 23 Abs. 1 KStG);
   bisher rechnete die Schätzung immer mit 15 %. Das gilt auch ohne Steuerbuch.
 

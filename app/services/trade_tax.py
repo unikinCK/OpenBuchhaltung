@@ -414,7 +414,6 @@ def compute_trade_tax_declaration(
             taxable_income=result.taxable_income,
             prepayments=inputs.prepayments,
             municipality_multiplier=inputs.municipality_multiplier,
-            round_down=basis is not None,
         ),
         "legal_basis": {
             "summary": (

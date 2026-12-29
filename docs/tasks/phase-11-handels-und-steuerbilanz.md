@@ -211,8 +211,8 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Festlegungen beim Umsetzen:**
   - Die Quelle ist `app/services/tax_result.py`. Fehlen steuerliche Abschreibungen oder geht die Steuerbilanz nicht auf,
     gibt es keine Berechnung.
-  - Ohne Steuerbuch bleibt bis 2027 jede Berechnung unverändert, auch die Rundung des Messbetrags auf den Cent. Ob sie
-    dort ebenfalls auf volle Euro umgestellt wird, ist eine eigene Entscheidung. Ab 2028 gilt überall der neue KSt-Satz.
+  - Der Messbetrag wird auch ohne Steuerbuch auf volle Euro abgerundet (entschieden am 29.12.2026). Sonst bleibt ohne
+    Steuerbuch bis 2027 jede Berechnung unverändert. Ab 2028 gilt überall der neue KSt-Satz.
   - Die Prüfsumme umfasst Salden der Bilanz- und Erfolgskonten, die Summe des Eigenkapitals und die Sätze im Steuerbuch.
     Einzelne Eigenkapitalkonten zählen nicht, weil der Jahresabschluss das Ergebnis zwischen ihnen verschiebt.
   - Das Eigenkapital des Vorjahres enthält einen Eröffnungsunterschied des ersten Jahres mit Steuerbuch.

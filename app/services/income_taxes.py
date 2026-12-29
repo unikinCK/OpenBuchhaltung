@@ -262,7 +262,6 @@ def compute_income_tax_return(
             prepayments=paid,
             municipality_multiplier=municipality_multiplier,
             trade_tax_allowance=trade_tax_allowance,
-            round_down=tax_basis is not None,
         )
 
     warnings = _warnings(tax_type, municipality_multiplier)
@@ -531,12 +530,10 @@ def trade_tax_from_income(
     prepayments: Decimal,
     municipality_multiplier: Decimal | str | int | None,
     trade_tax_allowance: Decimal | str | int = ZERO,
-    round_down: bool = False,
 ) -> dict[str, object]:
     """Messbetrag und Gewerbesteuer zum Gewerbeertrag nach Verlustabzug (§§ 11, 16 GewStG).
 
-    ``round_down`` rundet den Messbetrag auf volle Euro ab (R 14.1 Satz 3 GewStR 2009). Das gilt
-    bisher nur in Jahren mit Steuerbuch; ohne rechnet OpenBuchhaltung wie zuvor auf den Cent.
+    Der Messbetrag wird auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009).
     """
     multiplier = _decimal(municipality_multiplier if municipality_multiplier is not None else 400)
     allowance = _money(_decimal(trade_tax_allowance))
@@ -546,9 +543,7 @@ def trade_tax_from_income(
         raise IncomeTaxError("trade_tax_allowance must be non-negative.")
     rounded_trade_income = _round_down_hundred(taxable_income)
     taxable_trade_income = max(rounded_trade_income - allowance, ZERO)
-    tax_base_amount = _money(taxable_trade_income * TRADE_TAX_BASE_RATE / Decimal("100"))
-    if round_down:
-        tax_base_amount = whole_euros(tax_base_amount)
+    tax_base_amount = whole_euros(taxable_trade_income * TRADE_TAX_BASE_RATE / Decimal("100"))
     trade_tax = _money(tax_base_amount * multiplier / Decimal("100"))
     return {
         "rates": {
