@@ -27,7 +27,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.services.annual_declaration import LEGAL_FORMS
-from app.services.asset_tax_rules import METHOD_LABELS, VALUE_CHANGE_LEGAL_BASIS
+from app.services.asset_tax_rules import (
+    COMMERCIAL_METHODS,
+    METHOD_LABELS,
+    VALUE_CHANGE_LEGAL_BASIS,
+)
 from app.services.corporate_tax import CONTRIBUTION_KINDS, EXPENSE_ITEMS
 from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
 from app.services.ebilanz import ASSET_FIELD_LABELS
@@ -283,6 +287,60 @@ def _tax_valuation_schema() -> dict[str, Any]:
         create_accounts={"type": "boolean", "description": "Fehlende Konten anlegen."},
         preview={"type": "boolean"},
     )
+
+
+def _asset_conversion_schema(*, execute: bool) -> dict[str, Any]:
+    flag = {"type": "boolean"}
+    item = {
+        "type": "object",
+        "properties": {
+            "asset_id": {"type": "integer"},
+            "commercial_method": {"type": "string", "enum": list(COMMERCIAL_METHODS)},
+            "commercial_useful_life_months": {
+                "type": "integer",
+                "description": "Betriebliche Nutzungsdauer; nur vom Benutzer, nie selbst wählen.",
+            },
+            "commercial_degressive_rate": {"type": "string", "description": "Nur degressive."},
+            "impairment_is_special_7g": {
+                **flag,
+                "description": (
+                    "Die außerplanmäßig gebuchte Abschreibung ist die Sonderabschreibung § 7g "
+                    "Abs. 5 EStG."
+                ),
+            },
+            "profit_limit_confirmed": {**flag, "description": "Vorjahresgewinn bis 200.000 €."},
+            "business_use_confirmed": {
+                **flag,
+                "description": "Beweglich, bis Ende des Folgejahres fast nur betrieblich genutzt.",
+            },
+            "independently_usable": flag,
+            "acquisition_date": {
+                "type": "string",
+                "description": "JJJJ-MM-TT, wenn needs_acquisition_date.",
+            },
+            "special_account_code": {"type": "string"},
+            "reason": {
+                "type": "string",
+                "description": "Begründung; leer = Notiz am Anlagegut wörtlich übernehmen.",
+            },
+        },
+        "required": ["asset_id", "commercial_method", "commercial_useful_life_months"],
+        "additionalProperties": False,
+    }
+    execution = {
+        "checksum": {"type": "string", "description": "Prüfsumme aus der Vorschau."},
+        "create_accounts": {**flag, "description": "Fehlende Konten aus der Vorschau anlegen."},
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "company_id": {"type": "integer"},
+            "assets": {"type": "array", "items": item, "minItems": 1},
+            **(execution if execute else {}),
+        },
+        "required": ["company_id", "assets", *(["checksum"] if execute else [])],
+        "additionalProperties": False,
+    }
 
 
 _DOWNLOAD_URL_HINT = (
@@ -7085,6 +7143,44 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/fixed-assets/{asset_id}/tax-value-change",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="list_fixed_asset_conversions",
+        description=(
+            "Vorhandene Anlagegüter mit bisherigem Verfahren und ob sie sich auf getrennte "
+            "Handels- und Steuerbilanz umstellen lassen (state ready, separate_values, blocked)."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="GET",
+        path="/fixed-assets/conversion",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="preview_fixed_asset_conversion",
+        description=(
+            "Rechnet die Umstellung vorhandener Anlagegüter durch, ohne etwas zu ändern: Stornos, "
+            "neue Abschreibungen, Buchwerte in beiden Bilanzen, fehlende Konten und Prüfsumme. "
+            "Verfahren und Nutzungsdauer der Handelsbilanz und alle Bestätigungen gibt der "
+            "Benutzer an; danach fragen, nichts vorschlagen."
+        ),
+        input_schema=_asset_conversion_schema(execute=False),
+        http_method="POST",
+        path="/fixed-assets/conversion/preview",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="convert_fixed_assets",
+        description=(
+            "Stellt vorhandene Anlagegüter genau wie in der Vorschau um: bisherige Werte werden "
+            "steuerliche Werte, die Abschreibungen offener Jahre werden storniert und "
+            "handelsrechtlich neu gebucht. Alles oder nichts. Braucht dieselben Angaben und die "
+            "Prüfsumme aus preview_fixed_asset_conversion; vorher dem Benutzer die Vorschau "
+            "zeigen."
+        ),
+        input_schema=_asset_conversion_schema(execute=True),
+        http_method="POST",
+        path="/fixed-assets/conversion",
         arg_location="json",
     ),
     ToolSpec(

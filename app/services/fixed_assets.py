@@ -287,10 +287,7 @@ def update_fixed_asset(
     Sofort-AfA); die zugehörige Hauptbuch-Korrektur erfolgt separat als
     reguläre Buchung.
     """
-    asset = session.get(FixedAsset, fixed_asset_id)
-    if asset is None:
-        raise FixedAssetError("Anlagegut nicht gefunden.")
-    _guard_active(asset)
+    asset = _locked_active(session, fixed_asset_id)
 
     changes: dict[str, dict[str, str | None]] = {}
 
@@ -413,6 +410,54 @@ def update_fixed_asset(
     session.commit()
     session.refresh(asset)
     return asset
+
+
+def set_commercial_plan(
+    session: Session,
+    asset: FixedAsset,
+    *,
+    method: str,
+    useful_life_months: int,
+    degressive_rate: Decimal | None,
+    changed_by: str,
+) -> None:
+    """Setzt Verfahren und Nutzungsdauer der Handelsbilanz ohne Commit.
+
+    Nur für ein gesperrtes Gut, dessen Abschreibungen storniert sind (Umstellung, ADR-016).
+    """
+    if _has_depreciation_entries(session, asset.id):
+        raise FixedAssetError("Es sind noch Abschreibungen gebucht.")
+    wanted = {
+        "method": method,
+        "useful_life_months": useful_life_months,
+        "degressive_rate": degressive_rate,
+    }
+    changes = {}
+    for key, value in wanted.items():
+        old = getattr(asset, key)
+        if old != value:
+            changes[key] = {
+                "old": None if old is None else str(old),
+                "new": None if value is None else str(value),
+            }
+            setattr(asset, key, value)
+    try:
+        afa.compute_schedule(_asset_params(asset))
+    except afa.DepreciationError as exc:
+        raise FixedAssetError(str(exc)) from exc
+    if not changes:
+        return
+    log_audit_event(
+        session=session,
+        tenant_id=asset.tenant_id,
+        company_id=asset.company_id,
+        entity_type="fixed_asset",
+        entity_id=str(asset.id),
+        action="updated",
+        changed_by=changed_by,
+        payload={"asset_number": asset.asset_number, "changes": changes},
+    )
+    session.flush()
 
 
 def cancel_fixed_asset(
@@ -681,7 +726,27 @@ def post_depreciation(
     Ein späteres ``depreciation_date`` holt die AfA nach, wenn das Jahr schon abgeschlossen ist,
     etwa nach einem Storno.
     """
-    asset = _locked_active(session, fixed_asset_id)
+    return post_planned_depreciation(
+        session,
+        _locked_active(session, fixed_asset_id),
+        fiscal_year,
+        changed_by,
+        units=units,
+        depreciation_date=depreciation_date,
+    )
+
+
+def post_planned_depreciation(
+    session: Session,
+    asset: FixedAsset,
+    fiscal_year: int,
+    changed_by: str,
+    *,
+    units: Decimal | None = None,
+    depreciation_date: date | None = None,
+    commit: bool = True,
+) -> DepreciationEntry:
+    """Wie :func:`post_depreciation` für ein schon gesperrtes Gut."""
     if _existing_kind(session, asset.id, fiscal_year, "planmaessig"):
         raise FixedAssetError(
             f"Für {fiscal_year} wurde bereits eine planmäßige Abschreibung gebucht."
@@ -710,6 +775,7 @@ def post_depreciation(
         parts=[_Part("planmaessig", amount, note or None)],
         depreciation_date=depreciation_date or date(fiscal_year, 12, 31),
         changed_by=changed_by,
+        commit=commit,
     )
 
 

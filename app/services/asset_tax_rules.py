@@ -47,6 +47,9 @@ from domain.services.tax_depreciation import (
 
 ZERO = Decimal("0.00")
 
+# Verfahren, die der Umstellungsassistent für die Handelsbilanz annimmt.
+COMMERCIAL_METHODS = (LINEAR, DEGRESSIVE)
+
 METHOD_LABELS = {
     LINEAR: "linear",
     DEGRESSIVE: "degressiv",

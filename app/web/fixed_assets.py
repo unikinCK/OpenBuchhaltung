@@ -69,6 +69,7 @@ def fixed_assets_page():
                 .all()
             )
             assets = list_fixed_assets(session=session, company_id=selected_company_id)
+            tax_ledger_enabled = bool(ledger_spans(session, selected_company_id))
             controlling_units = (
                 session.execute(
                     scoped_select(ControllingUnit, company_id=selected_company_id)
@@ -92,7 +93,6 @@ def fixed_assets_page():
                     (a for a in assets if a.id == selected_asset_id), None
                 )
                 if selected_asset is not None:
-                    tax_ledger_enabled = bool(ledger_spans(session, selected_company_id))
                     valuations = asset_tax_valuations(
                         session, selected_company_id, asset_id=selected_asset_id
                     )

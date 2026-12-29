@@ -29,6 +29,7 @@
     </div>
     {% if selected_company_id and accounts %}
       <div class="page-actions">
+        {% if tax_ledger_enabled %}<a class="button-secondary" href="{{ url_for('main.asset_conversion_page', company_id=selected_company_id) }}">Auf zwei Bilanzen umstellen</a>{% endif %}
         <a class="button" href="#anlage-erfassen" data-open-details="#anlage-erfassen">+ Anlagegut erfassen</a>
       </div>
     {% endif %}

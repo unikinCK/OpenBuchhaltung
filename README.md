@@ -1824,8 +1824,25 @@ Begründung unter „Steuerrecht“ (REST `POST /api/v1/fixed-assets/<id>/tax-va
 `set_fixed_asset_tax_value_change`). Sie gelten nur für die Steuerbilanz. Ab dem Folgejahr verteilt das Programm den Rest
 auf die verbleibende Nutzungsdauer.
 
-Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen außerdem das Festschreiben des Steuerbuchs und die Übernahme in
-E-Bilanz und Steuererklärungen.
+**Vorhandene Güter umstellen** (Anlagen → „Auf zwei Bilanzen umstellen“): Für Güter, deren Abschreibung bisher nach
+Steuerrecht in beiden Bilanzen steht.
+
+1. Güter auswählen und für jedes Verfahren und Nutzungsdauer der **Handelsbilanz** angeben. Das Programm schlägt keine vor.
+   Die Notiz am Anlagegut wird als Begründung übernommen. Ist eine Sonderabschreibung nach § 7g Abs. 5 EStG als
+   außerplanmäßig gebucht, bestätigen Sie das; sie steht danach nur noch in der Steuerbilanz.
+2. **Vorschau rechnen** (REST `POST /api/v1/fixed-assets/conversion/preview`, MCP `preview_fixed_asset_conversion`): Stornos,
+   neue Abschreibungen, Buchwerte vorher und nachher und eine Prüfsumme. Gespeichert wird nichts.
+3. **Umstellen** (REST `POST /api/v1/fixed-assets/conversion`, MCP `convert_fixed_assets`) mit denselben Angaben und der
+   Prüfsumme. Alle ausgewählten Güter werden gemeinsam umgestellt oder keines. Haben sich Angaben oder Buchungen seit der
+   Vorschau geändert, bricht das Programm ab.
+
+Der steuerliche Buchwert bleibt auf den Cent gleich, sonst wird nichts umgestellt. Abschreibungen offener Jahre werden am
+Tag ihrer Buchung storniert und neu gebucht; abgeschlossene Jahre bleiben unberührt. Nicht umstellen lassen sich Güter mit
+Abschreibung nach Leistung oder von Hand und solche mit einer echten außerplanmäßigen Abschreibung. Welche Güter in Frage
+kommen, zeigt auch `GET /api/v1/fixed-assets/conversion?company_id=…` (MCP `list_fixed_asset_conversions`).
+
+Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen
+außerdem das Festschreiben des Steuerbuchs und die Übernahme in E-Bilanz und Steuererklärungen.
 
 ## Steuerkonto beim Finanzamt
 

@@ -17,6 +17,7 @@ from app.api.helpers import (
     validation_error,
 )
 from app.auth import current_api_user
+from app.services.asset_conversion import convert_assets, list_conversion_candidates
 from app.services.asset_tax import (
     VALUE_FIELDS,
     delete_tax_valuation,
@@ -337,6 +338,56 @@ def set_fixed_asset_tax_value_change_via_api(asset_id: int):
             )
         ),
     )
+
+
+# --- Bestehende Güter umstellen -----------------------------------------------------------------
+
+
+@api_bp.get("/fixed-assets/conversion")
+def list_fixed_asset_conversions_via_api():
+    return _with_company(
+        request.args,
+        (),
+        lambda **scope: jsonify(json_ready(list_conversion_candidates(**scope))),
+    )
+
+
+def _convert(*, preview: bool):
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    known = {"company_id", "assets"} | (set() if preview else {"checksum", "create_accounts"})
+    if error := _unknown_fields(payload, known):
+        return error
+    create_accounts = payload.get("create_accounts", False)
+    if not isinstance(create_accounts, bool):
+        return jsonify({"error": "create_accounts must be true or false."}), 400
+    return _with_company(
+        payload,
+        (),
+        lambda **scope: jsonify(
+            json_ready(
+                convert_assets(
+                    items=payload.get("assets"),
+                    changed_by=_changed_by(),
+                    preview=preview,
+                    checksum=str(payload.get("checksum") or "") or None,
+                    create_accounts=create_accounts,
+                    **scope,
+                )
+            )
+        ),
+    )
+
+
+@api_bp.post("/fixed-assets/conversion/preview")
+def preview_fixed_asset_conversion_via_api():
+    return _convert(preview=True)
+
+
+@api_bp.post("/fixed-assets/conversion")
+def convert_fixed_assets_via_api():
+    return _convert(preview=False)
 
 
 @api_bp.post("/tax-ledger/depreciation")
