@@ -513,6 +513,38 @@ def test_acquisition_day_must_be_given_when_the_months_differ(books, db) -> None
     assert result["schedule"][0]["commercial_depreciation"] == D("266.67")
 
 
+def test_later_acquisition_year_removes_the_booked_year(books, db) -> None:
+    """Lieferung im Dezember, Inbetriebnahme im Januar: steuerlich zählt die Lieferung."""
+    asset = _asset(books, "A", "3600", date(2026, 12, 20), in_service_date=date(2027, 1, 10))
+    linear = {"method": "linear", "useful_life_months": 36}
+    _value(books, asset, **linear, acquisition_date="2026-12-20")
+    _post(books)
+    assert _check_register(books, 2026)["totals"]["difference"] == D("-100.00")
+    _year(books, 2027)
+    result = _value(books, asset, acquisition_date="2027-01-10")
+    assert result["renewed_years"] == [2026] and _generated(books) == []
+    assert _check_register(books, 2026)["totals"]["difference"] == 0
+    _depreciate(books, asset, 2027)
+    _post(books, 2027)
+    assert _check_register(books, 2027)["totals"]["difference"] == 0
+    assert _integrity(books) == []
+
+
+def test_units_of_production(books) -> None:
+    asset = _asset(books, "L", "10000", date(2026, 1, 5), 60)
+    values = {"method": "leistung", "total_units": "1000", "units_per_year": {"2026": "300"}}
+    _value(books, asset, **values)
+    _depreciate(books, asset)
+    _post(books)
+    row = _rows(_check_register(books, 2026))["L"]
+    assert row["tax_book_value"] == D("7000.00") and row["section"] == "useful_life"
+    _year(books, 2027)
+    _depreciate(books, asset, 2027)
+    _value(books, asset, units_per_year={"2026": "300", "2027": "700"})
+    _post(books, 2027)
+    assert _rows(_check_register(books, 2027))["L"]["tax_book_value"] == 0
+
+
 def test_older_assets_and_companies_without_ledger_are_refused(db) -> None:
     books = Books(db)
     books.open_with_capital()
