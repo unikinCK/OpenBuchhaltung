@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Körperschaftsteuer, Gewerbesteuer und Steuerrückstellung aus der Steuerbilanz (ADR-016)
+- **Geändert:** In Jahren mit Steuerbuch rechnen beide Erklärungen und die Schätzung mit dem Jahresergebnis laut
+  Steuerbilanz, statt gesperrt zu sein. Ein abweichendes Jahresergebnis wird abgelehnt. Prüfen mit ERiC und Senden bleiben
+  für diese Jahre gesperrt, die E-Bilanz ganz.
+- **Neu:** Das Eigenkapital laut Steuerbilanz zum Vorjahresende wird berechnet.
+- **Neu:** Kürzt das Steuerbuch Anschaffungskosten nach § 7g Abs. 2 EStG, verlangen beide Erklärungen eine Hinzurechnung in
+  mindestens gleicher Höhe. Die Gewerbesteuererklärung hat dafür die Felder `investment_deduction` und
+  `investment_deduction_reversal`.
+- **Neu:** Jede Fassung trägt eine Prüfsumme über Hauptbuch und Steuerbuch (`tax_basis`). Ändert sich eines davon, ist die
+  Fassung veraltet und lässt sich nicht verwenden.
+- **Neu:** Die Schätzung nennt in Jahren mit Steuerbuch die Höhe der Steuerrückstellung und rundet wie das Finanzamt, den
+  Gewerbesteuer-Messbetrag auf volle Euro (R 14.1 Satz 3 GewStR 2009). Ohne Steuerbuch bleibt die Rundung wie bisher.
+- **Behoben:** Der Körperschaftsteuersatz sinkt ab 2028 jährlich um einen Punkt bis auf 10 % ab 2032 (§ 23 Abs. 1 KStG);
+  bisher rechnete die Schätzung immer mit 15 %. Das gilt auch ohne Steuerbuch.
+
 ### Steuerliche Werte je Anlagegut (ADR-016)
 - **Neu:** Anlagegüter können in der Steuerbilanz anders abgeschrieben werden als in der Handelsbilanz, auch mit
   Sonderabschreibung und Kürzung nach § 7g EStG (Anlagen → „Steuerrecht“, REST `/fixed-assets/<id>/tax-valuation`, MCP

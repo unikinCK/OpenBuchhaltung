@@ -42,13 +42,13 @@ from app.services.asset_tax_rules import (
     tax_years,
 )
 from app.services.audit_log import log_audit_event
+from app.services.company_lock import lock_company_for_snapshot
 from app.services.fixed_assets import (
     FixedAssetError,
     depreciation_schedule,
     post_planned_depreciation,
     set_commercial_plan,
 )
-from app.services.income_taxes import lock_company_for_snapshot
 from app.services.journal_entries import (
     JournalEntryCreationError,
     lock_posting_numbers,

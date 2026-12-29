@@ -56,6 +56,8 @@ AMOUNT_FIELDS = {
     "trade_tax_expense": "Gewerbesteuer im Aufwand",
     "other_non_deductible": "Weitere nicht abziehbare Aufwendungen",
     "tax_free_income": "Steuerfreie Erträge und andere Abzüge",
+    "investment_deduction": "Investitionsabzugsbetrag dieses Jahres",
+    "investment_deduction_reversal": "Hinzurechnung früherer Investitionsabzugsbeträge",
     **{key: label for key, label, _ in FINANCING_ITEMS},
     "licence_fees_50a": "Darin Vergütungen mit Steuerabzug nach § 50a EStG",
     "property_tax": "Als Betriebsausgabe erfasste Grundsteuer",

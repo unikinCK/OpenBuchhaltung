@@ -580,6 +580,12 @@ def _declaration_schema(
     }
 
 
+DECLARED_NET_INCOME = (
+    "Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern; mit Steuerbuch laut Steuerbilanz "
+    "(tax_basis im Vorschlag), anderes wird abgelehnt"
+)
+
+
 def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
     """Angaben des Vordrucks GewSt 1 A (``app.services.trade_tax.TradeTaxInputs``)."""
 
@@ -599,13 +605,15 @@ def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
             "type": "string",
             "description": "Hebesatz in Prozent, nur für die Probeberechnung.",
         },
-        "net_income": _euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
+        "net_income": _euro(DECLARED_NET_INCOME),
         "income_tax_expense": _euro(
             "Körperschaftsteuer und Solidaritätszuschlag im Aufwand, Erstattung negativ"
         ),
         "trade_tax_expense": _euro("Gewerbesteuer im Aufwand, Erstattung negativ"),
         "other_non_deductible": _euro("Weitere nicht abziehbare Aufwendungen ohne Spenden"),
         "tax_free_income": _euro("Steuerfreie Erträge und andere Abzüge"),
+        "investment_deduction": _euro("Investitionsabzugsbetrag dieses Jahres (§ 7g EStG)"),
+        "investment_deduction_reversal": _euro("Hinzugerechnete frühere Investitionsabzugsbeträge"),
         **{key: _euro(f"{label}, voller Betrag") for key, label, _ in FINANCING_ITEMS},
         "licence_fees_50a": _euro("In licence_fees enthaltene Vergütungen nach § 50a EStG"),
         "property_tax": _euro("Als Betriebsausgabe erfasste Grundsteuer, erst ab 2025"),
@@ -722,7 +730,7 @@ def _corporate_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
             "type": "boolean",
             "description": "Gesellschaft in diesem Wirtschaftsjahr neu gegründet.",
         },
-        "net_income": _euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
+        "net_income": _euro(DECLARED_NET_INCOME),
         **{
             key: _euro(f"{label}, Erstattung negativ")
             for key, label in EXPENSE_ITEMS
@@ -810,7 +818,8 @@ def _corporate_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
         ),
         "special_statement": _euro("Sonderausweis (§ 28 KStG) zum Vorjahresende laut Bescheid"),
         "equity_previous_year": _euro(
-            "Nur bei Ausschüttungen: Eigenkapital laut Steuerbilanz zum Vorjahresende"
+            "Nur bei Ausschüttungen: Eigenkapital laut Steuerbilanz zum Vorjahresende; mit "
+            "Steuerbuch berechnet"
         ),
         "nominal_capital_previous_year": _euro(
             "Nur bei Ausschüttungen: Nennkapital zum Vorjahresende"
@@ -6633,7 +6642,9 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Berechnet Körperschaftsteuer oder Gewerbesteuer für ein Wirtschaftsjahr "
             "inklusive manueller Hinzurechnungen, Kürzungen, Verlustvortrag und "
-            "Vorauszahlungen, ohne einen Snapshot zu speichern."
+            "Vorauszahlungen, ohne einen Snapshot zu speichern. Mit Steuerbuch gilt das Ergebnis "
+            "laut Steuerbilanz (tax_basis); payable ist dann der Betrag der Steuerrückstellung, "
+            "wenn schon gebuchte Ertragsteuern bei additions stehen."
         ),
         input_schema={
             "type": "object",
@@ -6761,8 +6772,8 @@ TOOLS: list[ToolSpec] = [
         name="get_trade_tax_declaration_proposal",
         description=(
             "Bereitet die Gewerbesteuererklärung eines Wirtschaftsjahres vor: Jahresergebnis laut "
-            "GuV, Anschrift oder die zuletzt festgehaltenen Angaben. Nur ein Vorschlag; Steuern im "
-            "Aufwand, Zinsen, Mieten usw. nennt der Benutzer."
+            "GuV oder Steuerbilanz, Anschrift oder die zuletzt festgehaltenen Angaben. Nur ein "
+            "Vorschlag; Steuern im Aufwand, Zinsen, Mieten usw. nennt der Benutzer."
         ),
         input_schema={
             "type": "object",
@@ -6994,9 +7005,9 @@ TOOLS: list[ToolSpec] = [
         name="set_tax_ledger_year",
         description=(
             "Schaltet das Steuerbuch (getrennte Handels- und Steuerbilanz) ab einem "
-            "Wirtschaftsjahr samt allen Folgejahren ein oder aus. Eingeschaltet sind E-Bilanz, "
-            "KSt, GewSt und Steuerschätzung dann gesperrt; vorher den Benutzer bestätigen "
-            "lassen. "
+            "Wirtschaftsjahr samt allen Folgejahren ein oder aus. KSt, GewSt und Schätzung "
+            "rechnen dann mit der Steuerbilanz; ihr Versand und die E-Bilanz sind gesperrt. "
+            "Vorher den Benutzer bestätigen lassen. "
             "Ausschalten geht nur ohne offene Unterschiede."
         ),
         input_schema={

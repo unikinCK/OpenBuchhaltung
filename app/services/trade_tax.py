@@ -9,6 +9,7 @@ dasselbe nach, damit der Benutzer das Ergebnis vor dem Senden kennt:
 * § 10a GewStG: Verlustvortrag bis 1 Mio. € voll, darüber zu 60 %. Ein negativer Gewerbeertrag
   erhöht den Vortrag.
 * § 11 GewStG: Abrundung auf volle 100 €, Messzahl 3,5 %, kein Freibetrag für Kapitalgesellschaften.
+* ADR-016: Mit Steuerbuch ist das Jahresergebnis das der Steuerbilanz, nicht frei wählbar.
 
 Was hier nicht abgebildet ist (``SPECIAL_CASES``), wird abgelehnt statt unvollständig gemeldet.
 """
@@ -28,6 +29,7 @@ from app.services.annual_declaration import (
     adjustment_total,
     amount_text,
     booked_net_income,
+    check_cost_reductions,
     check_special_cases,
     company_and_period,
     declared_inputs,
@@ -39,11 +41,14 @@ from app.services.annual_declaration import (
     proposal_header,
     save_declaration,
     several_fiscal_years,
+    tax_basis_json,
+    with_tax_result,
 )
 from app.services.income_taxes import (
     DECLARATION_TYPE_DECLARATION,
     TAX_TYPE_TRADE_TAX,
     IncomeTaxError,
+    period_tax_result,
     trade_tax_from_income,
 )
 from app.services.tax_profit import (
@@ -286,9 +291,10 @@ def trade_tax_declaration_proposal(
     Beträge, die OpenBuchhaltung nicht sicher kennt (Steuern im Aufwand, Zinsen, Mieten …), bleiben
     leer; der Benutzer trägt sie ein.
     """
-    company, period = company_and_period(session, company_id, year, fiscal_year_id, KIND)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id)
+    basis = period_tax_result(session, company_id, period)
     booked = booked_net_income(
-        session, company_id, period.date_to.year, period.fiscal_year_id
+        session, company_id, period.date_to.year, period.fiscal_year_id, basis
     )
     latest = latest_declaration(session, company_id, KIND, period.label)
     inputs = dict(trade_tax_inputs_json(latest) or {}) if latest else {
@@ -296,8 +302,10 @@ def trade_tax_declaration_proposal(
         "municipality_postal_code": company.postal_code or "",
         "municipality_city": company.city or "",
     }
+    if basis is not None:
+        inputs["net_income"] = amount_text(basis.net_income)
     return {
-        **proposal_header(company, period, booked, latest),
+        **proposal_header(company, period, booked, latest, basis),
         "inputs": inputs,
         "special_cases": SPECIAL_CASES,
     }
@@ -312,13 +320,17 @@ def compute_trade_tax_declaration(
     fiscal_year_id: int | None = None,
 ) -> dict[str, object]:
     """Probeberechnung zu den Angaben, aufgebaut wie ``compute_income_tax_return``."""
-    company, period = company_and_period(session, company_id, year, fiscal_year_id, KIND)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id)
     assessment_year = period.date_to.year
     if problem := several_fiscal_years(session, company.id, assessment_year, KIND):
         raise IncomeTaxError(problem)
-    inputs = TradeTaxInputs.parse(values, year=assessment_year)
+    basis = period_tax_result(session, company_id, period)
+    inputs = TradeTaxInputs.parse(with_tax_result(values, basis), year=assessment_year)
+    check_cost_reductions(basis, inputs.profit.investment_deduction_reversal)
     result = calculate_trade_tax(inputs)
-    booked = booked_net_income(session, company_id, assessment_year, period.fiscal_year_id)
+    booked = booked_net_income(
+        session, company_id, assessment_year, period.fiscal_year_id, basis
+    )
 
     additions = [
         (
@@ -332,6 +344,11 @@ def compute_trade_tax_declaration(
             "Weitere nicht abziehbare Aufwendungen",
             inputs.profit.other_non_deductible,
         ),
+        (
+            "investment_deduction_reversal",
+            "Hinzurechnung von Investitionsabzugsbeträgen",
+            inputs.profit.investment_deduction_reversal,
+        ),
         ("donations", "Spenden im Aufwand", inputs.donations_total),
         ("financing_addition", "Hinzurechnung nach § 8 Nr. 1 GewStG", result.financing_addition),
     ]
@@ -340,6 +357,11 @@ def compute_trade_tax_declaration(
             "tax_free_income",
             "Steuerfreie Erträge und andere Abzüge",
             inputs.profit.tax_free_income,
+        ),
+        (
+            "investment_deduction",
+            "Investitionsabzugsbetrag (§ 7g Abs. 1 EStG)",
+            inputs.profit.investment_deduction,
         ),
         (
             "property_tax",
@@ -353,7 +375,7 @@ def compute_trade_tax_declaration(
         ),
     ]
     warnings = []
-    if inputs.profit.net_income != Decimal(booked):
+    if basis is None and inputs.profit.net_income != Decimal(booked):
         warnings.append(
             f"Das Jahresergebnis weicht von der GuV ab (dort {german_amount(Decimal(booked))} €)."
         )
@@ -392,6 +414,7 @@ def compute_trade_tax_declaration(
             taxable_income=result.taxable_income,
             prepayments=inputs.prepayments,
             municipality_multiplier=inputs.municipality_multiplier,
+            round_down=basis is not None,
         ),
         "legal_basis": {
             "summary": (
@@ -406,6 +429,7 @@ def compute_trade_tax_declaration(
             "assessment_year": assessment_year,
             "inputs": inputs.as_json(),
             "booked_net_income": booked,
+            **tax_basis_json(basis),
             "result": {
                 "profit": amount_text(result.profit),
                 "financing_total": amount_text(result.financing_total),
@@ -457,5 +481,5 @@ def trade_tax_filing_problem(session: Session, item: IncomeTaxReturn) -> str | N
 
 
 def trade_tax_ledger_problem(session: Session, item: IncomeTaxReturn) -> str | None:
-    """Sperre, weil die Gesellschaft für das Jahr ein Steuerbuch führt (ADR-016)."""
+    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch (ADR-016)."""
     return ledger_problem(session, item, KIND)

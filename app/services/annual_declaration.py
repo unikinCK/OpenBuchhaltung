@@ -14,6 +14,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.services.company_lock import lock_company_for_snapshot
 from app.services.income_taxes import (
     DECLARATION_TYPE_DECLARATION,
     TAX_TYPE_TRADE_TAX,
@@ -21,14 +22,16 @@ from app.services.income_taxes import (
     IncomeTaxError,
     IncomeTaxPeriod,
     compute_income_tax_return,
+    cost_reduction_problem,
     filed_income_tax_return,
     income_tax_versions,
-    lock_company_for_snapshot,
+    period_tax_result,
     resolve_income_tax_period,
     store_income_tax_return,
 )
-from app.services.tax_ledger_rules import ledger_block
-from app.services.tax_profit import ZERO
+from app.services.tax_ledger_rules import span_for
+from app.services.tax_profit import ZERO, euro_amount
+from app.services.tax_result import TaxResult
 from domain.models import Company, FiscalYear, IncomeTaxReturn
 
 LEGAL_FORMS = {
@@ -91,9 +94,8 @@ def company_and_period(
     company_id: int,
     year: object,
     fiscal_year_id: int | None,
-    kind: DeclarationKind,
 ) -> tuple[Company, IncomeTaxPeriod]:
-    """Gesellschaft und Zeitraum; ein Jahr mit Steuerbuch lehnt die Erklärung ab (ADR-016)."""
+    """Gesellschaft und Zeitraum der Erklärung."""
     company = session.get(Company, company_id)
     if company is None:
         raise IncomeTaxError("Gesellschaft nicht gefunden.")
@@ -103,17 +105,19 @@ def company_and_period(
         year=year,
         fiscal_year_id=fiscal_year_id,
     )
-    if problem := ledger_block(
-        session, company.id, period.date_from, period.date_to, subject=f"Die {kind.name}"
-    ):
-        raise IncomeTaxError(problem)
     return company, period
 
 
 def booked_net_income(
-    session: Session, company_id: int, year: int, fiscal_year_id: int | None
+    session: Session,
+    company_id: int,
+    year: int,
+    fiscal_year_id: int | None,
+    basis: TaxResult | None = None,
 ) -> str:
     """Jahresergebnis laut GuV einschließlich der Abschlussbuchungen."""
+    if basis is not None:
+        return amount_text(basis.commercial_net_income)
     result = compute_income_tax_return(
         session=session,
         company_id=company_id,
@@ -124,6 +128,51 @@ def booked_net_income(
         include_closing_entries=True,
     )
     return result["basis"]["net_income"]
+
+
+# Angaben, die in Jahren mit Steuerbuch aus der Steuerbilanz kommen.
+_FROM_TAX_LEDGER = {
+    "net_income": ("Jahresergebnis", "Ergebnis"),
+    "equity_previous_year": (
+        "Eigenkapital laut Steuerbilanz zum Ende des Vorjahres",
+        "Eigenkapital zum Vorjahresende",
+    ),
+}
+
+
+def with_tax_result(
+    values: Mapping[str, object], basis: TaxResult | None, *, equity: bool = False
+) -> Mapping[str, object]:
+    """Setzt die Werte der Steuerbilanz ein und lehnt abweichende Angaben ab (ADR-016)."""
+    if basis is None:
+        return values
+    computed = {"net_income": basis.net_income}
+    if equity and basis.previous_equity is not None:
+        computed["equity_previous_year"] = basis.previous_equity
+    for key, amount in computed.items():
+        label, short = _FROM_TAX_LEDGER[key]
+        if values.get(key) in (None, ""):
+            continue
+        given = euro_amount(values, key, label, signed=True)
+        if given != amount:
+            raise IncomeTaxError(
+                f"{label}: Mit Steuerbuch gilt das {short} laut Steuerbilanz, "
+                f"{german_amount(amount)} €; angegeben sind {german_amount(given)} €. Bitte das "
+                "Feld leer lassen oder den Unterschied unter Steuern & Berichte → "
+                "„Steuerbilanz“ klären."
+            )
+    return {**values, **{key: str(amount) for key, amount in computed.items()}}
+
+
+def check_cost_reductions(basis: TaxResult | None, declared: Decimal) -> None:
+    """Kürzung im Steuerbuch nur mit Hinzurechnung in der Erklärung (§ 7g Abs. 2 EStG)."""
+    if basis is not None and declared < basis.cost_reductions:
+        raise IncomeTaxError(cost_reduction_problem(basis.cost_reductions, declared))
+
+
+def tax_basis_json(basis: TaxResult | None) -> dict[str, object]:
+    """Grundlage der Fassung samt Prüfsumme; ohne Steuerbuch fehlt der Eintrag."""
+    return {"tax_basis": basis.as_json()} if basis is not None else {}
 
 
 def declared_inputs(item: IncomeTaxReturn, kind: DeclarationKind) -> Mapping[str, object] | None:
@@ -144,7 +193,11 @@ def latest_declaration(
 
 
 def proposal_header(
-    company: Company, period: IncomeTaxPeriod, booked: str, latest: IncomeTaxReturn | None
+    company: Company,
+    period: IncomeTaxPeriod,
+    booked: str,
+    latest: IncomeTaxReturn | None,
+    basis: TaxResult | None = None,
 ) -> dict[str, object]:
     return {
         "company_id": company.id,
@@ -158,6 +211,12 @@ def proposal_header(
         "latest_version": latest.version if latest else None,
         "latest_status": latest.status if latest else None,
         "legal_forms": LEGAL_FORMS,
+        **tax_basis_json(basis),
+        **(
+            {"latest_is_outdated": outdated_problem(latest, basis) is not None}
+            if basis is not None and latest is not None
+            else {}
+        ),
     }
 
 
@@ -196,7 +255,7 @@ def save_declaration(
     if confirmed is not True:
         raise IncomeTaxError("Bitte bestätigen Sie, dass die Angaben geprüft und vollständig sind.")
     lock_company_for_snapshot(session, company_id)
-    company, period = company_and_period(session, company_id, year, fiscal_year_id, kind)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id)
     calculation = compute(
         session=session,
         company_id=company_id,
@@ -229,10 +288,59 @@ def save_declaration(
     )
 
 
+CONFIRM_AGAIN = "Bitte die Angaben prüfen und neu festhalten."
+BEFORE_TAX_LEDGER = (
+    f"Diese Fassung entstand vor dem Einschalten des Steuerbuchs. {CONFIRM_AGAIN}"
+)
+
+
+def outdated_problem(item: IncomeTaxReturn, basis: TaxResult | None) -> str | None:
+    """Warum die Fassung nicht mehr zu Hauptbuch und Steuerbuch passt (sonst ``None``)."""
+    stored = _stored_basis(item)
+    if basis is None and stored is None:
+        return None
+    if stored is None:
+        return BEFORE_TAX_LEDGER
+    if basis is None:
+        return f"Das Steuerbuch ist seit dem Festhalten ausgeschaltet. {CONFIRM_AGAIN}"
+    if stored["fingerprint"] != basis.fingerprint:
+        return (
+            f"Hauptbuch oder Steuerbuch haben sich seit dem Festhalten geändert. {CONFIRM_AGAIN}"
+        )
+    return None
+
+
+def _stored_basis(item: IncomeTaxReturn) -> Mapping[str, str] | None:
+    return item.calculation["declaration"].get("tax_basis")
+
+
 def ledger_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKind) -> str | None:
-    """Sperre einer vor dem Einschalten des Steuerbuchs festgehaltenen Erklärung (ADR-016)."""
-    return ledger_block(
-        session, item.company_id, item.date_from, item.date_to, subject=f"Die {kind.name}"
+    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch, auch für Testmeldungen (ADR-016)."""
+    if declared_inputs(item, kind) is None:
+        return None  # Den Grund nennt schon der Bau des Datensatzes.
+    if _stored_basis(item) is None:
+        with_ledger = span_for(session, item.company_id, item.date_from, item.date_to)
+        return f"Gesperrt: {BEFORE_TAX_LEDGER}" if with_ledger else None
+    try:
+        basis = period_tax_result(session, item.company_id, period_of(item))
+    except IncomeTaxError as exc:
+        return f"Gesperrt: {exc}"
+    if problem := outdated_problem(item, basis):
+        return f"Gesperrt: {problem}"
+    # Fällt mit dem Festschreiben des Steuerbuchs (Phase 11, PR 9).
+    return (
+        f"Gesperrt: Die {kind.name} ist mit den Werten der Steuerbilanz berechnet. Prüfen mit "
+        "ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben, weil sich das "
+        "Steuerbuch noch nicht festschreiben lässt."
+    )
+
+
+def period_of(item: IncomeTaxReturn) -> IncomeTaxPeriod:
+    return IncomeTaxPeriod(
+        date_from=item.date_from,
+        date_to=item.date_to,
+        label=item.period_label,
+        fiscal_year_id=item.fiscal_year_id,
     )
 
 
@@ -256,8 +364,8 @@ def filing_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKin
     booked = booked_net_income(session, item.company_id, year, item.fiscal_year_id)
     if booked != item.calculation["declaration"]["booked_net_income"]:
         return (
-            "Das Jahresergebnis der Buchhaltung hat sich seit dem Festhalten geändert. Bitte die "
-            "Angaben prüfen und neu festhalten."
+            "Das Jahresergebnis der Buchhaltung hat sich seit dem Festhalten geändert. "
+            f"{CONFIRM_AGAIN}"
         )
     return None
 

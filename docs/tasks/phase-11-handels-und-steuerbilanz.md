@@ -62,8 +62,8 @@ Aufwand Handelsbilanz / Steuerbilanz und Wirkung auf das Ergebnis (Minus = Steue
 
 Der Ausgleichsposten endet bei null: Es wird nur anders verteilt, insgesamt aber gleich viel Aufwand gebucht.
 
-Vom Ergebnis zur Steuer (Hebesatz 400 %, KSt 15 %, 2028 14 %, § 23 Abs. 1 KStG). Der Gewerbesteuer-Messbetrag ist wie
-im heutigen Code nicht auf volle Euro gerundet; ob das Finanzamt rundet, ist in PR 7 an den Richtlinien zu prüfen:
+Vom Ergebnis zur Steuer (Hebesatz 400 %, KSt 15 %, 2028 14 %, § 23 Abs. 1 KStG). Der Gewerbesteuer-Messbetrag ist
+auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009), 2027 also 1.172 statt 1.172,50 € und 2028 1.662 statt 1.662,50 €:
 
 | | 2026 | 2027 | 2028 |
 | --- | ---: | ---: | ---: |
@@ -73,9 +73,9 @@ im heutigen Code nicht auf volle Euro gerundet; ob das Finanzamt rundet, ist in 
 | + nicht abziehbare Ausgaben (außerbilanziell) | 300,00 | 250,00 | 400,00 |
 | ± Investitionsabzugsbetrag (außerbilanziell) | −2.000,00 | 2.000,00 | 0,00 |
 | = zu versteuern | 34.683,33 | 33.590,00 | 47.583,00 |
-| Gewerbesteuer / KSt / SolZ | 4.844,00 / 5.202,00 / 286,11 | 4.690,00 / 5.038,00 / 277,09 | 6.650,00 / 6.661,00 / 366,35 |
-| Jahresüberschuss Handelsbilanz | 29.667,89 | 24.994,91 | 31.322,65 |
-| **Jahresüberschuss Steuerbilanz** (E-Bilanz, KSt, GewSt) | **26.051,22** | **21.334,91** | **33.505,65** |
+| Gewerbesteuer / KSt / SolZ | 4.844,00 / 5.202,00 / 286,11 | 4.688,00 / 5.038,00 / 277,09 | 6.648,00 / 6.661,00 / 366,35 |
+| Jahresüberschuss Handelsbilanz | 29.667,89 | 24.996,91 | 31.324,65 |
+| **Jahresüberschuss Steuerbilanz** (E-Bilanz, KSt, GewSt) | **26.051,22** | **21.336,91** | **33.507,65** |
 
 Satz im Steuerbuch für A in 2026 (SKR03, Anlagekonto als Beispiel 0490):
 
@@ -208,6 +208,16 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Tests:** Steuertabelle oben; Änderung im Steuerbuch nach dem Festhalten sperrt; 2025 ohne Steuerbuch bytegleich; ERiC
   mit Testfall 2025, für 2026 nach Einbau von ERiC 45.
 - **Fertig, wenn:** der Wert in KSt, GewSt und Überleitungsrechnung derselbe ist. Senden bleibt bis PR 9 gesperrt.
+- **Festlegungen beim Umsetzen:**
+  - Die Quelle ist `app/services/tax_result.py`. Fehlen steuerliche Abschreibungen oder geht die Steuerbilanz nicht auf,
+    gibt es keine Berechnung.
+  - Ohne Steuerbuch bleibt bis 2027 jede Berechnung unverändert, auch die Rundung des Messbetrags auf den Cent. Ob sie
+    dort ebenfalls auf volle Euro umgestellt wird, ist eine eigene Entscheidung. Ab 2028 gilt überall der neue KSt-Satz.
+  - Die Prüfsumme umfasst Salden der Bilanz- und Erfolgskonten, die Summe des Eigenkapitals und die Sätze im Steuerbuch.
+    Einzelne Eigenkapitalkonten zählen nicht, weil der Jahresabschluss das Ergebnis zwischen ihnen verschiebt.
+  - Das Eigenkapital des Vorjahres enthält einen Eröffnungsunterschied des ersten Jahres mit Steuerbuch.
+  - Die Steuerrückstellung ist die Zahllast der Schätzung. Gebucht wird sie von Hand.
+  - Die Körperschaftsteuererklärung gibt es weiter nur bis 2027; für 2028 rechnet die Schätzung.
 
 ### PR 8 – E-Bilanz mit errechneter Steuerbilanz
 - **Umfang:** Standard „deutsches Steuerrecht“ bei Unterschieden, sonst Einheitsbilanz; steuerliche Salden in Bilanz, GuV,
@@ -243,8 +253,7 @@ Diese Fälle sind bis dahin entweder als manueller Posten mit Rechtsgrundlage er
 | 16 | Berichtigte E-Bilanz, abweichendes Wirtschaftsjahr, § 6b EStG, § 7 Abs. 2a EStG | bei Bedarf |
 
 ## Nebenbefunde (nicht Teil dieser Phase)
-- **KSt-Satz:** Der Code rechnet fest mit 15 %. Ab 2028 sinkt er jährlich um einen Punkt bis auf 10 % ab 2032
-  (§ 23 Abs. 1 KStG). Vor Schätzungen für 2028 zu beheben.
+- **KSt-Satz:** Ab 2028 sinkt er jährlich um einen Punkt bis auf 10 % ab 2032 (§ 23 Abs. 1 KStG). In PR 7 behoben.
 - **ERiC 45** für KSt und GewSt 2026, siehe Termine.
 
 ## Entscheidungen des Auftraggebers
