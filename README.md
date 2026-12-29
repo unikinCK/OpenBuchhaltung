@@ -1760,9 +1760,34 @@ und keine neuere Fassung vorliegt; danach ist die E-Bilanz gesperrt. Ein Test ge
 Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren, Ergebnisverwendung (falls gebucht), Betriebsvermögensvergleich,
 Anlagenspiegel und der Kontennachweis mit den Salden aller Konten.
 
-Nicht abgebildet sind abweichende Steuerbilanz und Überleitungsrechnung, Umsatzkostenverfahren, Branchentaxonomien,
+Führt die Gesellschaft ein [Steuerbuch](#steuerbilanz-und-überleitungsrechnung), ist die E-Bilanz ab diesem Jahr gesperrt.
+Nicht abgebildet sind außerdem Umsatzkostenverfahren, Branchentaxonomien,
 Personengesellschaften, Einzelunternehmen, Konzern, Organschaft, Liquidation, Berichtigungen und die Eröffnungsbilanz als
 eigene Meldung. Diese Fälle übermitteln Sie mit einem anderen Programm oder über Ihre Steuerberatung.
+
+## Steuerbilanz und Überleitungsrechnung
+
+Weicht das Steuerrecht vom Handelsrecht ab, etwa weil eine Rückstellung für drohende Verluste steuerlich verboten ist,
+führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschiede; das Hauptbuch bleibt die Handelsbilanz.
+
+1. **Einschalten** (Steuern & Berichte → „Steuerbilanz“, REST `POST /api/v1/tax-ledger/years`, MCP `set_tax_ledger_year`).
+   Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. E-Bilanz, Körperschaftsteuer, Gewerbesteuer und die
+   Schätzung der Ertragsteuern sind für diese Jahre gesperrt, weil sie die Unterschiede noch nicht berücksichtigen.
+   Voraussetzung sind Euro und ein Wirtschaftsjahr bis zum 31.12.; ab dem Jahr darf noch keine Erklärung übermittelt sein.
+2. **Unterschiede erfassen** (`POST /api/v1/tax-ledger/adjustments`, MCP `create_tax_adjustment`) mit Sachverhalt,
+   Rechtsgrundlage und Begründung. Entweder nennen Sie den Wert laut Steuerbilanz (`tax_value`) und OpenBuchhaltung rechnet
+   den Unterschied, oder Sie geben Soll und Haben an (`lines`). Einen Eröffnungsunterschied aus früheren Jahren erfassen Sie
+   im ersten Jahr nur mit den Bilanzkonten.
+3. **Auswerten** (`GET /api/v1/tax-ledger/reconciliation`, MCP `get_tax_reconciliation`): Überleitungsrechnung,
+   Steuerbilanz und steuerliche GuV; als Datei `GET /api/v1/exports/tax-ledger.csv` und `.pdf` mit
+   `report=reconciliation` oder `report=balance_sheet`.
+
+Den **steuerlichen Ausgleichsposten** rechnet OpenBuchhaltung aus den Sätzen; er wird nicht gebucht. Was keinen Bilanzwert
+ändert (Investitionsabzugsbetrag, nicht abziehbare Ausgaben, Ertragsteuern, steuerfreie Erträge, Verlustabzug), lehnt das
+Steuerbuch ab; das gehört in die Steuererklärung. Ausschalten geht erst, wenn alle Unterschiede null sind.
+
+Noch nicht enthalten: abweichende Abschreibungen je Anlagegut, Festschreiben des Steuerbuchs und die Übernahme in E-Bilanz
+und Steuererklärungen.
 
 ## Steuerkonto beim Finanzamt
 

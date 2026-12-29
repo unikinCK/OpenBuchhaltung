@@ -27,6 +27,7 @@ from app.services.income_taxes import (
     resolve_income_tax_period,
     store_income_tax_return,
 )
+from app.services.tax_ledger_rules import ledger_block
 from app.services.tax_profit import ZERO
 from domain.models import Company, FiscalYear, IncomeTaxReturn
 
@@ -86,8 +87,13 @@ def check_special_cases(
 
 
 def company_and_period(
-    session: Session, company_id: int, year: object, fiscal_year_id: int | None
+    session: Session,
+    company_id: int,
+    year: object,
+    fiscal_year_id: int | None,
+    kind: DeclarationKind,
 ) -> tuple[Company, IncomeTaxPeriod]:
+    """Gesellschaft und Zeitraum; ein Jahr mit Steuerbuch lehnt die Erklärung ab (ADR-016)."""
     company = session.get(Company, company_id)
     if company is None:
         raise IncomeTaxError("Gesellschaft nicht gefunden.")
@@ -97,6 +103,10 @@ def company_and_period(
         year=year,
         fiscal_year_id=fiscal_year_id,
     )
+    if problem := ledger_block(
+        session, company.id, period.date_from, period.date_to, subject=f"Die {kind.name}"
+    ):
+        raise IncomeTaxError(problem)
     return company, period
 
 
@@ -186,7 +196,7 @@ def save_declaration(
     if confirmed is not True:
         raise IncomeTaxError("Bitte bestätigen Sie, dass die Angaben geprüft und vollständig sind.")
     lock_company_for_snapshot(session, company_id)
-    company, period = company_and_period(session, company_id, year, fiscal_year_id)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id, kind)
     calculation = compute(
         session=session,
         company_id=company_id,
@@ -219,10 +229,19 @@ def save_declaration(
     )
 
 
+def ledger_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKind) -> str | None:
+    """Sperre einer vor dem Einschalten des Steuerbuchs festgehaltenen Erklärung (ADR-016)."""
+    return ledger_block(
+        session, item.company_id, item.date_from, item.date_to, subject=f"Die {kind.name}"
+    )
+
+
 def filing_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKind) -> str | None:
     """Warum dieser Stand nicht verbindlich abgegeben werden darf (sonst ``None``)."""
     if declared_inputs(item, kind) is None:
         return None  # Den Grund nennt schon der Bau des Datensatzes.
+    if problem := ledger_problem(session, item, kind):
+        return problem
     versions = income_tax_versions(
         session, item.company_id, item.tax_type, item.declaration_type, item.period_label
     )

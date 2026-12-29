@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.services.audit_log import log_audit_event
 from app.services.reports import income_statement_for_company
+from app.services.tax_ledger_rules import ledger_block
 from domain.models import Company, FiscalYear, IncomeTaxReturn
 
 ZERO = Decimal("0.00")
@@ -188,6 +189,14 @@ def compute_income_tax_return(
         year=year,
         fiscal_year_id=fiscal_year_id,
     )
+    if problem := ledger_block(
+        session,
+        company_id,
+        period.date_from,
+        period.date_to,
+        subject=f"Die Schätzung der {display_tax_type(tax_type)}",
+    ):
+        raise IncomeTaxError(problem)
 
     income_statement = income_statement_for_company(
         session=session,

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -68,6 +68,7 @@ from app.services.income_taxes import (
     lock_company_for_snapshot,
 )
 from app.services.reports import balance_sheet_for_company, income_statement_for_company
+from app.services.tax_ledger_rules import ledger_block
 from app.services.tax_profit import ZERO, euro_amount
 from domain.models import (
     Account,
@@ -169,6 +170,13 @@ def _euro(amount: Decimal) -> str:
     return f"{german_amount(amount)} €"
 
 
+def e_balance_ledger_problem(
+    session: Session, company_id: int, date_from: date, date_to: date
+) -> str | None:
+    """Sperre für Jahre mit Steuerbuch: Gemeldet würde sonst eine falsche Einheitsbilanz."""
+    return ledger_block(session, company_id, date_from, date_to, subject="Die E-Bilanz")
+
+
 def company_fiscal_year(
     session: Session, company_id: int, fiscal_year_id: int
 ) -> tuple[Company, FiscalYear, Taxonomy]:
@@ -187,6 +195,10 @@ def company_fiscal_year(
             f"Die E-Bilanz ist für Wirtschaftsjahre möglich, die {years} beginnen. Für "
             f"{fiscal_year.label} ist keine Taxonomie eingebunden."
         )
+    if problem := e_balance_ledger_problem(
+        session, company.id, fiscal_year.start_date, fiscal_year.end_date
+    ):
+        raise IncomeTaxError(problem)
     return company, fiscal_year, taxonomy
 
 
@@ -1001,6 +1013,10 @@ def save_e_balance_sheet(
 
 def e_balance_filing_problem(session: Session, item: EBalanceSheet) -> str | None:
     """Warum diese Fassung nicht verbindlich übermittelt werden darf (sonst ``None``)."""
+    if problem := e_balance_ledger_problem(
+        session, item.company_id, item.date_from, item.date_to
+    ):
+        return problem
     versions = e_balance_versions(session, item.fiscal_year_id)
     if versions and versions[0].id != item.id:
         return "Für dieses Wirtschaftsjahr gibt es eine neuere Fassung der E-Bilanz."

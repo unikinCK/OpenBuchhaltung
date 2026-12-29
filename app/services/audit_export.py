@@ -53,7 +53,10 @@ from domain.models import (
     PeriodLock,
     SalesInvoice,
     SalesInvoiceLine,
+    TaxAdjustment,
+    TaxAdjustmentLine,
     TaxCode,
+    TaxLedgerYear,
     TaxOfficeMessage,
     TaxOfficeMessageAttachment,
     Tenant,
@@ -134,6 +137,10 @@ EXPORT_TABLE_MODELS = {
     "income_tax_returns": IncomeTaxReturn,
     "e_balance_sheets": EBalanceSheet,
     "e_balance_account_positions": EBalanceAccountPosition,
+    "tax_ledger_years": TaxLedgerYear,
+    "tax_adjustments": TaxAdjustment,
+    "tax_adjustment_lines": TaxAdjustmentLine,
+    "tax_adjustment_history": AuditLog,
     "tax_office_messages": TaxOfficeMessage,
     "tax_office_message_attachments": TaxOfficeMessageAttachment,
     "elster_submissions": ElsterSubmission,
@@ -212,6 +219,23 @@ TABLE_DESCRIPTIONS = {
     ),
     "e_balance_account_positions": (
         "Eigene Zuordnungen von Konten zu Positionen der E-Bilanz je Saldoseite."
+    ),
+    "tax_ledger_years": (
+        "Wirtschaftsjahre, ab denen das Steuerbuch ein- oder ausgeschaltet ist (is_enabled); gilt "
+        "jeweils auch für die Folgejahre."
+    ),
+    "tax_adjustments": (
+        "Sätze im Steuerbuch: Unterschiede der Steuerbilanz zur Handelsbilanz mit Sachverhalt, "
+        "Rechtsgrundlage und Begründung. Sie stehen nie in den Buchungen."
+    ),
+    "tax_adjustment_lines": (
+        "Zeilen der Sätze im Steuerbuch. Steuerbilanzwert eines Kontos = Saldo der Buchungen + "
+        "Summe dieser Zeilen; bei opening_difference ist die Gegenseite der gerechnete "
+        "steuerliche Ausgleichsposten."
+    ),
+    "tax_adjustment_history": (
+        "Änderungshistorie des Steuerbuchs einschließlich gelöschter Sätze mit "
+        "Vorher-/Nachher-Werten."
     ),
     "tax_office_messages": (
         "Nachrichten ans Finanzamt (Anträge, Einsprüche, Belegnachreichungen) mit Angaben und "
@@ -404,6 +428,13 @@ def build_audit_export_package(
         order_by=(FiscalYear.start_date, FiscalYear.id),
     )
     fiscal_year_ids = [fiscal_year.id for fiscal_year in fiscal_years]
+    # Ohne Zeitraumfilter: Unterschiede früherer Jahre wirken in jeder späteren Steuerbilanz fort.
+    tax_adjustments = _rows(
+        session,
+        TaxAdjustment,
+        TaxAdjustment.company_id == company.id,
+        order_by=(TaxAdjustment.fiscal_year_id, TaxAdjustment.id),
+    )
     periods = _rows(
         session,
         Period,
@@ -687,6 +718,35 @@ def build_audit_export_package(
                 EBalanceAccountPosition,
                 EBalanceAccountPosition.company_id == company.id,
                 order_by=(EBalanceAccountPosition.account_id,),
+            )
+        ],
+        "tax_ledger_years": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                TaxLedgerYear,
+                TaxLedgerYear.company_id == company.id,
+                order_by=(TaxLedgerYear.id,),
+            )
+        ],
+        "tax_adjustments": [_model_dict(row) for row in tax_adjustments],
+        "tax_adjustment_lines": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                TaxAdjustmentLine,
+                TaxAdjustmentLine.adjustment_id.in_([row.id for row in tax_adjustments] or [-1]),
+                order_by=(TaxAdjustmentLine.adjustment_id, TaxAdjustmentLine.line_number),
+            )
+        ],
+        "tax_adjustment_history": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                AuditLog,
+                AuditLog.company_id == company.id,
+                AuditLog.entity_type.in_(("tax_ledger_year", "tax_adjustment")),
+                order_by=(AuditLog.changed_at, AuditLog.id),
             )
         ],
         "tax_office_messages": [

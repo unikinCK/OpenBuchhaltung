@@ -11,6 +11,17 @@
   </div>
 
   {% if error %}<ul class="flash-list"><li class="error">{{ error }}</li></ul>{% endif %}
+  {% if error and not proposal and fiscal_years | length > 1 %}
+    <section class="card">
+      <form method="get" action="{{ url_for('main.e_balance_page') }}" class="inline-form">
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <label for="other_fiscal_year_id">Wirtschaftsjahr</label>
+        <select id="other_fiscal_year_id" name="fiscal_year_id" data-autosubmit style="width:auto;">
+          {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+        </select>
+      </form>
+    </section>
+  {% endif %}
 
   {% if not selected_company_id %}
     <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>

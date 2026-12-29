@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+
+{% block title %}Steuerbilanz{% if report %} {{ report.period_label }}{% endif %} – OpenBuchhaltung{% endblock %}
+
+{% macro value_head(first, second) %}
+  <thead><tr><th>{{ first }}</th><th>{{ second }}</th><th class="num">Handelsbilanz</th><th class="num">Unterschied Vorjahre</th><th class="num">Unterschied {{ report.period_label }}</th><th class="num">Steuerbilanz</th></tr></thead>
+{% endmacro %}
+
+{% macro value_cells(commercial, before, during, tax) %}
+  <td class="num">{{ commercial | betrag }}</td>
+  <td class="num">{% if before %}{{ before | betrag }}{% endif %}</td>
+  <td class="num">{% if during %}{{ during | betrag }}{% endif %}</td>
+  <td class="num">{{ tax | betrag }}</td>
+{% endmacro %}
+
+{% macro value_rows(rows) %}
+  {% for row in rows %}
+    <tr><td>{{ row.code }}</td><td>{{ row.name }}</td>{{ value_cells(row.commercial, row.previous_difference, row.current_difference, row.tax) }}</tr>
+  {% endfor %}
+{% endmacro %}
+
+{% macro scope_fields() %}
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+  <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+  <input type="hidden" name="fiscal_year_id" value="{{ fiscal_year_id }}" />
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Steuerbilanz{% if report %} {{ report.period_label }}{% endif %}</h1>
+      <p class="page-subtitle">Handelsbilanz plus Unterschiede aus dem Steuerbuch. Das Hauptbuch bleibt unverändert.</p>
+    </div>
+  </div>
+
+  {% if error %}<ul class="flash-list"><li class="error">{{ error }}</li></ul>{% endif %}
+
+  {% if not selected_company_id %}
+    <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>
+  {% elif not report %}
+    <section class="card">
+      <p>Es gibt noch kein Wirtschaftsjahr.</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.periods_page', company_id=selected_company_id) }}">Zu den Perioden</a>
+    </section>
+  {% else %}
+    <section class="card">
+      <form method="get" action="{{ url_for('main.tax_ledger_page') }}" class="inline-form">
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <label for="fiscal_year_id">Wirtschaftsjahr</label>
+        <select id="fiscal_year_id" name="fiscal_year_id" data-autosubmit style="width:auto;">
+          {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+        </select>
+        {% if report.enabled %}<span class="badge badge-info">Steuerbuch ab {{ report.first_year_label }}</span>{% else %}<span class="badge">ohne Steuerbuch</span>{% endif %}
+      </form>
+      {% if report.enabled %}
+        <p class="callout callout-warning">E-Bilanz, Körperschaftsteuer, Gewerbesteuer und die Steuerschätzung sind für die Jahre mit Steuerbuch gesperrt, weil sie die Unterschiede noch nicht berücksichtigen.</p>
+        <p>
+          Überleitungsrechnung:
+          <a href="{{ url_for('api.export_tax_ledger_pdf', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='reconciliation') }}">PDF</a>,
+          <a href="{{ url_for('api.export_tax_ledger_csv', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='reconciliation') }}">CSV</a>
+          · Steuerbilanz:
+          <a href="{{ url_for('api.export_tax_ledger_pdf', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='balance_sheet') }}">PDF</a>,
+          <a href="{{ url_for('api.export_tax_ledger_csv', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='balance_sheet') }}">CSV</a>
+        </p>
+      {% else %}
+        <p>In diesem Jahr ist die Handelsbilanz zugleich die Steuerbilanz.</p>
+      {% endif %}
+    </section>
+
+    {% if not report.enabled and can_write %}
+      <section class="card" id="einschalten">
+        <h2>Steuerbuch einschalten</h2>
+        <p>Nötig, wenn das Steuerrecht einen anderen Wert vorschreibt oder erlaubt als das Handelsrecht. Es gilt ab {{ report.period_label }} auch für alle Folgejahre, denn die Unterschiede wirken fort. Ausschalten geht erst wieder, wenn alle Unterschiede null sind.</p>
+        <form method="post" action="{{ url_for('main.set_tax_ledger_year_action') }}">
+          {{ scope_fields() }}
+          <input type="hidden" name="enabled" value="1" />
+          <p><label class="check"><input type="checkbox" name="confirmed" value="1" required /> E-Bilanz, Körperschaftsteuer, Gewerbesteuer und Steuerschätzung sollen ab {{ report.period_label }} gesperrt sein, bis sie das Steuerbuch berücksichtigen.</label></p>
+          <button type="submit">Ab {{ report.period_label }} einschalten</button>
+        </form>
+      </section>
+    {% endif %}
+
+    {% if report.enabled %}
+      {% if report.problems %}
+        <section class="card">
+          <h2>Prüfung</h2>
+          <ul>{% for problem in report.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+        </section>
+      {% endif %}
+
+      <section class="card" id="ueberleitung">
+        <h2>Überleitungsrechnung</h2>
+        <div class="table-scroll">
+          <table class="data" data-no-sort>
+            <thead><tr><th>Ergebnis</th><th>Rechtsgrundlage</th><th class="num">Betrag</th></tr></thead>
+            <tbody>
+              <tr><td>Jahresergebnis laut Handelsbilanz</td><td></td><td class="num">{{ report.result.commercial_net_income | betrag }}</td></tr>
+              {% for item in report.result["items"] %}
+                <tr><td>{{ item.kind_label }}: {{ item.description }}</td><td>{{ item.legal_basis }}</td><td class="num">{{ item.amount | betrag }}</td></tr>
+              {% endfor %}
+              <tr><td><strong>Jahresergebnis laut Steuerbilanz</strong></td><td></td><td class="num"><strong>{{ report.result.tax_net_income | betrag }}</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <br />
+        <div class="table-scroll">
+          <table class="data" data-no-sort>
+            <thead><tr><th>Steuerlicher Ausgleichsposten</th><th class="num">Betrag</th></tr></thead>
+            <tbody>
+              <tr><td>Eröffnungsunterschied</td><td class="num">{{ report.balancing_item.opening | betrag }}</td></tr>
+              <tr><td>Ergebnisunterschiede früherer Jahre</td><td class="num">{{ report.balancing_item.previous_years | betrag }}</td></tr>
+              <tr><td>Laufendes Jahr</td><td class="num">{{ report.balancing_item.current | betrag }}</td></tr>
+              <tr><td><strong>Stand am Jahresende</strong></td><td class="num"><strong>{{ report.balancing_item.closing | betrag }}</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small">Der Ausgleichsposten wird gerechnet, nicht gebucht. Er zeigt, um wie viel das Eigenkapital der Steuerbilanz abweicht.</p>
+        {% if changed %}
+          <h3>Bilanzkonten mit Unterschieden</h3>
+          <div class="table-scroll">
+            <table class="data" data-no-sort>
+              {{ value_head("Konto", "Bezeichnung") }}
+              <tbody>{{ value_rows(changed) }}</tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="card" id="saetze">
+        <h2>Sätze im Steuerbuch {{ report.period_label }}</h2>
+        {% if report.adjustments %}
+          <div class="table-scroll">
+            <table class="data" data-no-sort>
+              <thead><tr><th>Sachverhalt</th><th>Konto</th><th class="num">Soll</th><th class="num">Haben</th>{% if can_write %}<th>Aktion</th>{% endif %}</tr></thead>
+              <tbody>
+                {% for item in report.adjustments %}
+                  {% set opening = item.opening_balancing_item %}
+                  {% set span = item.lines | length + (1 if opening else 0) %}
+                  {% for line in item.lines %}
+                    <tr>
+                      {% if loop.first %}
+                        <td rowspan="{{ span }}">
+                          <strong>{{ item.description }}</strong><br />
+                          <span class="muted small">{{ item.kind_label }} · {{ item.legal_basis }}</span><br />
+                          <span class="small">{{ item.reason }}</span>
+                        </td>
+                      {% endif %}
+                      <td>{{ line.account_code }} {{ line.account_name }}</td>
+                      <td class="num">{% if line.debit_amount %}{{ line.debit_amount | betrag }}{% endif %}</td>
+                      <td class="num">{% if line.credit_amount %}{{ line.credit_amount | betrag }}{% endif %}</td>
+                      {% if can_write and loop.first %}
+                        <td rowspan="{{ span }}" class="nowrap">
+                          <a class="button-secondary btn-sm" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, edit=item.id, _anchor='erfassen') }}">Ändern</a>
+                          <form method="post" action="{{ url_for('main.delete_tax_adjustment_action', adjustment_id=item.id) }}" class="inline-form" data-confirm="Satz „{{ item.description }}“ löschen?">
+                            {{ scope_fields() }}
+                            <button type="submit" class="secondary btn-sm">Löschen</button>
+                          </form>
+                        </td>
+                      {% endif %}
+                    </tr>
+                  {% endfor %}
+                  {% if opening %}
+                    <tr>
+                      <td><em>Steuerlicher Ausgleichsposten (gerechnet)</em></td>
+                      <td class="num">{% if opening < 0 %}{{ -opening | betrag }}{% endif %}</td>
+                      <td class="num">{% if opening > 0 %}{{ opening | betrag }}{% endif %}</td>
+                    </tr>
+                  {% endif %}
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="muted">Noch keine Unterschiede erfasst.</p>
+        {% endif %}
+      </section>
+
+      {% if can_write %}
+        <details class="card" id="erfassen"{% if form_open or not report.adjustments %} open{% endif %}>
+          <summary>{{ "Satz ändern" if edit_id else "Unterschied erfassen" }}</summary>
+          <p>Nicht hierher gehört, was keinen Bilanzwert ändert; geben Sie es in der Steuererklärung an: {{ off_balance | join("; ") }}. Abweichende Abschreibungen von Anlagegütern erfassen Sie hier bitte noch nicht. Sie bekommen eigene steuerliche Werte je Anlagegut.</p>
+          <form method="post" action="{{ url_for('main.save_tax_adjustment_action') }}">
+            {{ scope_fields() }}
+            {% if edit_id %}<input type="hidden" name="adjustment_id" value="{{ edit_id }}" />{% endif %}
+            <div class="form-grid">
+              <div class="field">
+                <label for="kind">Sachverhalt</label>
+                <select id="kind" name="kind" required>
+                  <option value="">Bitte wählen</option>
+                  {% for item in kinds %}<option value="{{ item.kind }}"{% if values.kind == item.kind %} selected{% endif %}>{{ item.label }}{% if item.legal_basis %} ({{ item.legal_basis }}){% endif %}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label for="description">Bezeichnung</label>
+                <input id="description" name="description" value="{{ values.description }}" required maxlength="255" />
+              </div>
+              <div class="field">
+                <label for="legal_basis">Rechtsgrundlage</label>
+                <input id="legal_basis" name="legal_basis" value="{{ values.legal_basis }}" maxlength="255" placeholder="leer = Vorschrift des Sachverhalts" />
+              </div>
+              <div class="field field-wide">
+                <label for="reason">Begründung</label>
+                <textarea id="reason" name="reason" rows="2" required maxlength="4000">{{ values.reason }}</textarea>
+              </div>
+            </div>
+
+            <datalist id="tax-accounts">
+              {% for code, name in accounts %}<option value="{{ code }}">{{ code }} {{ name }}</option>{% endfor %}
+            </datalist>
+
+            {% set use_lines = values.lines | length > 0 %}
+            <h3 style="margin-top:1rem;">Wert laut Steuerbilanz</h3>
+            <p class="muted small">Das Programm rechnet den Unterschied zur Handelsbilanz am Jahresende aus{% if edit_id %} und ersetzt damit die bisherigen Zeilen; leer lassen, wenn Sie die Zeilen unten bearbeiten{% endif %}.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="value_account_code">Bilanzkonto</label>
+                <input id="value_account_code" name="value_account_code" list="tax-accounts" value="{{ values.tax_value.account_code }}" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="value_amount">Wert laut Steuerbilanz (€)</label>
+                <input id="value_amount" name="value_amount" inputmode="decimal" value="{{ values.tax_value.amount }}" placeholder="0,00" />
+              </div>
+              <div class="field">
+                <label for="value_counter_account_code">Gegenkonto (Aufwand oder Ertrag)</label>
+                <input id="value_counter_account_code" name="value_counter_account_code" list="tax-accounts" value="{{ values.tax_value.counter_account_code }}" autocomplete="off" />
+              </div>
+            </div>
+
+            <details class="line-details"{% if use_lines %} open{% endif %}>
+              <summary class="muted small">Stattdessen Soll und Haben selbst eingeben (nötig beim Eröffnungsunterschied)</summary>
+              <p class="muted small">Nur der Unterschied zur Handelsbilanz. Beim Eröffnungsunterschied genügen die Bilanzkonten; die Gegenseite rechnet das Programm.</p>
+              <div class="table-scroll">
+                <table class="data" data-no-sort>
+                  <thead><tr><th>Konto</th><th class="num">Soll</th><th class="num">Haben</th></tr></thead>
+                  <tbody>
+                    {% for line in form_lines %}
+                      <tr>
+                        <td><input name="line_account_code" list="tax-accounts" value="{{ line.account_code }}" aria-label="Konto Zeile {{ loop.index }}" autocomplete="off" /></td>
+                        <td class="num"><input name="line_debit_amount" inputmode="decimal" value="{{ line.debit_amount }}" aria-label="Soll Zeile {{ loop.index }}" /></td>
+                        <td class="num"><input name="line_credit_amount" inputmode="decimal" value="{{ line.credit_amount }}" aria-label="Haben Zeile {{ loop.index }}" /></td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+            <div class="form-actions">
+              <button type="submit">{{ "Änderung speichern" if edit_id else "Satz erfassen" }}</button>
+              {% if edit_id %}<a class="button-secondary" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Abbrechen</a>{% endif %}
+            </div>
+          </form>
+        </details>
+      {% endif %}
+
+      {% set sheet = report.balance_sheet %}
+      {% set net_income = report.result.commercial_net_income %}
+      {% set posten = report.balancing_item %}
+      <details class="card" id="bilanz">
+        <summary>Steuerbilanz zum {{ report.date_to | datum }} <span class="summary-hint">Bilanzsumme {{ sheet.totals.tax.assets | betrag }} €{% if sheet.is_balanced %}, Aktiva = Passiva{% endif %}</span></summary>
+        <div class="table-scroll">
+          <table class="data" data-no-sort>
+            {{ value_head("Aktiva", "Bezeichnung") }}
+            <tbody>
+              {{ value_rows(sheet.assets) }}
+              <tr><td></td><td><strong>Summe Aktiva</strong></td>{{ value_cells(sheet.totals.commercial.assets, sheet.assets | sum(attribute="previous_difference"), sheet.assets | sum(attribute="current_difference"), sheet.totals.tax.assets) }}</tr>
+            </tbody>
+          </table>
+        </div>
+        <br />
+        <div class="table-scroll">
+          <table class="data" data-no-sort>
+            {{ value_head("Passiva", "Bezeichnung") }}
+            <tbody>
+              {{ value_rows(sheet.liabilities) }}
+              {{ value_rows(sheet.equity) }}
+              {% if sheet.not_carried_forward %}<tr><td></td><td>Noch nicht vorgetragenes Ergebnis früherer Jahre</td>{{ value_cells(sheet.not_carried_forward, 0, 0, sheet.not_carried_forward) }}</tr>{% endif %}
+              <tr><td></td><td>Jahresergebnis laut Handelsbilanz</td>{{ value_cells(net_income, 0, 0, net_income) }}</tr>
+              <tr><td></td><td>Ausgleichsposten, letzter Stichtag</td>{{ value_cells(0, posten.previous, 0, posten.previous) }}</tr>
+              <tr><td></td><td>Ausgleichsposten, laufendes Jahr</td>{{ value_cells(0, 0, posten.current, posten.current) }}</tr>
+              <tr><td></td><td><strong>Summe Eigenkapital</strong></td>{{ value_cells(sheet.totals.commercial.equity, posten.previous, posten.current, sheet.totals.tax.equity) }}</tr>
+              <tr><td></td><td><strong>Summe Passiva</strong></td>{{ value_cells(sheet.totals.commercial.liabilities_and_equity, sheet.liabilities | sum(attribute="previous_difference") + posten.previous, sheet.liabilities | sum(attribute="current_difference") + posten.current, sheet.totals.tax.liabilities_and_equity) }}</tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      {% set statement = report.income_statement %}
+      <details class="card" id="guv">
+        <summary>Steuerliche Gewinn- und Verlustrechnung <span class="summary-hint">Jahresergebnis {{ report.result.tax_net_income | betrag }} €</span></summary>
+        <div class="table-scroll">
+          <table class="data" data-no-sort>
+            <thead><tr><th>Konto</th><th>Bezeichnung</th><th class="num">Handelsbilanz</th><th class="num">Unterschied</th><th class="num">Steuerbilanz</th></tr></thead>
+            <tbody>
+              {% for rows, label, total in ((statement.revenues, "Summe Erträge", statement.totals.revenues), (statement.expenses, "Summe Aufwendungen", statement.totals.expenses)) %}
+                {% for row in rows %}
+                  <tr><td>{{ row.code }}</td><td>{{ row.name }}</td><td class="num">{{ row.commercial | betrag }}</td><td class="num">{% if row.difference %}{{ row.difference | betrag }}{% endif %}</td><td class="num">{{ row.tax | betrag }}</td></tr>
+                {% endfor %}
+                <tr><td></td><td><strong>{{ label }}</strong></td><td class="num"><strong>{{ total.commercial | betrag }}</strong></td><td class="num"><strong>{{ total.difference | betrag }}</strong></td><td class="num"><strong>{{ total.tax | betrag }}</strong></td></tr>
+              {% endfor %}
+              <tr><td></td><td><strong>Jahresergebnis</strong></td><td class="num"><strong>{{ net_income | betrag }}</strong></td><td class="num"><strong>{{ report.result.difference | betrag }}</strong></td><td class="num"><strong>{{ report.result.tax_net_income | betrag }}</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      {% if can_write %}
+        <details class="card">
+          <summary>Steuerbuch ausschalten</summary>
+          <p>Geht nur, wenn ab {{ report.period_label }} keine Sätze erfasst sind und sich alle früheren Unterschiede aufgehoben haben.</p>
+          <form method="post" action="{{ url_for('main.set_tax_ledger_year_action') }}" data-confirm="Steuerbuch ab {{ report.period_label }} ausschalten?">
+            {{ scope_fields() }}
+            <input type="hidden" name="enabled" value="0" />
+            <button type="submit" class="secondary">Ab {{ report.period_label }} ausschalten</button>
+          </form>
+        </details>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

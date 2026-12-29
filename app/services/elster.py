@@ -25,8 +25,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.audit_log import log_audit_event
-from app.services.corporate_tax import corporate_tax_filing_problem, corporate_tax_inputs_json
-from app.services.ebilanz import e_balance_filing_problem
+from app.services.corporate_tax import (
+    corporate_tax_filing_problem,
+    corporate_tax_inputs_json,
+    corporate_tax_ledger_problem,
+)
+from app.services.ebilanz import e_balance_filing_problem, e_balance_ledger_problem
 from app.services.elster_annual_xml import (
     AnnualInputs,
     annual_datenart_version,
@@ -74,7 +78,11 @@ from app.services.tax_office_messages import (
     message_notices,
     message_problems,
 )
-from app.services.trade_tax import trade_tax_filing_problem, trade_tax_inputs_json
+from app.services.trade_tax import (
+    trade_tax_filing_problem,
+    trade_tax_inputs_json,
+    trade_tax_ledger_problem,
+)
 from app.services.vat_returns import (
     VAT_RETURN_KIND_ANNUAL,
     vat_return_display_name,
@@ -170,6 +178,8 @@ class ElsterDeclaration:
     build_internal: Callable[[], str]
     # Grund, warum die Meldung (noch) nicht verbindlich abgegeben werden darf.
     filing_error: str | None = None
+    # Grund, warum die Meldung gar nicht erst geprüft oder gesendet wird, auch nicht als Testfall.
+    blocked: str | None = None
     # Angaben des Benutzers, die ein erneuter Versuch wieder braucht.
     inputs: dict[str, str] | None = None
     # Hinweise der Plausibilitätsprüfung anzeigen; sie verhindern das Senden nicht.
@@ -909,6 +919,7 @@ def trade_tax_declaration(
         build_record=build_gewst_elster_xml,
         inputs=trade_tax_inputs_json(income_tax_return),
         filing_error=trade_tax_filing_problem(session, income_tax_return),
+        blocked=trade_tax_ledger_problem(session, income_tax_return),
     )
 
 
@@ -924,6 +935,7 @@ def corporate_tax_declaration(
         build_record=build_kst_elster_xml,
         inputs=corporate_tax_inputs_json(income_tax_return),
         filing_error=corporate_tax_filing_problem(session, income_tax_return),
+        blocked=corporate_tax_ledger_problem(session, income_tax_return),
     )
 
 
@@ -936,6 +948,7 @@ def _income_tax_declaration(
     build_record: Callable[..., str],
     inputs: Mapping[str, object] | None,
     filing_error: str | None,
+    blocked: str | None,
 ) -> ElsterDeclaration:
     year = income_tax_return.date_to.year
     # Maßgeblich ist das Kalenderjahr, auch wenn das Wirtschaftsjahr früher endet.
@@ -960,6 +973,7 @@ def _income_tax_declaration(
             if year_open
             else None
         ),
+        blocked=blocked,
         with_hints=True,
     )
 
@@ -978,6 +992,9 @@ def e_balance_declaration(session: Session, sheet: EBalanceSheet) -> ElsterDecla
         ),
         build_internal=lambda: build_ebilanz_payload(sheet),
         filing_error=e_balance_filing_problem(session, sheet),
+        blocked=e_balance_ledger_problem(
+            session, sheet.company_id, sheet.date_from, sheet.date_to
+        ),
         with_hints=True,
         correction_note=EBILANZ_CORRECTION_NOTE,
     )
@@ -1328,6 +1345,8 @@ def _submit(
         raise ElsterNoticeRequiredError(NOTICE_REQUIRED_MESSAGE)
     if is_filing and filed_submission(session, record) is not None:
         raise ElsterError(declaration.already_filed_message)
+    if declaration.blocked:
+        raise ElsterError(declaration.blocked)
     if is_filing and declaration.filing_error:
         raise ElsterError(declaration.filing_error)
 
@@ -1756,7 +1775,9 @@ def _preflight(
     max_payload_bytes = int(config.get("ELSTER_MAX_PAYLOAD_BYTES") or 0)
     if max_payload_bytes and len(payload_bytes) > max_payload_bytes:
         errors.append("ELSTER payload exceeds ELSTER_MAX_PAYLOAD_BYTES.")
-    if is_filing and declaration.filing_error:
+    if declaration.blocked:
+        errors.append(declaration.blocked)
+    elif is_filing and declaration.filing_error:
         errors.append(declaration.filing_error)
     elster_xml_info: dict[str, object] | None = None
     eric_validation: dict[str, object] | None = None
@@ -1771,7 +1792,7 @@ def _preflight(
             readiness=readiness,
             config=config,
             errors=errors,
-            run_eric=not notice_missing,
+            run_eric=not notice_missing and not declaration.blocked,
         )
 
     return {

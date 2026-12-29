@@ -122,6 +122,11 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
   Regressionstest: Berichte, DATEV, Prüfsummen und E-Bilanz einer Gesellschaft ohne Steuerbuch sind bytegleich.
 - **Fertig, wenn:** Handelsbilanz + Unterschiede = Steuerbilanz, Aktiva = Passiva, und jede gesperrte Meldung den Grund
   nennt.
+- **Umgesetzt mit diesen Festlegungen:** `tax_ledger_year` speichert nur das Ein- und Ausschalten; der Stand gilt bis zur
+  nächsten Zeile. Einschalten geht nicht, wenn ab dem Jahr schon KSt, GewSt oder E-Bilanz übermittelt sind. Sätze berühren
+  keine Eigenkapitalkonten und immer mindestens ein Bilanzkonto. Den Eröffnungsunterschied gibt es nur im ersten Jahr, ohne
+  gebuchte Gegenseite. Bis zum Festschreiben (PR 9) bleiben Sätze auch in abgeschlossenen Jahren änderbar, jede Änderung
+  steht im Audit-Log.
 
 ### PR 4 – Steuerliche Werte je Anlagegut und Verzeichnis
 - **Umfang:** steuerliche Bewertung und Bewegungen je Gut; steuerlicher Plan neben dem handelsrechtlichen; Buchung des

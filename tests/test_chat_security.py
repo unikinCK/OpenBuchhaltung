@@ -45,6 +45,7 @@ EXPECTED_BLOCKED_TOOLS = {
     # Übernimmt eine IBAN in den Partnerstamm
     "apply_partner_takeover",
     "set_company_vat_method",
+    "set_tax_ledger_year",
     # Chat-Tools (Rekursion)
     "list_chat_conversations",
     "get_chat_conversation",
