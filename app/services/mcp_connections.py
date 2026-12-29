@@ -1422,9 +1422,10 @@ class _ServerHandle:
     tools: list[_ExternalTool] = field(default_factory=list)
 
 
-def _chat_tools(server: McpServer) -> list[_ExternalTool]:
+def _chat_tools(server: McpServer, listed: list[McpTool] | None = None) -> list[_ExternalTool]:
+    """Freigegebene Werkzeuge aus der gespeicherten Liste, sonst aus ``listed``."""
     allowed = set(server.allowed_tools) if server.allowed_tools is not None else None
-    all_tools = cached_tools(server)
+    all_tools = cached_tools(server) if listed is None else listed
     # Namen über alle Werkzeuge bilden, damit sie bei geänderter Freigabe stabil bleiben.
     names = exposed_tool_names(server.tool_prefix, [tool.name for tool in all_tools])
     tools = [tool for tool in all_tools if allowed is None or tool.name in allowed]
@@ -1722,23 +1723,68 @@ class ExternalTools:
 NO_EXTERNAL_TOOLS = ExternalTools()
 
 
+def blocked_tools(server: McpServer, required: tuple[str, ...]) -> list[str]:
+    """Benötigte Werkzeuge, die der Administrator nicht für Obi freigegeben hat."""
+    if server.allowed_tools is None:
+        return []
+    return [name for name in required if name not in server.allowed_tools]
+
+
+def _missing_from(tools: list[_ExternalTool], required: tuple[str, ...]) -> list[str]:
+    names = {tool.remote_name for tool in tools}
+    return [name for name in required if name not in names]
+
+
 def _server_handle(
-    session: Session, server: McpServer, user: dict | None
+    session: Session,
+    server: McpServer,
+    user: dict | None,
+    *,
+    required: tuple[str, ...] = (),
 ) -> tuple[_ServerHandle | None, str | None]:
-    """Werkzeuge eines Servers für den Chat oder ein Hinweis, warum er fehlt."""
+    """Werkzeuge eines Servers für den Chat oder ein Hinweis, warum er fehlt.
+
+    ``required`` nennt Werkzeuge, ohne die der Aufrufer nicht arbeiten kann. Fehlen sie in
+    der gespeicherten Liste, wird die Liste einmal neu abgerufen, auch wenn sie noch nicht
+    veraltet ist. Darf der Benutzer sie nicht speichern (:func:`may_store_tools`), gilt das
+    Ergebnis nur für diesen Aufruf. Nicht freigegebene Werkzeuge lösen keinen Abruf aus.
+    """
     user_id = user.get("id") if user else None
     credential = effective_credential(session, server, user_id)
     if server.auth_type != AUTH_NONE and (credential is None or not credential.secret_encrypted):
         return None, missing_login_text(server)
-    if _tools_stale(server) and may_store_tools(server, user):
+    blocked = blocked_tools(server, required)
+    if blocked:
+        return None, (
+            f"{server.name}: {' und '.join(blocked)} nicht für Obi freigegeben "
+            "(Administrator: Verwaltung → MCP-Server)."
+        )
+    store = may_store_tools(server, user)
+    tools = _chat_tools(server)
+    refresh_error: str | None = None
+    if (store and _tools_stale(server)) or _missing_from(tools, required):
+        listed: list[McpTool] | None = None
         try:
-            refresh_tools(session, server, user_id=user_id)
+            listed = refresh_tools(session, server, user_id=user_id, store=store)
         except McpConnectionError as exc:
             logger.warning("MCP-Server %s: Werkzeuge nicht abrufbar: %s", server.name, exc)
+            refresh_error = str(exc)
         session.commit()
         if server.auth_type != AUTH_NONE and not credential.secret_encrypted:
             return None, missing_login_text(server)
-    tools = _chat_tools(server)
+        tools = _chat_tools(server, None if store else listed)
+    missing = _missing_from(tools, required)
+    if missing:
+        names = " und ".join(missing)
+        if refresh_error is not None:
+            return None, (
+                f"In der gespeicherten Werkzeugliste von {server.name} fehlt {names}. Der "
+                f"Neuabruf der Liste ist gerade fehlgeschlagen: {refresh_error}"
+            )
+        return None, (
+            f"{server.name} bietet {names} derzeit nicht an. Die Werkzeugliste wurde gerade "
+            "neu abgerufen und ist weiterhin unvollständig."
+        )
     if not tools:
         # Fehlertexte stammen teils vom fremden Server: nicht in den Systemprompt.
         if server.tools_cache is None:
@@ -1834,12 +1880,14 @@ def server_toolbox(
     tenant_id: int | None,
     company_id: int | None,
     user: dict | None,
+    required: tuple[str, ...] = (),
 ) -> ExternalTools:
     """Werkzeuge eines einzelnen Servers für einen fachlichen Abruf ohne KI.
 
     Gilt wie im Chat: aktiver Server des Mandanten, wirksamer Zugang des Benutzers
     (zentral oder persönlich), nur freigegebene Werkzeuge. Fehlt etwas, wirft die
     Funktion :class:`McpConnectionError` mit dem Hinweis, der sonst im Chat erschiene.
+    Fehlen ``required``-Werkzeuge in der gespeicherten Liste, wird sie einmal neu abgerufen.
     """
     with session_factory() as session:
         server = session.get(McpServer, server_id)
@@ -1849,7 +1897,7 @@ def server_toolbox(
             or (server.tenant_id is not None and server.tenant_id != tenant_id)
         ):
             raise McpConnectionError("Der MCP-Server ist nicht (mehr) verfügbar.")
-        handle, note = _server_handle(session, server, user)
+        handle, note = _server_handle(session, server, user, required=required)
     if handle is None:
         raise McpConnectionError(note or f"{server.name} ist derzeit nicht nutzbar.")
     return ExternalTools(

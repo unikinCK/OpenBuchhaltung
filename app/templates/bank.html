@@ -573,11 +573,11 @@
       {% if mcp_bank_sources %}
         <ul>
           {% for source in mcp_bank_sources %}
-            <li><a href="{{ url_for('main.mcp_bank_sync_page', company_id=selected_company_id, server_id=source.id) }}">Umsätze von {{ source.name }} abrufen</a></li>
+            <li><a href="{{ url_for('main.mcp_bank_sync_page', company_id=selected_company_id, server_id=source.id) }}">Umsätze von {{ source.name }} abrufen</a>{% if mcp_bank_hints.get(source.id) %}<p class="callout callout-warning">{{ mcp_bank_hints[source.id] }}</p>{% endif %}</li>
           {% endfor %}
         </ul>
       {% else %}
-        <p class="muted">Kein MCP-Server mit Umsatzabruf eingerichtet (Verwaltung → MCP-Server, z. B. <code>https://app.finom.co/mcp</code>).</p>
+        <p class="muted">Kein MCP-Server mit Umsatzabruf eingerichtet (Verwaltung → MCP-Server, z. B. <code>https://app.finom.co/mcp</code>). Ist er schon angelegt, dort einmal „Werkzeuge abrufen“.</p>
       {% endif %}
 
       <h3 class="form-section-title" style="margin-top:1.5rem;">Open Banking (PSD2)</h3>

@@ -13,7 +13,7 @@
     <p class="muted">{{ company.name }} · Umsätze kommen direkt vom MCP-Server der Bank (z. B. Finom), mit deinem Zugang aus den <a href="{{ url_for('main.obi_connections_page') }}">Obi-Verbindungen</a>. Die KI ist daran nicht beteiligt; übernommen werden nur abgeschlossene Umsätze, bereits importierte (gleiche Transaktions-ID) fallen heraus.</p>
 
     {% if not servers %}
-      <p>Kein MCP-Server mit Umsatzabruf eingerichtet. Ein Administrator legt ihn unter <a href="{{ url_for('main.mcp_servers_page') }}">Verwaltung → MCP-Server</a> an (z. B. Finom: <code>https://app.finom.co/mcp</code>).</p>
+      <p>Kein MCP-Server mit Umsatzabruf eingerichtet. Ein Administrator legt ihn unter <a href="{{ url_for('main.mcp_servers_page') }}">Verwaltung → MCP-Server</a> an (z. B. Finom: <code>https://app.finom.co/mcp</code>). Ist er schon angelegt, dort einmal „Werkzeuge abrufen“ und die Freigabe für Obi prüfen.</p>
     {% else %}
       {% if servers | length > 1 %}
         <form method="get" action="{{ url_for('main.mcp_bank_sync_page') }}" class="inline-form">
@@ -30,7 +30,7 @@
 
       {% if error %}
         <p class="error">{{ error }}</p>
-        <p class="hint">Fehlt die Anmeldung, unter <a href="{{ url_for('main.obi_connections_page') }}">Obi-Verbindungen</a> bei {{ server.name }} anmelden.</p>
+        <p class="hint">Fehlt die Anmeldung, unter <a href="{{ url_for('main.obi_connections_page') }}">Obi-Verbindungen</a> bei {{ server.name }} anmelden. Fehlen Werkzeuge, kann ein Administrator die Liste unter <a href="{{ url_for('main.mcp_servers_page') }}">Verwaltung → MCP-Server</a> mit „Werkzeuge abrufen“ erneuern.</p>
       {% endif %}
 
       {% if wallets %}

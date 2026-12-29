@@ -15,8 +15,16 @@ from test_mcp_bank_sync import (  # noqa: F401 – bank_app ist eine Fixture
     FakeFinom,
     _tx,
     bank_app,
+    cached_names,
+    list_calls,
+    live_bank,
 )
-from test_mcp_connections import _auth, _login
+from test_mcp_connections import (  # noqa: F401 – fake_mcp ist eine Fixture
+    _auth,
+    _login,
+    _user_id,
+    fake_mcp,
+)
 
 from app import create_app
 from app.auth import ROLE_BUCHHALTER, hash_password
@@ -424,6 +432,76 @@ def test_mcp_wallet_is_checked_and_synced_with_the_enabling_user(factory, seeded
         session.commit()
     runs = run_bank_auto_syncs(factory, config=CONFIG, now=NOW)
     assert runs[0].status == STATUS_ERROR and "deaktiviert" in runs[0].message
+
+
+def _live_auto_sync(app, ids, username="anna") -> int:
+    with app.extensions["db_session_factory"]() as session:
+        entry = BankAutoSync(
+            tenant_id=app.config["_TEST_TENANT_ID"], company_id=ids["company"], source="mcp",
+            mcp_server_id=ids["server"], mcp_wallet_id=WALLET["id"], mcp_wallet_name="Hauptkonto",
+            bank_account_id=ids["bank"], user_id=_user_id(app, username), created_by=username,
+            is_active=True,
+        )
+        session.add(entry)
+        session.commit()
+        return entry.id
+
+
+def _run_live(app):
+    with app.app_context():
+        (run,) = run_bank_auto_syncs(
+            app.extensions["db_session_factory"], config=CONFIG, now=NOW, only_due=True
+        )
+    return run
+
+
+@pytest.mark.parametrize(("scope", "logins"), [("global", ("admin",)), ("user", ("anna",))])
+def test_daily_run_repairs_an_incomplete_tool_list(
+    tmp_path, fake_mcp, scope, logins  # noqa: F811
+):
+    app, ids = live_bank(tmp_path, fake_mcp, scope=scope, users=logins)
+    entry_id = _live_auto_sync(app, ids)
+    run = _run_live(app)
+    assert (run.status, run.imported) == (STATUS_OK, 1), run.message
+    assert list_calls(fake_mcp) == 1
+    # Ein persönlicher Zugang ohne Administratorrecht legt die gemeinsame Liste nicht fest.
+    assert len(cached_names(app, ids["server"])) == (2 if scope == "global" else 1)
+    assert _entry(app.extensions["db_session_factory"], entry_id).last_status == STATUS_OK
+
+
+def test_daily_run_reports_a_list_that_stays_incomplete_and_recovers_later(
+    tmp_path, fake_mcp  # noqa: F811
+):
+    app, ids = live_bank(tmp_path, fake_mcp, users=("admin",))
+    _live_auto_sync(app, ids)
+    fake_mcp.state["tools"] = FINOM_TOOLS[:1]
+    run = _run_live(app)
+    assert run.status == STATUS_ERROR and "gerade neu abgerufen" in run.message
+    assert list_calls(fake_mcp) == 1
+
+    # Am nächsten Tag liefert der Server wieder alles: Der Abruf läuft ohne Zutun.
+    fake_mcp.state["tools"] = FINOM_TOOLS
+    with app.app_context():
+        (run,) = run_bank_auto_syncs(
+            app.extensions["db_session_factory"],
+            config=CONFIG, now=NOW + timedelta(days=1), only_due=True,
+        )
+    assert run.status == STATUS_OK, run.message
+
+
+def test_daily_run_without_login_or_release_does_not_refresh(tmp_path, fake_mcp):  # noqa: F811
+    app, ids = live_bank(tmp_path, fake_mcp, scope="user")
+    _live_auto_sync(app, ids)
+    run = _run_live(app)
+    assert run.status == STATUS_ERROR and "nicht angemeldet" in run.message
+
+    with app.extensions["db_session_factory"]() as session:
+        session.get(McpServer, ids["server"]).allowed_tools = ["transactions__listWallets"]
+        session.execute(select(BankAutoSync)).scalar_one().last_run_at = None
+        session.commit()
+    run = _run_live(app)
+    assert run.status == STATUS_ERROR and "nicht für Obi freigegeben" in run.message
+    assert fake_mcp.state["requests"] == []
 
 
 # ---------------------------------------------------------------------------

@@ -60,7 +60,7 @@ from app.services.fints_sync import (
     submit_fints_tan,
 )
 from app.services.journal_entries import JournalEntryCreationError, parse_decimal
-from app.services.mcp_bank_sync import bank_sync_servers
+from app.services.mcp_bank_sync import bank_sync_servers, incomplete_tools_hint
 from app.services.open_banking import (
     connection_status,
     list_open_banking_connections,
@@ -356,6 +356,7 @@ def bank_page():
         open_banking_configured=open_banking_configured(current_app.config),
         open_banking_status=connection_status,
         mcp_bank_sources=mcp_bank_sources,
+        mcp_bank_hints={item.id: incomplete_tools_hint(item) for item in mcp_bank_sources},
         auto_syncs=auto_syncs,
         auto_sync_by_fints={
             item["fints_connection_id"]: item for item in auto_syncs if item["fints_connection_id"]

@@ -5323,7 +5323,10 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Listet die MCP-Server, über die sich Bankumsätze der Gesellschaft ohne KI "
             "abrufen lassen (derzeit Finom). Danach list_mcp_bank_wallets und "
-            "sync_mcp_bank_transactions."
+            "sync_mcp_bank_transactions. tools_complete false: Der gespeicherten "
+            "Werkzeugliste des Servers fehlen Werkzeuge (hint); der nächste Abruf, etwa "
+            "list_mcp_bank_wallets, holt sie einmal neu. Hilft das nicht, kann ein "
+            "Administrator refresh_mcp_server_tools aufrufen."
         ),
         input_schema={
             "type": "object",

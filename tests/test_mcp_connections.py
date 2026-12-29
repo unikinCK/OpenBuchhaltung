@@ -97,6 +97,10 @@ def _initial_state() -> dict:
         "prm_resource": None,
         "as_issuer": None,
         "iss_supported": False,
+        # Eigene Werkzeugliste (eine Seite) samt Antworten statt FAKE_TOOLS
+        "tools": None,
+        "tool_handler": None,
+        "fail_tools_list": False,
     }
 
 
@@ -260,6 +264,10 @@ class _FakeHandler(BaseHTTPRequestHandler):
                 "serverInfo": {"name": "fake-dms", "version": "1.2"},
                 "instructions": "Erst suchen, dann verschieben.",
             }
+        elif method == "tools/list" and state["fail_tools_list"]:
+            return self._send(500, {"error": "kaputt"})
+        elif method == "tools/list" and state["tools"] is not None:
+            result = {"tools": state["tools"]}
         elif method == "tools/list":
             cursor = (message.get("params") or {}).get("cursor")
             if cursor:
@@ -281,6 +289,13 @@ class _FakeHandler(BaseHTTPRequestHandler):
                 ],
                 "isError": False,
             }
+            if state["tool_handler"]:
+                answer = state["tool_handler"](params["name"], params.get("arguments") or {})
+                result = {
+                    "content": answer.content,
+                    "structuredContent": answer.structured_content,
+                    "isError": answer.is_error,
+                }
         else:
             return self._send(
                 200,

@@ -798,7 +798,11 @@ im Finom-CSV-Export, bereits importierte fallen heraus. Ohne Datum beginnt der A
 7 Tage vor dem Ende des letzten Abrufs, nie vor dem Tag nach dem letzten Umsatz ohne
 UUID-Referenz (z. B. aus einem älteren CSV-Import); beim ersten Abruf ab dem Tag nach
 dem letzten vorhandenen Umsatz, sonst 90 Tage zurück. Die
-Wallet merkt sich der Abruf je Bankkonto. Als Bank-Sachkonto schlägt er das Konto zur
+Wallet merkt sich der Abruf je Bankkonto. Fehlen die beiden Werkzeuge in der gespeicherten
+Werkzeugliste des Servers (etwa weil er sie einmal unvollständig lieferte), ruft der Hand-
+oder Tagesabruf die Liste mit dem Zugang des Benutzers einmal neu ab. Gespeichert wird sie nur
+bei zentralem Zugang oder durch Administratoren, sonst gilt sie nur für diesen Abruf. Nicht für
+Obi freigegebene Werkzeuge bleiben gesperrt. Als Bank-Sachkonto schlägt er das Konto zur
 IBAN der Wallet vor (FinTS- oder Open-Banking-Zugang mit dieser IBAN, sonst ein
 Bankkonto mit der IBAN im Namen), erst danach das zuletzt gewählte oder das
 Standard-Bankkonto. Stehen neue Umsätze mit gleichem Datum, Betrag und Text schon auf
@@ -2085,7 +2089,7 @@ Bank & FinTS:
 - `POST /api/v1/open-banking-connections/<id>/authorize` — liefert `authorization_url` für die Bank-Zustimmung
 - `POST /api/v1/open-banking/complete` — Zustimmung mit `redirect_url` bzw. `code`/`state` abschließen
 - `POST /api/v1/open-banking-connections/<id>/sync` — gebuchte Umsätze per PSD2 abrufen
-- `GET /api/v1/mcp-bank-sources?company_id=…` — MCP-Server mit Umsatzabruf (z. B. Finom)
+- `GET /api/v1/mcp-bank-sources?company_id=…` — MCP-Server mit Umsatzabruf (z. B. Finom); `tools_complete: false` mit `hint`, wenn die gespeicherte Werkzeugliste unvollständig ist
 - `GET /api/v1/mcp-servers/<id>/bank-wallets?company_id=…[&bank_account_id=…]` — Wallets beim Anbieter, mit Bankkonto zusätzlich Wallet- und Zeitraumvorschlag
 - `GET /api/v1/bank-accounts/<id>/mcp-sync/preview?server_id=…[&wallet_id&from_date&to_date]` — neue Umsätze anzeigen, ohne zu schreiben
 - `POST /api/v1/bank-accounts/<id>/mcp-sync` — Umsätze über den Bank-MCP-Server abrufen und importieren
