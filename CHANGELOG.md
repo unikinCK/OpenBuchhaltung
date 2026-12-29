@@ -29,6 +29,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   `/fixed-assets/<id>/tax-value-change`, MCP `set_fixed_asset_tax_value_change`).
 - **Neu:** Die planmäßige Abschreibung nimmt ein Buchungsdatum an (`depreciation_date`), um sie nach einem Storno in einem
   späteren Jahr nachzuholen.
+- **Neu:** Assistent, der vorhandene Anlagegüter auf getrennte Handels- und Steuerbilanz umstellt (Anlagen → „Auf zwei
+  Bilanzen umstellen“, REST `/fixed-assets/conversion` und `/fixed-assets/conversion/preview`, MCP
+  `list_fixed_asset_conversions`, `preview_fixed_asset_conversion`, `convert_fixed_assets`). Die Vorschau liefert eine
+  Prüfsumme; ausgeführt wird nur, was sie gezeigt hat, alles oder nichts. Der steuerliche Buchwert bleibt auf den Cent
+  gleich, abgeschlossene Jahre bleiben unberührt.
+- **Behoben:** Steht unter der üblichen Nummer für Zuschreibung, Sonderabschreibung oder Kürzung nach § 7g EStG ein Konto
+  mit anderer Bezeichnung, wird es nicht mehr stillschweigend verwendet. Das Programm nennt es und verlangt die Kontonummer.
 - **Migration 0084:** Tabellen `asset_tax_valuation`, `asset_tax_movement` und `tax_adjustment_asset`.
 - **Migration 0085:** Tabellen `asset_tax_value_change` und `depreciation_reversal`.
 

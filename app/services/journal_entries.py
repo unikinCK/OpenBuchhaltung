@@ -1069,6 +1069,18 @@ def _next_posting_number(*, session: Session, fiscal_year: FiscalYear) -> str:
     Transaktion sie gleichzeitig an, gewinnt der UNIQUE-Constraint und die
     Zeile wird erneut gesperrt gelesen.
     """
+    sequence = lock_posting_numbers(session, fiscal_year)
+    sequence.last_number += 1
+    session.flush()
+    return f"{posting_number_prefix(fiscal_year)}-{sequence.last_number:04d}"
+
+
+def lock_posting_numbers(session: Session, fiscal_year: FiscalYear) -> PostingNumberSequence:
+    """Sperrt den Nummernkreis des Geschäftsjahres.
+
+    Wer in einer Transaktion mehrmals bucht oder vorher anderes ins Audit-Log schreibt, ruft das
+    zuerst auf: Jede Buchung sperrt erst den Nummernkreis und dann das Audit-Log.
+    """
     prefix = posting_number_prefix(fiscal_year)
     sequence_stmt = (
         select(PostingNumberSequence)
@@ -1090,9 +1102,7 @@ def _next_posting_number(*, session: Session, fiscal_year: FiscalYear) -> str:
                 session.add(sequence)
         except IntegrityError:
             sequence = session.execute(sequence_stmt).scalar_one()
-    sequence.last_number += 1
-    session.flush()
-    return f"{prefix}-{sequence.last_number:04d}"
+    return sequence
 
 
 def _is_posting_number_conflict(exc: IntegrityError) -> bool:

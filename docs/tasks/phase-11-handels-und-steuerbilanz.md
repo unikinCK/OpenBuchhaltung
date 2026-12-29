@@ -185,6 +185,20 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Tests:** Gut A mit Behelfsbuchung: vorher 2.700,00 € in der gemeinsamen Bilanz, nachher 5.700,00 € Handels- und
   2.700,00 € Steuerbilanz; B, C; Abbruch mitten im Ablauf hinterlässt nichts; zweiter Aufruf ändert nichts.
 - **Fertig, wenn:** der Ablauf auf einer Kopie echter Daten geprobt ist und die steuerlichen Summen gleich bleiben.
+- **Offen:** Die Probe auf einer Kopie echter Daten steht noch aus; geprüft ist bisher nur mit erfundenen Daten. Sie muss
+  vor der ersten echten Umstellung stattfinden.
+- **Umgesetzt mit diesen Festlegungen:**
+  - Schnittstellen: Anlagen → „Auf zwei Bilanzen umstellen“; `/api/v1/fixed-assets/conversion` und `/preview`; MCP
+    `list_fixed_asset_conversions`, `preview_fixed_asset_conversion`, `convert_fixed_assets`.
+  - Die Vorschau führt den ganzen Ablauf aus und nimmt ihn zurück. Die Prüfsumme umfasst Angaben, bisherige Buchungen und
+    Ergebnis, aber keine neuen Buchungsnummern: Andere Buchungen dazwischen stören nicht.
+  - Mehrere Güter stehen in einer Transaktion. Der Buchwert wird am Ende jedes gebuchten Jahres verglichen.
+  - Verfahren (linear oder degressiv) und Nutzungsdauer der Handelsbilanz gibt immer der Benutzer an.
+  - Storniert wird am Tag der Buchung, auch wenn sie noch nicht festgeschrieben ist. Ist die Periode gesperrt, bricht der
+    Ablauf ab.
+  - Eine außerplanmäßige Abschreibung wird nur nach Bestätigung zur Sonderabschreibung. Echte Wertminderungen, Leistungs-AfA
+    und Abschreibung von Hand stellt der Assistent nicht um.
+  - Ein vorhandenes Konto für § 7g EStG oder Zuschreibung wird nur bei passender Bezeichnung automatisch verwendet.
 
 ### PR 7 – KSt, GewSt und Steuerrückstellung
 - **Umfang:** eine Quelle für das steuerliche Ergebnis; Vorschlag, Berechnung und Schätzung lesen sie; abweichende Eingabe
