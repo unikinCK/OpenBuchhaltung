@@ -8,6 +8,14 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Projekt-Webseite auf aktuellem Stand
+- **Geändert:** Die Webseite beschreibt jetzt die Abgabe über ELSTER samt E-Bilanz, Körperschaft- und Gewerbesteuer,
+  Post vom Finanzamt, Steuerbuch, Lohnsteuer nach amtlichem Programmablaufplan, Zahlungsavise, täglichen Bankabruf,
+  Konsolidierung, Firmenwissen und externe MCP-Server. Projektstand und Roadmap sind nachgezogen.
+- **Behoben:** Überholte Aussagen zur Istversteuerung, zur Speicherung der FinTS-PIN und zur Zahl der MCP-Tools und Tests.
+- **Neu:** Aktuelle Aufnahmen der Oberfläche, dazu eine Ansicht der E-Bilanz. Quellcode und README sind wieder verlinkt, da
+  das Repository öffentlich ist.
+
 ### Steuerliche Werte je Anlagegut (ADR-016)
 - **Neu:** Anlagegüter können in der Steuerbilanz anders abgeschrieben werden als in der Handelsbilanz, auch mit
   Sonderabschreibung und Kürzung nach § 7g EStG (Anlagen → „Steuerrecht“, REST `/fixed-assets/<id>/tax-valuation`, MCP
