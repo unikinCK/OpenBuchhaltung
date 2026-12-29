@@ -22,7 +22,7 @@
 
 {% block content %}
   {% set valuation = stored.valuation %}
-  {% set closed = asset.status in ("disposed", "cancelled") %}
+  {% set closed = asset.status == "cancelled" or (asset.status == "disposed" and not valuation) %}
   <div class="page-header">
     <div>
       <h1 class="page-title">Steuerrecht: {{ asset.asset_number }} {{ asset.name }}</h1>
@@ -52,19 +52,26 @@
         <br />Begründung: {{ detail.valuation.reason }}
       {% endif %}
     </p>
+    {% if stored.disposal %}
+      <p>Abgegangen am {{ stored.disposal.disposal_date | datum }}. Restbuchwert in der Handelsbilanz {{ stored.disposal.commercial_residual_value | betrag }} €{% if stored.disposal.tax_residual_value is not none %}, in der Steuerbilanz {{ stored.disposal.tax_residual_value | betrag }} €{% endif %}.</p>
+      {% for warning in stored.disposal.warnings %}<p class="callout callout-warning">{{ warning }}</p>{% endfor %}
+    {% elif stored.seven_g_hold_until %}
+      <p class="muted">Haltefrist nach § 7g EStG: Das Gut muss bis zum {{ stored.seven_g_hold_until | datum }} im Betrieb bleiben.</p>
+    {% endif %}
     {% if asset.notes %}<p class="muted">Notiz am Anlagegut: {{ asset.notes }}</p>{% endif %}
     {% if detail.accounts_to_create %}
-      <p class="callout callout-warning">Diese Aufwandskonten fehlen und werden beim Speichern angelegt, wenn Sie es unten bei § 7g EStG bestätigen: {% for item in detail.accounts_to_create %}{{ item.code }} {{ item.name }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
+      <p class="callout callout-warning">Diese Konten fehlen und werden beim Speichern angelegt, wenn Sie es unten bestätigen: {% for item in detail.accounts_to_create %}{{ item.code }} {{ item.name }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
     {% endif %}
 
     {% if detail.schedule %}
+      {% set with_other = detail.schedule | selectattr("other_label") | list %}
       <div class="table-scroll" id="plan">
         <table class="data" data-no-sort>
           <thead>
             <tr>
               <th rowspan="2">Jahr</th>
               <th colspan="2" class="num">Handelsbilanz</th>
-              <th colspan="4" class="num">Steuerbilanz</th>
+              <th colspan="{{ 5 if with_other else 4 }}" class="num">Steuerbilanz</th>
               <th rowspan="2" class="num">Ergebnis&shy;unterschied</th>
               <th rowspan="2">Steuerlich</th>
             </tr>
@@ -74,6 +81,7 @@
               <th class="num">AfA</th>
               <th class="num">§ 7g Abs. 5</th>
               <th class="num">§ 7g Abs. 2</th>
+              {% if with_other %}<th class="num" title="Abgang, Abwertung und Zuschreibung (Minus = Wert steigt)">Sonstiges</th>{% endif %}
               <th class="num">Wert</th>
             </tr>
           </thead>
@@ -86,15 +94,16 @@
                 <td class="num">{{ row.planned | betrag }}</td>
                 <td class="num">{% if row.special %}{{ row.special | betrag }}{% endif %}</td>
                 <td class="num">{% if row.cost_reduction %}{{ row.cost_reduction | betrag }}{% endif %}</td>
+                {% if with_other %}<td class="num">{% if row.other_label %}{{ row.other | betrag }}{% endif %}</td>{% endif %}
                 <td class="num">{{ row.tax_book_value | betrag }}</td>
                 <td class="num">{% if row.result_effect %}{{ row.result_effect | betrag }}{% endif %}</td>
-                <td>{% if row.is_booked and row.is_current %}gebucht{% elif row.is_booked %}<strong>veraltet</strong>{% else %}<span class="muted">Plan</span>{% endif %}{% if row.note %} <span class="muted small">{{ row.note }}</span>{% endif %}</td>
+                <td>{% if row.is_booked and row.is_current %}gebucht{% elif row.is_booked %}<strong>veraltet</strong>{% else %}<span class="muted">Plan</span>{% endif %}{% if row.other_label or row.note %} <span class="muted small">{{ [row.other_label, row.note] | select | join("; ") }}</span>{% endif %}</td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
-      <p class="muted small">Ein positiver Ergebnisunterschied erhöht den steuerlichen Gewinn gegenüber der Handelsbilanz. Über die ganze Nutzungsdauer gleichen sich die Unterschiede aus.</p>
+      <p class="muted small">Ein positiver Ergebnisunterschied erhöht den steuerlichen Gewinn gegenüber der Handelsbilanz. Über die ganze Nutzungsdauer gleichen sich die Unterschiede aus.{% if stored.disposal %} Im Jahr des Abgangs enthält die AfA der Handelsbilanz auch den Restbuchwert.{% endif %}</p>
     {% endif %}
 
     {% if valuation and can_write and not is_preview and not closed and fiscal_years %}
@@ -195,6 +204,74 @@
     </section>
 
     {% if valuation %}
+      <section class="card" id="wertaenderung">
+        <h2>Abwertung oder Zuschreibung</h2>
+        <p class="muted">Gilt nur für die Steuerbilanz, zum Ende des gewählten Jahres. Ab dem Folgejahr verteilt sich der Rest auf die verbleibende Nutzungsdauer.</p>
+        {% if stored.value_changes %}
+          <div class="table-scroll">
+            <table class="data" data-no-sort>
+              <thead><tr><th>Jahr</th><th>Art</th><th class="num">Betrag</th><th>Begründung</th><th></th></tr></thead>
+              <tbody>
+                {% for item in stored.value_changes %}
+                  <tr>
+                    <td>{{ item.year }}</td>
+                    <td>{{ item.label }} <span class="muted small">{{ item.legal_basis }}{% if item.account_code %}, Konto {{ item.account_code }}{% endif %}</span></td>
+                    <td class="num">{{ item.amount | betrag }}</td>
+                    <td>{{ item.reason }}</td>
+                    <td>
+                      <form method="post" action="{{ url_for('main.change_asset_tax_value_action', asset_id=asset.id) }}" data-confirm="{{ item.label }} {{ item.year }} entfernen?">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                        <input type="hidden" name="fiscal_year_id" value="{{ item.fiscal_year_id }}" />
+                        <input type="hidden" name="kind" value="{{ item.kind }}" />
+                        <button type="submit" name="action" value="remove" class="secondary btn-sm">Entfernen</button>
+                      </form>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+        <form method="post" action="{{ url_for('main.change_asset_tax_value_action', asset_id=asset.id) }}" style="margin-top:1rem;">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <datalist id="income-accounts">
+            {% for code, name in income_accounts %}<option value="{{ code }}">{{ code }} {{ name }}</option>{% endfor %}
+          </datalist>
+          <div class="form-grid">
+            <div class="field">
+              <label for="change-year">Wirtschaftsjahr</label>
+              <select id="change-year" name="fiscal_year_id" required>
+                {% for item in fiscal_years | reverse %}<option value="{{ item.id }}"{% if change.fiscal_year_id == item.id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="change-kind">Art</label>
+              <select id="change-kind" name="kind" required>
+                {% for key, label in change_kinds.items() %}<option value="{{ key }}"{% if change.kind == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="change-amount">Betrag (€)</label>
+              <input id="change-amount" name="amount" inputmode="decimal" value="{{ change.amount or '' }}" placeholder="0,00" required />
+            </div>
+            <div class="field">
+              <label for="change-account">Ertragskonto Zuschreibung</label>
+              <input id="change-account" name="account_code" list="income-accounts" value="{{ change.account_code or '' }}" placeholder="leer = automatisch" autocomplete="off" />
+            </div>
+            <div class="field field-wide">
+              <label for="change-reason">Begründung</label>
+              <textarea id="change-reason" name="reason" rows="2" required maxlength="4000">{{ change.reason or "" }}</textarea>
+            </div>
+          </div>
+          <p><label class="check"><input type="checkbox" name="permanent_confirmed" value="1"{% if change.permanent_confirmed %} checked{% endif %} /> Die Wertminderung ist voraussichtlich dauernd (nötig beim niedrigeren Teilwert).</label></p>
+          <p><label class="check"><input type="checkbox" name="create_accounts" value="1"{% if change.create_accounts %} checked{% endif %} /> Fehlendes Ertragskonto für die Zuschreibung beim Speichern anlegen.</label></p>
+          <div class="form-actions">
+            <button type="submit" name="action" value="preview" class="secondary">Vorschau rechnen</button>
+            <button type="submit" name="action" value="save">Speichern</button>
+          </div>
+        </form>
+      </section>
+
       <details class="card">
         <summary>Steuerliche Werte entfernen</summary>
         <p>Danach gilt der handelsrechtliche Wert auch steuerlich. Die gebildeten Sätze im Steuerbuch werden mit gelöscht; der Inhalt bleibt im Audit-Log.</p>

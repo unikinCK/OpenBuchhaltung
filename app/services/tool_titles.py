@@ -270,6 +270,7 @@ TOOL_TITLES: dict[str, str] = {
     "set_fixed_asset_tax_valuation": "Steuerliche Werte eines Anlageguts erfassen",
     "get_fixed_asset_tax_schedule": "Steuerlichen Abschreibungsplan abrufen",
     "delete_fixed_asset_tax_valuation": "Steuerliche Werte eines Anlageguts entfernen",
+    "set_fixed_asset_tax_value_change": "Steuerliche Wertänderung erfassen",
     "post_tax_depreciation": "Steuerliche Abschreibung buchen",
     "get_tax_asset_register": "Verzeichnis steuerlicher Werte abrufen",
     "get_tax_office_message_options": "Arten von Finanzamtsnachrichten anzeigen",
@@ -330,6 +331,7 @@ TOOL_TITLES: dict[str, str] = {
     "post_depreciation": "Abschreibung buchen",
     "record_fixed_asset_impairment": "Außerplanmäßige Abschreibung buchen",
     "dispose_fixed_asset": "Anlagenabgang buchen",
+    "reverse_fixed_asset_disposal": "Anlagenabgang rückgängig machen",
     "update_fixed_asset": "Anlagegut ändern",
     "cancel_fixed_asset": "Anlagegut stornieren",
     # Steuercodes

@@ -20,8 +20,17 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   (REST `/tax-ledger/asset-register`, MCP `get_tax_asset_register`).
 - **Geändert:** Von Hand erfasste Sätze auf Konten der Anlagenbuchhaltung verlangen das betroffene Anlagegut oder die
   Bestätigung, dass keines betroffen ist, damit kein Unterschied doppelt zählt.
-- **Noch gesperrt:** Abgang und Storno von Gütern mit eigenen steuerlichen Werten.
+- **Neu:** Der Abgang eines solchen Guts bucht in beiden Bilanzen die Abschreibung bis zum Abgangsmonat und den eigenen
+  Restbuchwert aus. Er warnt, wenn § 7g EStG genutzt ist und das Gut vor Ende des Folgejahres abgeht.
+- **Neu:** Ein Abgang lässt sich zurücknehmen (REST `/fixed-assets/<id>/reverse-disposal`, MCP
+  `reverse_fixed_asset_disposal`), auch wenn kein Restbuchwert gebucht war. Storno von Abschreibung und Abgang nimmt den
+  Satz im Steuerbuch mit zurück; frühere Jahre bleiben stehen.
+- **Neu:** Außergewöhnliche Abnutzung, niedrigerer Teilwert und Zuschreibung für die Steuerbilanz (REST
+  `/fixed-assets/<id>/tax-value-change`, MCP `set_fixed_asset_tax_value_change`).
+- **Neu:** Die planmäßige Abschreibung nimmt ein Buchungsdatum an (`depreciation_date`), um sie nach einem Storno in einem
+  späteren Jahr nachzuholen.
 - **Migration 0084:** Tabellen `asset_tax_valuation`, `asset_tax_movement` und `tax_adjustment_asset`.
+- **Migration 0085:** Tabellen `asset_tax_value_change` und `depreciation_reversal`.
 
 ### Bank-MCP-Abruf: unvollständige Werkzeugliste
 - **Behoben:** Lieferte der MCP-Server der Bank seine Werkzeugliste einmal unvollständig, scheiterte der tägliche Abruf, bis

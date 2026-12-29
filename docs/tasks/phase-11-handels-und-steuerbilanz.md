@@ -134,7 +134,7 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
   Abs. 6 EStG (Gewinngrenze im Vorjahr, fast ausschließlich betriebliche Nutzung); GWG und Sammelposten steuerlich
   einheitlich je Jahr; Konten für Sonderabschreibung finden oder nach Vorschau anlegen; Verzeichnis nach § 5 Abs. 1 Satz 2
   und § 7a Abs. 8 EStG.
-- **Bis PR 5 gesperrt:** Abgang und Storno bei Gütern mit steuerlicher Bewertung.
+- **Bis PR 5 gesperrt:** Abgang und Storno bei Gütern mit steuerlicher Bewertung (seit PR 5 möglich).
 - **Doppelzählung:** Handerfasste Sätze auf Konten der Anlagenbuchhaltung nennen das Anlagegut oder bestätigen, dass keines
   betroffen ist; bei Gütern mit steuerlicher Bewertung sind sie gesperrt.
 - **Migration 0084:** `asset_tax_valuation`, `asset_tax_movement`, `tax_adjustment_asset`.
@@ -148,10 +148,27 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Umfang:** Abgang mit zwei Restbuchwerten; Storno im Hauptbuch nimmt den offenen Satz im Steuerbuch zurück oder verlangt
   bei festgeschriebenem Steuerbuch einen Gegensatz; Warnung beim Abgang im Jahr nach der Anschaffung, wenn § 7g genutzt
   wurde; außergewöhnliche Abnutzung, Teilwert und Zuschreibung als erfasste Bewegung.
-- **Migration:** voraussichtlich keine.
+- **Migration 0085:** `asset_tax_value_change` (erfasste Wertänderungen), `depreciation_reversal` (stornierte
+  Abschreibungen und Abgänge); Bewegungsart `disposal_reversal`.
+- **Schnittstellen:** Anlagen → Abgang, „Zurücknehmen“ und „Steuerrecht“; `/api/v1/fixed-assets/<id>/disposal`,
+  `/reverse-disposal`, `/tax-value-change`; MCP `dispose_fixed_asset`, `reverse_fixed_asset_disposal`,
+  `set_fixed_asset_tax_value_change`.
 - **Tests:** Verschrottung von B 2028 (1.000,00 € Restbuchwert nur handelsrechtlich); Verkauf von A in jedem Jahr; Storno
   der AfA und des Abgangs in offenen und geschlossenen Jahren; Sperrreihenfolge auf PostgreSQL.
 - **Fertig, wenn:** nach jedem Abgang der Unterschied des Guts null ist.
+- **Umgesetzt mit diesen Festlegungen:**
+  - Der Abgang bucht bei Gütern mit steuerlichen Werten in beiden Bilanzen die AfA bis einschließlich des Abgangsmonats,
+    sofern die Jahres-AfA noch nicht gebucht ist, und den Restbuchwert; im Hauptbuch steht beides in einer Buchung.
+    Andere Güter verhalten sich wie bisher.
+  - Ein Storno wirkt in dem Jahr, in dem er gebucht wird. Liegt es nach dem Jahr der Buchung, bleibt der alte Satz stehen
+    und die Umkehr entsteht im Stornojahr. Das ist der Gegensatz, der auch für ein festgeschriebenes Steuerbuch (PR 9)
+    genügt.
+  - Ausnahme von „Unterschied null“: Der steuerliche Sammelposten läuft nach dem Abgang bis zum fünften Jahr weiter
+    (§ 6 Abs. 2a Satz 3 EStG).
+  - Nach Abwertung oder Zuschreibung verteilt der Plan ab dem Folgejahr den Restwert auf die Restnutzungsdauer; degressiv
+    gilt der Satz auf den neuen Buchwert. Für bewegliche Güter regelt das Gesetz das nicht ausdrücklich (Frage 9).
+  - § 7g EStG: Das Programm warnt beim Abgang bis zum Ende des Folgejahres und hält die steuerlichen Werte änderbar. Die
+    Folgen für das Anschaffungsjahr zieht es nicht selbst.
 
 ### PR 6 – Bestehende Anlagen geführt umstellen
 - **Umfang:** Vorschau je Anlagegut, dann in **einer** Transaktion:
@@ -193,7 +210,7 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Umfang:** Steuerbuch festschreiben (Hash je Satz, danach nur Storno); Integritätsprüfung; Checkliste in der
   Reihenfolge oben; Wiederöffnen eines Jahres nur ohne verbindliche Abgabe; Aufhebung der Sendesperre für vollständig
   abgestimmte Jahre; Verfahrensdokumentation und ADR-015 anpassen.
-- **Migration 0085:** Siegel, Zeitpunkt und Benutzer am Steuerbuch.
+- **Migration:** Siegel, Zeitpunkt und Benutzer am Steuerbuch.
 - **Tests:** verfälschte Zeile wird erkannt; kompletter Ablauf 2026 bis 2028 als Ende-zu-Ende-Test einschließlich Abschluss,
   E-Bilanz, KSt, GewSt und Prüferexport.
 - **Fertig, wenn:** die Generalprobe auf einer lokalen Kopie der Daten ohne Senden vollständig aufgeht.
@@ -245,3 +262,5 @@ neu aufgerollt.
 
 7. Darstellung des Abgangs, wenn die Restbuchwerte abweichen.
 8. Abzinsung und Ansatz der Rückstellungen, falls solche Fälle auftreten.
+9. AfA beweglicher Güter nach Teilwertabschreibung, außergewöhnlicher Abnutzung oder Zuschreibung: Gilt „Restwert durch
+   Restnutzungsdauer“ ab dem Folgejahr? § 11c Abs. 2 EStDV regelt nur Gebäude.

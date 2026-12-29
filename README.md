@@ -1808,8 +1808,23 @@ gesperrt, bis Sie die steuerliche Abschreibung neu buchen. Damit nichts doppelt 
 auf Konten der Anlagenbuchhaltung das betroffene Anlagegut (`fixed_asset_id`) oder die Bestätigung, dass keines betroffen
 ist (`no_fixed_asset`); bei Gütern mit eigenen steuerlichen Werten sind sie gesperrt.
 
-Noch nicht möglich: Abgang und Storno von Gütern mit eigenen steuerlichen Werten sowie eigene Werte für Güter, die vor dem
-ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen außerdem das Festschreiben des Steuerbuchs und die Übernahme in
+**Abgang:** Hat das Gut eigene steuerliche Werte, bucht der Abgang in beiden Bilanzen die Abschreibung bis einschließlich
+des Abgangsmonats und danach den jeweiligen Restbuchwert aus; danach ist der Unterschied null. Vorher müssen beide
+Abschreibungen der Vorjahre gebucht sein. Den Erlös buchen Sie wie bisher getrennt. Ist § 7g EStG genutzt und geht das Gut
+vor dem Ende des Folgejahres ab, warnt das Programm; die steuerlichen Werte lassen sich dann noch ändern. Einen
+Sammelposten mindert der Abgang steuerlich nicht, er ist bis zum fünften Jahr weiter zu buchen.
+
+**Storno:** Der Storno einer Abschreibung nimmt den Satz im Steuerbuch für das Jahr zurück, in dem er wirkt; danach beide
+Abschreibungen neu buchen. Frühere Jahre bleiben in beiden Bilanzen stehen. Für ein abgeschlossenes Jahr geben Sie bei der
+neuen Abschreibung ein Buchungsdatum im offenen Jahr an (`depreciation_date`). Ein Abgang lässt sich am Anlagegut
+zurücknehmen (REST `POST /api/v1/fixed-assets/<id>/reverse-disposal`, MCP `reverse_fixed_asset_disposal`).
+
+**Abwertung und Zuschreibung:** Außergewöhnliche Abnutzung, niedrigeren Teilwert und Zuschreibung erfassen Sie je Jahr mit
+Begründung unter „Steuerrecht“ (REST `POST /api/v1/fixed-assets/<id>/tax-value-change`, MCP
+`set_fixed_asset_tax_value_change`). Sie gelten nur für die Steuerbilanz. Ab dem Folgejahr verteilt das Programm den Rest
+auf die verbleibende Nutzungsdauer.
+
+Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen außerdem das Festschreiben des Steuerbuchs und die Übernahme in
 E-Bilanz und Steuererklärungen.
 
 ## Steuerkonto beim Finanzamt

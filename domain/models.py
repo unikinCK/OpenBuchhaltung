@@ -1472,6 +1472,9 @@ class FixedAsset(Base):
     profit_center: Mapped[ControllingUnit | None] = relationship(
         foreign_keys=[profit_center_id]
     )
+    depreciation_reversals: Mapped[list[DepreciationReversal]] = relationship(
+        cascade="all, delete-orphan", order_by="DepreciationReversal.id"
+    )
     depreciation_entries: Mapped[list[DepreciationEntry]] = relationship(
         back_populates="fixed_asset", cascade="all, delete-orphan"
     )
@@ -1519,6 +1522,50 @@ class DepreciationEntry(Base):
 
     fixed_asset: Mapped[FixedAsset] = relationship(back_populates="depreciation_entries")
     journal_entry: Mapped[JournalEntry | None] = relationship()
+
+
+class DepreciationReversal(Base):
+    """Zurückgenommene Abschreibungs- oder Abgangsbuchung eines Anlageguts.
+
+    Der Storno löscht die Zeile in ``depreciation_entry``, damit das Jahr neu gebucht werden kann.
+    Im Hauptbuch bleiben beide Buchungen stehen, jede in ihrem Jahr. Diese Zeile hält das fest;
+    das Steuerbuch braucht es, wenn der Storno in einem späteren Jahr wirkt (ADR-016).
+    """
+
+    __tablename__ = "depreciation_reversal"
+    __table_args__ = (
+        CheckConstraint("amount >= 0", name="ck_depreciation_reversal_amount"),
+        CheckConstraint(
+            "kind IN ('planmaessig', 'ausserplanmaessig', 'abgang')",
+            name="ck_depreciation_reversal_kind",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fixed_asset_id: Mapped[int] = mapped_column(
+        ForeignKey("fixed_asset.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Ohne Buchungen, wenn ein voll abgeschriebenes Gut abgegangen war (Betrag 0).
+    journal_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entry.id", ondelete="SET NULL")
+    )
+    reversal_journal_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entry.id", ondelete="SET NULL")
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    booked_on: Mapped[date] = mapped_column(Date, nullable=False)
+    reversed_on: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
 
 
 class VatReturn(Base):
@@ -2159,6 +2206,59 @@ class AssetTaxValuation(Base):
     movements: Mapped[list[AssetTaxMovement]] = relationship(
         back_populates="valuation", cascade="all, delete-orphan", order_by="AssetTaxMovement.id"
     )
+    value_changes: Mapped[list[AssetTaxValueChange]] = relationship(
+        back_populates="valuation", cascade="all, delete-orphan", order_by="AssetTaxValueChange.id"
+    )
+
+
+class AssetTaxValueChange(Base):
+    """Vom Benutzer erfasste steuerliche Abwertung oder Zuschreibung eines Anlageguts.
+
+    Der Rechenkern übernimmt sie in den Plan; gebucht wird sie als ``AssetTaxMovement``.
+    """
+
+    __tablename__ = "asset_tax_value_change"
+    __table_args__ = (
+        UniqueConstraint(
+            "valuation_id", "fiscal_year_id", "kind", name="uq_asset_tax_value_change_year_kind"
+        ),
+        CheckConstraint("amount > 0", name="ck_asset_tax_value_change_amount"),
+        CheckConstraint(
+            "kind IN ('extraordinary', 'lower_value', 'write_up')",
+            name="ck_asset_tax_value_change_kind",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    valuation_id: Mapped[int] = mapped_column(
+        ForeignKey("asset_tax_valuation.id", ondelete="CASCADE"), nullable=False
+    )
+    fiscal_year_id: Mapped[int] = mapped_column(
+        ForeignKey("fiscal_year.id", ondelete="RESTRICT"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    # Ertragskonto der Zuschreibung; Abwertungen stehen auf dem Abschreibungskonto des Guts.
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    valuation: Mapped[AssetTaxValuation] = relationship(back_populates="value_changes")
+    fiscal_year: Mapped[FiscalYear] = relationship()
+    account: Mapped[Account | None] = relationship()
 
 
 class AssetTaxMovement(Base):
@@ -2175,10 +2275,10 @@ class AssetTaxMovement(Base):
             "valuation_id", "fiscal_year_id", "kind", name="uq_asset_tax_movement_year_kind"
         ),
         CheckConstraint("amount >= 0", name="ck_asset_tax_movement_amount"),
-        # extraordinary bis disposal sind für Abgang, Teilwert und Zuschreibung vorgesehen.
+        # write_up und disposal_reversal erhöhen den Wert, alle anderen mindern ihn.
         CheckConstraint(
             "kind IN ('planned', 'special', 'cost_reduction', 'extraordinary', "
-            "'lower_value', 'write_up', 'disposal')",
+            "'lower_value', 'write_up', 'disposal', 'disposal_reversal')",
             name="ck_asset_tax_movement_kind",
         ),
     )
