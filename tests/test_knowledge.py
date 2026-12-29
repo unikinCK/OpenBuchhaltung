@@ -137,11 +137,35 @@ def test_search_finds_expected_sections():
         "Kreditkartenabrechnung Vorsteuer": "rechnungseingang-kontrolle/firmenkreditkarten",
         "Dublette Eingangsrechnung": "rechnungseingang-kontrolle/rechnungseingang-ablauf",
         "Widerspruch Richtlinie": "rechnungseingang-kontrolle/unternehmensunterlagen",
+        "Sonderabschreibung § 7g buchen": "anlagevermoegen-afa/investitionsabzugsbetrag",
+        "Smartphone als Kamera abschreiben": "anlagevermoegen-afa/digitale-wirtschaftsgueter",
     }
     for query, expected_prefix in expectations.items():
         hits = base.search(query)
         assert hits, query
         assert hits[0][0].id.startswith(expected_prefix), (query, [hit.id for hit, _ in hits])
+
+
+def test_special_depreciation_is_not_recommended_as_booking():
+    """ADR-016: § 7g gilt nur steuerlich, ein Jahr Nutzungsdauer ist kein Wahlrecht."""
+    base = load_knowledge_base([KNOWLEDGE_DIR])
+    sections = {section.id: section.text for section in base.sections}
+    special = next(
+        text
+        for key, text in sections.items()
+        if key.startswith("anlagevermoegen-afa/investitionsabzugsbetrag")
+    )
+    assert "nicht mit record_fixed_asset_impairment" in special
+    assert "Sonderabschreibungen als manuelle Buchung" not in special
+    assert "§ 7 Abs. 2 Satz 4 EStG" in special
+    digital = next(
+        text
+        for key, text in sections.items()
+        if key.startswith("anlagevermoegen-afa/digitale-wirtschaftsgueter")
+    )
+    assert "kein steuerliches Wahlrecht" in digital
+    assert "Nicht erfasst: Smartphones" not in digital
+    assert "nie als außerplanmäßige AfA buchen" in base.compact_text("skr03")
 
 
 def test_search_prefix_matches_compound_words():

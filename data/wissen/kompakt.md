@@ -30,9 +30,9 @@ Hinweis: Dieser Text steht vollständig im Systemprompt von Obi. Details, Paragr
 
 ## Anlagevermögen und AfA
 - Aktivierung bei Nutzung > 1 Jahr; AK = Kaufpreis + Nebenkosten − Minderungen, ohne abziehbare Vorsteuer. GWG ≤ 800 € netto: Sofortabschreibung (Verzeichnis ab 250 €); Sammelposten 250,01–1.000 € über 5 Jahre (Wahl je Jahr einheitlich). Grenzen seit 2018 unverändert.
-- Linear nach AfA-Tabelle, zeitanteilig nach Monaten (Pkw 6 J., Büromöbel 13, Smartphone 5, Werkzeuge 5, Maschinen 10–15; Computerhardware und Software 1 Jahr nach BMF 22.2.2022 → Sofortabzug). Gebäude 3 % (Betrieb; Wohnneubau ab 2023), 2 % Altbau.
+- Linear nach AfA-Tabelle, zeitanteilig nach Monaten (Pkw 6 J., Büromöbel 13, Smartphone 5, Werkzeuge 5, Maschinen 10–15; Computerhardware, Peripherie und Software steuerlich 1 Jahr nach BMF 22.2.2022, volle AfA im Kaufjahr; handelsrechtlich zählt die tatsächliche Nutzung). Gebäude 3 % (Betrieb; Wohnneubau ab 2023), 2 % Altbau.
 - Degressive AfA bis 30 % (max. 3-fach linear) für bewegliche Güter mit Anschaffung 1.7.2025–31.12.2027 („Investitionsbooster“); 1.4.–31.12.2024: 20 %; sonst keine. Wechsel zu linear erlaubt.
-- § 7g: Investitionsabzugsbetrag 50 % (Gewinn ≤ 200.000 €, 3 Jahre Investitionsfrist), Sonderabschreibung 40 % (Anschaffung ab 2024; 90 % betriebliche Nutzung). E-Fahrzeuge Kauf 1.7.2025–31.12.2027: 75 %/10/5/5/3/2 % (§ 7 Abs. 2a).
+- § 7g: Investitionsabzugsbetrag 50 % (Gewinn ≤ 200.000 €, 3 Jahre Investitionsfrist), Sonderabschreibung 40 % (Anschaffung ab 2024; 90 % betriebliche Nutzung), nur steuerlich, nie als außerplanmäßige AfA buchen. E-Fahrzeuge Kauf 1.7.2025–31.12.2027: 75 %/10/5/5/3/2 % (§ 7 Abs. 2a).
 - Firmenwagen: 1 % des Bruttolistenpreises monatlich plus 0,03 %/km Wohnung–Betrieb; Elektro 0,25 % bis Listenpreis 100.000 € (Anschaffung ab 1.7.2025; vorher 70.000 €), darüber 0,5 %; Hybrid 0,5 % (80 km Reichweite); Fahrtenbuch alternativ; unter 50 % betriebliche Nutzung keine 1 %-Regel.
 - Abgang: zeitanteilige AfA, Restbuchwert ausbuchen (2310/6895 bei Buchverlust, 2315/4855 bei Buchgewinn), Erlös mit 19 % (8820/4845 bei Buchgewinn, 8801/6885 bei Buchverlust); Entnahme zum Teilwert mit USt. OpenBuchhaltung: create_fixed_asset (linear/degressive/gwg/sammelposten/digital), post_depreciation, dispose_fixed_asset.
 
