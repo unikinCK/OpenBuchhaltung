@@ -26,6 +26,12 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Behoben:** Offene Posten, Belegbuchung, Anlagen, E-Rechnung und Konsolidierung nehmen Beträge auch als „1.234,56“ an.
 - **Behoben:** Ein unlesbarer Erlös beim Anlagenabgang wird abgelehnt, statt den Abgang ohne Erlös zu buchen.
 
+### Fachwissen: digitale Wirtschaftsgüter und Sonderabschreibung
+- **Behoben:** Obi rät nicht mehr dazu, eine Sonderabschreibung nach § 7g EStG als eigene oder außerplanmäßige Abschreibung
+  zu buchen. Sie gilt nur steuerlich; getrennte Werte für Handels- und Steuerbilanz folgen (ADR-016).
+- **Behoben:** Die einjährige Nutzungsdauer digitaler Wirtschaftsgüter ist als steuerliche Annahme beschrieben, nicht als
+  Wahlrecht und nicht als Regel für die Handelsbilanz. Bei Smartphones zählt der tatsächliche Einsatz.
+
 ### ELSTER: Nachrichten ans Finanzamt
 - **Neu:** Unter Steuern & Berichte → „Finanzamt schreiben“ stellen Sie Anträge auf Fristverlängerung, Anpassung der
   Vorauszahlungen und Verrechnungsstundung, legen Einspruch ein (auch mit Aussetzung der Vollziehung), nehmen ihn
