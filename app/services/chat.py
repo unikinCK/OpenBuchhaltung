@@ -31,7 +31,7 @@ import base64
 import json
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -110,6 +110,8 @@ CHAT_BLOCKED_TOOL_KEYWORDS = (
     "sepa",
     "push",
     "mcp_server",
+    # Agenten starten und freigeben Menschen; Obi soll sich nicht selbst beauftragen (ADR-017).
+    "agent",
 )
 # Bankdaten (Zahlungsempfänger) nie per Chat ändern: eine präparierte Rechnung
 # könnte sonst eine Lieferanten-IBAN umbiegen.
@@ -460,7 +462,7 @@ def chat_available_tools() -> list[ToolSpec]:
     return [tool for tool in TOOLS if not chat_tool_blocked(tool.name)]
 
 
-def _tool_definition(tool: ToolSpec) -> dict[str, Any]:
+def tool_definition(tool: ToolSpec) -> dict[str, Any]:
     description = tool.description
     if chat_tool_requires_confirmation(tool.name):
         description = (
@@ -506,7 +508,7 @@ def chat_tool_definitions(loaded_groups: Iterable[str] = ()) -> list[dict[str, A
         for name in names
     }
     definitions = [
-        _tool_definition(tool) for tool in chat_available_tools() if tool.name not in hidden
+        tool_definition(tool) for tool in chat_available_tools() if tool.name not in hidden
     ]
     definitions.append(_load_tools_definition())
     return definitions
@@ -535,7 +537,7 @@ def _load_tool_group(arguments: dict[str, Any], tools: list[dict[str, Any]] | No
     present = {definition.get("name") for definition in tools or []}
     if tools is not None:
         tools.extend(
-            _tool_definition(available[name])
+            tool_definition(available[name])
             for name in names
             if name in available and name not in present
         )
@@ -584,12 +586,14 @@ def build_tool_executor(
     global_access: bool,
     external: ExternalTools = NO_EXTERNAL_TOOLS,
     tool_definitions: list[dict[str, Any]] | None = None,
+    extra_tools: Collection[str] = (),
 ):
     """Erzeugt den ``execute_tool``-Callback für :func:`run_chat_turn`.
 
     ``external`` führt die Werkzeuge externer MCP-Server aus; ihre Ergebnisse werden
     wie die der eigenen Tools gekürzt und als Fremddaten gekennzeichnet.
     ``tool_definitions`` ist die Liste der Tool-Schleife, die ``load_tools`` ergänzt.
+    ``extra_tools`` gibt einzelne im Chat gesperrte Werkzeuge frei (lesende für Agenten).
     """
     server = MCPServer(
         http=InProcessApiClient(
@@ -616,7 +620,7 @@ def build_tool_executor(
             return mark_untrusted(f"Ergebnis des externen Werkzeugs {name}", text), is_error
         if is_external_tool_name(name):
             return (f"Das externe Werkzeug {name!r} steht nicht (mehr) zur Verfügung.", True)
-        if chat_tool_blocked(name):
+        if chat_tool_blocked(name) and name not in extra_tools:
             return (f"Das Tool {name!r} steht im Chat nicht zur Verfügung.", True)
         response = server.handle(
             {
@@ -669,12 +673,14 @@ def redact_secret_text(text: str) -> str:
     return _SECRET_JSON_PATTERN.sub(lambda match: f'{match.group(1)}"{REDACTED_VALUE}"', text)
 
 
-def _stored_tool_call(entry: dict[str, Any]) -> dict[str, Any]:
+def stored_tool_call(
+    entry: dict[str, Any], limit: int = TOOL_RESULT_STORE_LIMIT
+) -> dict[str, Any]:
     """Kürzt und redigiert einen Tool-Aufruf für die Persistierung."""
     stored = dict(entry)
     stored["arguments"] = redact_secrets(stored.get("arguments") or {})
     result_text = redact_secret_text(str(stored.get("result_text") or ""))
-    stored["result_text"] = truncate_tool_result(result_text, TOOL_RESULT_STORE_LIMIT)
+    stored["result_text"] = truncate_tool_result(result_text, limit)
     return stored
 
 
@@ -793,7 +799,7 @@ def _attachment_content_blocks(
 # ---------------------------------------------------------------------------
 
 
-def _knowledge_prompt_part(chart: str | None) -> str:
+def knowledge_prompt_part(chart: str | None) -> str:
     """Kompaktwissen aus ``data/wissen`` (kompakt*.md) für den Systemprompt."""
     base = get_knowledge_base()
     compact = base.compact_text(chart)
@@ -815,7 +821,7 @@ def _knowledge_prompt_part(chart: str | None) -> str:
     )
 
 
-def _company_knowledge_prompt_part(company_id: int, summary: dict[str, int] | None) -> str:
+def company_knowledge_prompt_part(company_id: int, summary: dict[str, int] | None) -> str:
     """Hinweis auf das Firmenwissen der Gesellschaft (nur Kennzahlen, Inhalte per Tool)."""
     if not summary or not (summary.get("approved") or summary.get("drafts")):
         return ""
@@ -891,8 +897,8 @@ def build_system_prompt(
     )
     return (
         base
-        + _knowledge_prompt_part(chart)
-        + _company_knowledge_prompt_part(company.id, company_knowledge)
+        + knowledge_prompt_part(chart)
+        + company_knowledge_prompt_part(company.id, company_knowledge)
         + external_part
     )
 
@@ -1040,7 +1046,7 @@ def rename_conversation(conversation: ChatConversation, title: object) -> str:
     return cleaned
 
 
-def _llm_endpoint(api_user: dict | None) -> LlmEndpoint:
+def chat_llm_endpoint(api_user: dict | None) -> LlmEndpoint:
     """Chat-Endpoint: KI-Zugang des Benutzers, sonst der Instanz-Endpoint."""
     endpoint = resolve_llm_endpoint(
         PURPOSE_CHAT, user_id=api_user.get("id") if api_user else None
@@ -1072,6 +1078,22 @@ def _display_title(name: str, external: ExternalTools) -> str:
     return external.title(name) or tool_title(name)
 
 
+def chat_llm_limits() -> dict[str, Any]:
+    """Leerlauf-Timeout und Reasoning-Schranke je Modellaufruf aus der Konfiguration."""
+    config = current_app.config
+    max_reasoning_tokens = config.get("CHAT_LLM_MAX_REASONING_TOKENS")
+    return {
+        "idle_timeout": float(
+            config.get("CHAT_LLM_IDLE_TIMEOUT_SECONDS") or DEFAULT_IDLE_TIMEOUT_SECONDS
+        ),
+        "max_reasoning_tokens": (
+            DEFAULT_MAX_REASONING_TOKENS
+            if max_reasoning_tokens is None
+            else int(max_reasoning_tokens)
+        ),
+    }
+
+
 def _run_turn(
     *,
     endpoint: LlmEndpoint,
@@ -1082,8 +1104,6 @@ def _run_turn(
     progress: ProgressCallback = _no_progress,
     loaded_groups: Iterable[str] = (),
 ) -> ChatTurnResult:
-    config = current_app.config
-    max_reasoning_tokens = config.get("CHAT_LLM_MAX_REASONING_TOKENS")
     # Dieselbe Liste geht an die Tool-Schleife und den Executor: ``load_tools`` ergänzt sie,
     # die nächste Anfrage des Zuges sieht die neuen Werkzeuge.
     tools = chat_tool_definitions(loaded_groups) + external.definitions()
@@ -1099,15 +1119,8 @@ def _run_turn(
             tool_definitions=tools,
         ),
         api_key=endpoint.api_key,
-        max_tool_calls=int(config.get("CHAT_LLM_MAX_TOOL_CALLS") or 15),
-        idle_timeout=float(
-            config.get("CHAT_LLM_IDLE_TIMEOUT_SECONDS") or DEFAULT_IDLE_TIMEOUT_SECONDS
-        ),
-        max_reasoning_tokens=(
-            DEFAULT_MAX_REASONING_TOKENS
-            if max_reasoning_tokens is None
-            else int(max_reasoning_tokens)
-        ),
+        max_tool_calls=int(current_app.config.get("CHAT_LLM_MAX_TOOL_CALLS") or 15),
+        **chat_llm_limits(),
         requires_confirmation=lambda name, _arguments: (
             external.requires_confirmation(name)
             if external.handles(name)
@@ -1171,7 +1184,7 @@ def _store_assistant_turn(
         entry = call.to_dict()
         if external.handles(call.name):
             entry["title"] = external.title(call.name)
-        tool_call_log.append(_stored_tool_call(entry))
+        tool_call_log.append(stored_tool_call(entry))
 
     with session_factory() as session:
         assistant_message = ChatMessage(
@@ -1207,7 +1220,7 @@ def run_chat_message(
     gespeicherten Benutzer-Nachricht, dann die Ereignisse der Tool-Schleife);
     wirft er :class:`ChatCancelled`, wird der Abbruch als Antwort gespeichert.
     """
-    endpoint = _llm_endpoint(api_user)
+    endpoint = chat_llm_endpoint(api_user)
 
     message_text = sanitize_text(message_text or "").strip()
     if not message_text and not uploads:
@@ -1359,7 +1372,7 @@ def resolve_chat_action(
     Ergebnis (bzw. der Ablehnung) fortgesetzt und die Antwort als neue
     Assistenten-Nachricht gespeichert.
     """
-    endpoint = _llm_endpoint(api_user)
+    endpoint = chat_llm_endpoint(api_user)
     user_id = api_user.get("id") if api_user else None
     tenant_scope = api_user.get("tenant_id") if api_user else None
 
@@ -1448,7 +1461,7 @@ def _continue_after_action(
     with session_factory() as session:
         message = session.get(ChatMessage, message_id)
         tool_calls = [dict(call) for call in (message.tool_calls or [])]
-        tool_calls[action["index"]] = _stored_tool_call(
+        tool_calls[action["index"]] = stored_tool_call(
             {
                 **tool_calls[action["index"]],
                 "status": status,

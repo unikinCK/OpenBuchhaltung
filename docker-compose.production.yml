@@ -177,6 +177,35 @@ services:
       app:
         condition: service_healthy
 
+  # Geplante Läufe der Agenten (ADR-017): ein einzelner Prozess, der jede Minute nach fälligen
+  # Terminen sieht. Er braucht dieselben CHAT_LLM_*-Werte wie die App (aus .env).
+  agents:
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    command: ["flask", "--app", "run", "agents", "--loop"]
+    restart: unless-stopped
+    # Kein Webserver: den HTTP-Healthcheck des Images nicht erben (sonst „unhealthy“).
+    healthcheck:
+      disable: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
+      DATABASE_URL: postgresql+psycopg://openbuchhaltung:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/openbuchhaltung
+      DB_AUTO_MIGRATE: "0"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    volumes:
+      # Belege für lesende Werkzeuge (z. B. Beleg herunterladen).
+      - app_data:/app/instance
+    depends_on:
+      app:
+        condition: service_healthy
+
   caddy:
     image: caddy:2
     profiles: ["proxy"]

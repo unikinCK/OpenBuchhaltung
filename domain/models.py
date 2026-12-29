@@ -3937,3 +3937,163 @@ class DocumentSignature(Base):
 
     document: Mapped[Document] = relationship(foreign_keys=[document_id])
     signed_document: Mapped[Document | None] = relationship(foreign_keys=[signed_document_id])
+
+
+class Agent(Base):
+    """Agent einer Gesellschaft: ein Auftrag, den die KI eigenständig abarbeitet (ADR-017).
+
+    Vordefinierte Agenten stehen im Code (:mod:`app.services.agent_catalog`); ihre Zeile
+    (``template_key``) entsteht erst, wenn jemand sie startet, plant oder ergänzt, und
+    ``instructions`` enthält dann nur die eigenen Ergänzungen. Eigene Agenten
+    (``template_key`` leer) tragen den ganzen Auftrag selbst. ``schedule_user_id`` ist, wer
+    den Zeitplan eingeschaltet hat: Mit dessen Rechten und KI-Zugang laufen geplante Läufe.
+    Gelöschte Agenten bleiben wegen ihrer Läufe erhalten (``deleted_at``).
+    """
+
+    __tablename__ = "agent"
+    __table_args__ = (
+        CheckConstraint(
+            "schedule IN ('none', 'daily', 'weekly', 'monthly')", name="ck_agent_schedule"
+        ),
+        UniqueConstraint("company_id", "template_key", name="uq_agent_company_template"),
+        Index("ix_agent_next_run_at", "next_run_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    template_key: Mapped[str | None] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    instructions: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Werkzeuggruppen des KI-Chats (CHAT_TOOL_GROUPS), die der Agent von Anfang an sieht.
+    tool_groups: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    # Aus: Der Agent berichtet nur und bekommt keine schreibenden Werkzeuge zu sehen.
+    allow_proposals: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    schedule: Mapped[str] = mapped_column(String(10), nullable=False, default="none")
+    schedule_weekday: Mapped[int | None] = mapped_column(Integer)  # 0 = Montag
+    schedule_day: Mapped[int | None] = mapped_column(Integer)  # 1 bis 28
+    schedule_time: Mapped[str | None] = mapped_column(String(5))  # HH:MM, Europe/Berlin
+    schedule_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL")
+    )
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    schedule_user: Mapped[User | None] = relationship()
+
+
+class AgentRun(Base):
+    """Ein Lauf eines Agenten: Bericht, protokollierte Werkzeugaufrufe und Vorschläge.
+
+    Der Lauf arbeitet in einem Hintergrund-Thread bzw. im Dienst ``agents``; jeder Worker
+    liest den Stand hier. ``heartbeat_at`` ist das letzte Lebenszeichen, an dem ein mit
+    seinem Prozess untergegangener Lauf erkannt wird.
+    """
+
+    __tablename__ = "agent_run"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'done', 'failed', 'cancelled')", name="ck_agent_run_status"
+        ),
+        CheckConstraint("trigger IN ('manual', 'schedule')", name="ck_agent_run_trigger"),
+        Index("ix_agent_run_company", "company_id", "id"),
+        # Je Agent höchstens ein Lauf gleichzeitig, auch über mehrere Worker hinweg.
+        Index(
+            "uq_agent_run_running",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("status = 'running'"),
+            sqlite_where=text("status = 'running'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    agent_id: Mapped[int] = mapped_column(
+        ForeignKey("agent.id", ondelete="CASCADE"), nullable=False
+    )
+    agent_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    trigger: Mapped[str] = mapped_column(String(10), nullable=False, default="manual")
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="running")
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("user.id", ondelete="SET NULL"))
+    started_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    progress: Mapped[str | None] = mapped_column(String(200))
+    report: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    tool_calls: Mapped[list[Any] | None] = mapped_column(JSON)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    agent: Mapped[Agent] = relationship()
+    proposals: Mapped[list[AgentProposal]] = relationship(
+        back_populates="run", cascade="all, delete-orphan", order_by="AgentProposal.id"
+    )
+
+
+class AgentProposal(Base):
+    """Eine vom Agenten vorgeschlagene Änderung; ausgeführt wird sie erst nach Freigabe.
+
+    ``status``: ``open`` → ``executing`` → ``done`` oder ``failed`` (erneut freigebbar),
+    ``rejected`` (abgelehnt) oder ``superseded`` (ein neuerer Lauf hat neu geprüft).
+    ``executing`` ist die Sperre gegen doppeltes Ausführen.
+    """
+
+    __tablename__ = "agent_proposal"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open', 'executing', 'done', 'failed', 'rejected', 'superseded')",
+            name="ck_agent_proposal_status",
+        ),
+        Index("ix_agent_proposal_run", "run_id"),
+        Index("ix_agent_proposal_company_status", "company_id", "status"),
+        Index("ix_agent_proposal_agent_status", "agent_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    agent_id: Mapped[int] = mapped_column(
+        ForeignKey("agent.id", ondelete="CASCADE"), nullable=False
+    )
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("agent_run.id", ondelete="CASCADE"), nullable=False
+    )
+    tool_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    arguments: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    reason: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="open")
+    result_text: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    run: Mapped[AgentRun] = relationship(back_populates="proposals")

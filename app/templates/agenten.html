@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_agenten.html" import run_badge, run_table, start_form with context %}
+
+{% block title %}Agenten – OpenBuchhaltung{% endblock %}
+
+{% macro agent_card(agent) %}
+  <article class="card agent-card">
+    <h3><a href="{{ url_for('main.agent_page', ref=agent.ref, company_id=selected_company_id) }}">{{ agent.name }}</a></h3>
+    <p class="agent-description">{{ agent.description or 'Ohne Beschreibung' }}</p>
+    <p class="muted small">
+      {{ agent.schedule_label[0]|upper }}{{ agent.schedule_label[1:] }}{% if agent.last_run %} · zuletzt
+      <a href="{{ url_for('main.agent_run_page', run_id=agent.last_run.id) }}">{{ agent.last_run.created_at | datum_zeit }}</a>
+      {% if agent.last_run.status != 'done' %}{{ run_badge(agent.last_run) }}{% endif %}{% endif %}
+    </p>
+    <div class="agent-card-actions">
+      {% if can_write %}{{ start_form(agent, selected_company_id, class='secondary btn-sm') }}{% endif %}
+      {% if agent.open_proposals %}
+        <a class="badge badge-warning" href="{{ url_for('main.agent_run_page', run_id=agent.open_proposals_run_id) }}">
+          {{ agent.open_proposals }} {{ 'Vorschlag' if agent.open_proposals == 1 else 'Vorschläge' }} offen</a>
+      {% endif %}
+    </div>
+  </article>
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Agenten</h1>
+      <p class="page-subtitle">Prüfen selbstständig und schlagen Änderungen vor. Gebucht wird erst nach Ihrer Freigabe.</p>
+    </div>
+    {% if selected_company_id and can_write %}
+      <div class="page-actions">
+        <a class="button btn-sm" href="{{ url_for('main.new_agent_page', company_id=selected_company_id) }}">+ Eigener Agent</a>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if not selected_company_id %}
+    <section class="card">
+      <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>
+    </section>
+  {% else %}
+    <h2 class="agent-section">Eigene Agenten</h2>
+    {% if own %}
+      <div class="agent-grid">{% for agent in own %}{{ agent_card(agent) }}{% endfor %}</div>
+    {% else %}
+      <p class="muted agent-section-note">Noch keine. Sie beschreiben in eigenen Worten, was geprüft werden soll, oder
+        nehmen einen vordefinierten Agenten als Vorlage.</p>
+    {% endif %}
+
+    <h2 class="agent-section">Vordefinierte Agenten</h2>
+    <div class="agent-grid">{% for agent in predefined %}{{ agent_card(agent) }}{% endfor %}</div>
+
+    {% if runs %}
+      <section class="card">
+        <h2>Letzte Läufe</h2>
+        {{ run_table(runs) }}
+      </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

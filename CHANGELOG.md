@@ -8,6 +8,16 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Agenten (ADR-017)
+- **Neu:** Agenten arbeiten Aufträge im Hintergrund ab und liefern Bericht und Vorschläge. Vordefiniert sind Belege, Buchungen,
+  Konto; Steueranmeldungen; Lohnzahlungen; Offene Posten und Mahnungen; Monatsabschluss; Buchungsprüfung;
+  Liquiditätsvorschau; Ideen. Eigene Agenten legt man in der Oberfläche, per REST `/agents` oder MCP `create_agent` an.
+- **Neu:** Agenten ändern nichts selbst. Schreibende Schritte erscheinen als Vorschläge und werden erst nach Freigabe mit den
+  Rechten des Freigebenden ausgeführt. Offene Vorschläge stehen auch im Dashboard.
+- **Neu:** Zeitplan je Agent (täglich, wöchentlich, monatlich) über den neuen Compose-Dienst `agents`
+  (`flask agents --loop`). Grenze je Lauf: `AGENT_MAX_TOOL_CALLS` (Standard 40).
+- **Migration 0086:** Tabellen `agent`, `agent_run` und `agent_proposal`.
+
 ### Steuerliche Werte je Anlagegut (ADR-016)
 - **Neu:** Anlagegüter können in der Steuerbilanz anders abgeschrieben werden als in der Handelsbilanz, auch mit
   Sonderabschreibung und Kürzung nach § 7g EStG (Anlagen → „Steuerrecht“, REST `/fixed-assets/<id>/tax-valuation`, MCP

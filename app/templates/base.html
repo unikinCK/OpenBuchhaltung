@@ -75,6 +75,12 @@
           'main.journal_entry_detail_page': 'main.journal_page',
           'main.amend_journal_entry_page': 'main.journal_page',
           'main.partner_detail_page': 'main.partners_page',
+          'main.agent_page': 'main.agents_page',
+          'main.new_agent_page': 'main.agents_page',
+          'main.create_agent_action': 'main.agents_page',
+          'main.edit_agent_page': 'main.agents_page',
+          'main.update_agent_action': 'main.agents_page',
+          'main.agent_run_page': 'main.agents_page',
           'main.partner_balances_page': 'main.partners_page',
           'main.partner_takeover_page': 'main.partners_page',
           'main.sales_invoice_detail_page': 'main.sales_invoices_page',
@@ -105,6 +111,8 @@
              {% if current_endpoint == 'main.index' %}class="active"{% endif %}>Dashboard</a>
           <a href="{{ url_for('main.chat_page', company_id=selected_company_id) }}"
              {% if current_endpoint == 'main.chat_page' %}class="active"{% endif %}>KI-Chat</a>
+          <a href="{{ url_for('main.agents_page', company_id=selected_company_id) }}"
+             {% if current_endpoint == 'main.agents_page' %}class="active"{% endif %}>Agenten</a>
           {% for group_label, group_items in nav_groups %}
             {% set group_active = current_endpoint in (group_items | map('first') | list) %}
             <div class="nav-group{% if group_active %} active{% endif %}">

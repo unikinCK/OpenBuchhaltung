@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "_agenten.html" import run_table, start_form with context %}
+
+{% block title %}{{ agent.name }} – OpenBuchhaltung{% endblock %}
+{% block head_extra %}<script src="{{ url_for('static', filename='agents.js') }}" defer></script>{% endblock %}
+
+{% block content %}
+  <a class="back-link" href="{{ url_for('main.agents_page', company_id=selected_company_id) }}">← Agenten</a>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ agent.name }}</h1>
+      <p class="page-subtitle">{{ agent.description }}</p>
+    </div>
+    {% if can_write %}
+      <div class="page-actions">
+        {% if not agent.predefined %}
+          <a class="button-secondary btn-sm" href="{{ url_for('main.edit_agent_page', ref=agent.ref, company_id=selected_company_id) }}">Bearbeiten</a>
+        {% endif %}
+        <a class="button-secondary btn-sm" href="{{ url_for('main.new_agent_page', vorlage=agent.ref, company_id=selected_company_id) }}">Als Vorlage nehmen</a>
+        {{ start_form({'ref': agent.ref, 'last_run': runs[0] if runs else none}, selected_company_id) }}
+      </div>
+    {% endif %}
+  </div>
+
+  <section class="card">
+    <h2>Zeitplan</h2>
+    <p>
+      {{ agent.schedule_label[0]|upper }}{{ agent.schedule_label[1:] }}{% if agent.schedule != 'none' %}, nächster Lauf
+      {{ agent.next_run_at | datum_zeit }}{% if agent.schedule_user %}, mit dem KI-Zugang von {{ agent.schedule_user }}{% endif %}{% endif %}.
+    </p>
+    {% if can_write %}
+      <form method="post" action="{{ url_for('main.agent_schedule_action', ref=agent.ref) }}" class="agent-schedule" data-agent-schedule>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <div class="field">
+          <label for="schedule">Ausführen</label>
+          <select id="schedule" name="schedule">
+            {% for key, label in [('none', 'nur auf Knopfdruck'), ('daily', 'täglich'), ('weekly', 'wöchentlich'), ('monthly', 'monatlich')] %}
+              <option value="{{ key }}" {% if agent.schedule == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field" data-schedule-for="weekly">
+          <label for="weekday">Wochentag</label>
+          <select id="weekday" name="weekday">
+            {% for label in weekdays %}
+              <option value="{{ loop.index0 }}" {% if agent.schedule_weekday == loop.index0 %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field" data-schedule-for="monthly">
+          <label for="day">Tag des Monats (1–28)</label>
+          <input id="day" name="day" type="number" min="1" max="28" value="{{ agent.schedule_day or 5 }}" />
+        </div>
+        <div class="field" data-schedule-for="daily weekly monthly">
+          <label for="time">Uhrzeit</label>
+          <input id="time" name="time" type="time" value="{{ agent.schedule_time or default_time }}" />
+        </div>
+        <button type="submit" class="secondary">Zeitplan speichern</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Auftrag</h2>
+    <p class="agent-instructions">{{ agent.instructions }}</p>
+    <p class="muted small">
+      {{ 'Darf Änderungen vorschlagen.' if agent.allow_proposals else 'Berichtet nur und schlägt keine Änderungen vor.' }}
+      {% if group_titles %}Zusätzliche Fachgebiete: {{ group_titles | join(', ') }}.{% endif %}
+    </p>
+    {% if agent.predefined and (can_write or agent.extra_instructions) %}
+      <form method="post" action="{{ url_for('main.update_agent_action', ref=agent.ref) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <div class="field field-full">
+          <label for="extra">Eigene Hinweise für diese Gesellschaft</label>
+          <textarea id="extra" name="extra_instructions" rows="4" maxlength="{{ max_instructions }}" {% if not can_write %}readonly{% endif %}
+                    placeholder="Zum Beispiel: Die Miete läuft über das Konto der Muttergesellschaft und fehlt hier zu Recht.">{{ agent.extra_instructions }}</textarea>
+        </div>
+        {% if can_write %}<div class="form-actions"><button type="submit" class="secondary">Hinweise speichern</button></div>{% endif %}
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Läufe</h2>
+    {% if runs %}{{ run_table(runs, show_agent=false) }}{% else %}<p class="muted">Noch kein Lauf.</p>{% endif %}
+  </section>
+
+  {% if can_write and not agent.predefined %}
+    <form method="post" action="{{ url_for('main.delete_agent_action', ref=agent.ref) }}"
+          data-confirm="Agent „{{ agent.name }}“ löschen? Seine Läufe bleiben nachlesbar, offene Vorschläge verfallen.">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+      <button type="submit" class="danger btn-sm">Agent löschen</button>
+    </form>
+  {% endif %}
+{% endblock %}

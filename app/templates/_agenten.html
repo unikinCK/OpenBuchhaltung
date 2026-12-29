@@ -1,0 +1,43 @@
+{% macro run_badge(run) -%}
+  {%- set kinds = {'running': 'badge-info', 'done': 'badge-success', 'failed': 'badge-danger', 'cancelled': ''} -%}
+  <span class="badge {{ kinds[run.status] }}">{{ run.status_label }}</span>
+{%- endmacro %}
+
+{% macro start_form(agent, company_id, label='Jetzt starten', class='button btn-sm') -%}
+  {%- if agent.last_run and agent.last_run.status == 'running' -%}
+    <a class="button-secondary btn-sm" href="{{ url_for('main.agent_run_page', run_id=agent.last_run.id) }}">Läuft gerade – ansehen</a>
+  {%- else -%}
+    <form method="post" action="{{ url_for('main.start_agent_action', ref=agent.ref) }}" class="inline-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="company_id" value="{{ company_id }}" />
+      <button type="submit" class="{{ class }}">{{ label }}</button>
+    </form>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro run_table(runs, show_agent=true) -%}
+  <div class="table-scroll">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Lauf</th>
+          {% if show_agent %}<th>Agent</th>{% endif %}
+          <th>Gestartet</th>
+          <th>Von</th>
+          <th>Stand</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+          <tr>
+            <td><a href="{{ url_for('main.agent_run_page', run_id=run.id) }}">{{ run.id }}</a></td>
+            {% if show_agent %}<td>{{ run.agent_name }}</td>{% endif %}
+            <td class="nowrap">{{ run.created_at | datum_zeit }}</td>
+            <td>{{ run.started_by }}</td>
+            <td>{{ run_badge(run) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{%- endmacro %}

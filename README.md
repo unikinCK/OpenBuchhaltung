@@ -412,6 +412,7 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `CHAT_LLM_ENDPOINT_URL`, `CHAT_LLM_MODEL` | Fallback | KI-Chat. |
 | `CHAT_LLM_API_KEY` | – | **Entfernt** – wird ignoriert (Warnung beim Start); API-Keys je Benutzer in der Verwaltung hinterlegen. |
 | `CHAT_LLM_MAX_TOOL_CALLS` | `15` | Tool-Aufrufe je Chat-Nachricht. |
+| `AGENT_MAX_TOOL_CALLS` | `40` | Werkzeugaufrufe je Agentenlauf. |
 | `CHAT_LLM_MAX_REASONING_TOKENS` | `16000` | Reasoning-Schranke je Modellaufruf: Denkt das Modell länger (getypte Reasoning-Ereignisse oder `<think>`-Text im Stream), bricht der Chat ab („Obi hat zu lange nachgedacht …“). Die gesamte Ausgabe je Aufruf ist auf diesen Wert + 8000 Token begrenzt, clientseitig und als `max_output_tokens` für Anbieter mit verdecktem Reasoning. `0` schaltet beides ab. |
 | `CHAT_LLM_IDLE_TIMEOUT_SECONDS` | `600` | Leerlauf-Timeout je Modellaufruf: Abbruch, wenn das Chat-LLM so lange keine Daten liefert. Großzügig, weil Prompt-Verarbeitung und Warteschlange lokaler Server minutenlang still sein können. Eine Höchstdauer je Chat-Nachricht gibt es nicht mehr. |
 | `KNOWLEDGE_LLM_ENDPOINT_URL`, `KNOWLEDGE_LLM_MODEL` | `CHAT_LLM_*`, dann `DOCUMENT_LLM_*` | Zusammenfassung hochgeladener Unterlagen fürs Firmenwissen. |
@@ -2631,6 +2632,37 @@ Modells. Seltene Fachgebiete (Lohn, Anlagen, Ertragsteuern, Controlling, Abschlu
 Obi deshalb erst ein, wenn es sie braucht: über das Chat-Werkzeug `load_tools`, das keine Bestätigung
 braucht und in der Unterhaltung erhalten bleibt. Was im Chat gesperrt ist, bleibt auch danach gesperrt, und
 schreibende Werkzeuge bleiben bestätigungspflichtig. Für MCP-Clients ändert sich nichts.
+
+## Agenten
+
+Ein Agent arbeitet einen Auftrag selbstständig im Hintergrund ab und liefert einen Bericht und Vorschläge. Er liest sofort,
+ändert aber nichts: Jeder schreibende Schritt wird als Vorschlag vorgemerkt und erst nach Freigabe mit den Rechten des
+Freigebenden ausgeführt. Details: [ADR-017](docs/adr/ADR-017-agenten.md).
+
+| Vordefinierter Agent | Kennung | Vorschläge |
+|---|---|---|
+| Belege, Buchungen, Konto | `belegabgleich` | ja |
+| Steueranmeldungen | `steueranmeldungen` | ja |
+| Lohnzahlungen | `lohnzahlungen` | ja |
+| Offene Posten und Mahnungen | `offene-posten` | ja |
+| Monatsabschluss | `monatsabschluss` | ja |
+| Buchungsprüfung | `buchungspruefung` | nur Bericht |
+| Liquiditätsvorschau | `liquiditaet` | nur Bericht |
+| Ideen | `ideen` | nur Bericht |
+
+- **Eigene Agenten** bestehen aus Name, Auftrag, Fachgebieten und der Angabe, ob Vorschläge erlaubt sind. Vordefinierte lassen
+  sich um eigene Hinweise ergänzen oder als Vorlage kopieren.
+- **Zeitplan:** täglich, wöchentlich oder monatlich, Uhrzeit in Europe/Berlin. Geplante Läufe startet
+  `flask agents --loop` (Compose-Dienst `agents`), mit dem KI-Zugang des Benutzers, der den Zeitplan eingestellt hat.
+- **Vorschläge:** Ein neuer fertiger Lauf ersetzt die offenen Vorschläge des vorigen. Abgelehnte wiederholt der Agent nicht.
+- **Grenzen:** Es gilt die Sperrliste des KI-Chats, an ELSTER sendet nur der Mensch. Werkzeuge externer MCP-Server bekommen
+  Agenten nicht. Obi kann Agenten weder starten noch freigeben.
+
+UI: **Agenten**. REST: `GET|POST /api/v1/agents`, `GET|PATCH /agents/<agent>`, `POST /agents/<agent>/delete|schedule|run`,
+`GET /agent-runs[/<id>]`, `POST /agent-runs/<id>/cancel|discuss`, `POST /agent-proposals/<id>/confirm|reject`; `<agent>` ist
+die Kennung oder die ID. MCP: `list_agents`, `get_agent`, `create_agent`, `update_agent`, `delete_agent`,
+`set_agent_schedule`, `run_agent`, `list_agent_runs`, `get_agent_run`, `cancel_agent_run`, `discuss_agent_run`,
+`confirm_agent_proposal`, `reject_agent_proposal`.
 
 ## Fachwissen für Obi (Wissensbasis)
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 from app.api import (  # noqa: F401
     account_chart,
     accounts,
+    agents,
     audit_log,
     bank,
     bank_auto_sync,
