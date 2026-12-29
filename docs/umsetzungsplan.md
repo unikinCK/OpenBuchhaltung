@@ -875,6 +875,27 @@ dann selbst betriebener Modellserver).
 - [ ] Unterzeichner aus dem Partnerstamm vorbelegen; Erinnerungen aus OpenBuchhaltung auslösen.
 - [ ] Qualifizierte Signatur über einen Vertrauensdiensteanbieter.
 
+## Phase 11 – Handels- und Steuerbilanz (Stand 2026-12-29)
+Entwurf, Umsetzung erst nach Freigabe. Umfang, Tests, Beispielrechnung und offene Fragen:
+[Phasenplan](tasks/phase-11-handels-und-steuerbilanz.md), Architektur: ADR-016.
+Für Abschluss und E-Bilanz 2026 nötig (Abgabe ohne Steuerberatung bis 02.08.2027):
+- [ ] **Wissensbasis richtigstellen (ADR-016):** digitale Wirtschaftsgüter, Sonderabschreibung.
+- [ ] **Rechenkern (ADR-016):** Sonderabschreibung und Kürzung nach § 7g EStG, Restwert nach
+      Begünstigungszeitraum.
+- [ ] **Steuerbuch (ADR-016):** Unterschiede zur Handelsbilanz, Ausgleichsposten, Überleitungsrechnung,
+      Sperre der Steuermeldungen; UI/API/MCP.
+- [ ] **Steuerliche Werte je Anlagegut (ADR-016):** eigener Plan, Verzeichnis nach § 5 Abs. 1 Satz 2 EStG;
+      UI/API/MCP.
+- [ ] **Abgang, Storno und Rückgängigmachung (ADR-016)** in beiden Bilanzen.
+- [ ] **Bestehende Anlagen umstellen (ADR-016):** Assistent mit Vorschau, steuerliche Werte unverändert.
+- [ ] **KSt, GewSt und Steuerrückstellung (ADR-016)** aus dem steuerlichen Ergebnis.
+- [ ] **E-Bilanz mit errechneter Steuerbilanz (ADR-016)**, Prüfung gegen ERiC.
+- [ ] **Festschreiben und Abschluss-Checkliste (ADR-016)**, danach Freigabe zum Senden.
+
+Danach:
+- [ ] Rechenhilfen für Rückstellungen, immaterielle Werte und Fremdwährung; latente Steuern; Handelsbilanz
+      mit Überleitungsrechnung; DATEV-Stapel für Steueranpassungen; Übermittlung der Verzeichnisse ab 2028.
+
 ## 8. Priorisierte Backlog-Tasks (sofort umsetzbar)
 1. **Architektur-ADR 001** (Monolith + modulare Schichten)
 2. **Datenmodell v0** inkl. ER-Diagramm
