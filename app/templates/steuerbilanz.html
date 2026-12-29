@@ -54,6 +54,8 @@
       </form>
       {% if report.enabled %}
         <p class="callout callout-warning">E-Bilanz, Körperschaftsteuer, Gewerbesteuer und die Steuerschätzung sind für die Jahre mit Steuerbuch gesperrt, weil sie die Unterschiede noch nicht berücksichtigen.</p>
+        <p><a href="{{ url_for('main.asset_tax_register_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Verzeichnis der steuerlichen Werte je Anlagegut</a></p>
+        {% if not report.blocking %}
         <p>
           Überleitungsrechnung:
           <a href="{{ url_for('api.export_tax_ledger_pdf', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='reconciliation') }}">PDF</a>,
@@ -62,6 +64,7 @@
           <a href="{{ url_for('api.export_tax_ledger_pdf', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='balance_sheet') }}">PDF</a>,
           <a href="{{ url_for('api.export_tax_ledger_csv', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='balance_sheet') }}">CSV</a>
         </p>
+        {% endif %}
       {% else %}
         <p>In diesem Jahr ist die Handelsbilanz zugleich die Steuerbilanz.</p>
       {% endif %}
@@ -81,6 +84,15 @@
     {% endif %}
 
     {% if report.enabled %}
+      {% if report.blocking %}
+        <section class="card" id="veraltet">
+          <h2>Bitte zuerst die steuerliche Abschreibung buchen</h2>
+          <p>Überleitungsrechnung und Steuerbilanz wären sonst falsch und sind so lange gesperrt.</p>
+          <ul>{% for problem in report.blocking %}<li>{{ problem }}</li>{% endfor %}</ul>
+          <a class="button-secondary btn-sm" href="{{ url_for('main.asset_tax_register_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Zum Verzeichnis der Anlagegüter</a>
+        </section>
+      {% endif %}
+
       {% if report.problems %}
         <section class="card">
           <h2>Prüfung</h2>
@@ -88,6 +100,7 @@
         </section>
       {% endif %}
 
+      {% if not report.blocking %}
       <section class="card" id="ueberleitung">
         <h2>Überleitungsrechnung</h2>
         <div class="table-scroll">
@@ -125,6 +138,7 @@
           </div>
         {% endif %}
       </section>
+      {% endif %}
 
       <section class="card" id="saetze">
         <h2>Sätze im Steuerbuch {{ report.period_label }}</h2>
@@ -143,6 +157,7 @@
                           <strong>{{ item.description }}</strong><br />
                           <span class="muted small">{{ item.kind_label }} · {{ item.legal_basis }}</span><br />
                           <span class="small">{{ item.reason }}</span>
+                          {% if item.asset_number and not item.is_generated %}<br /><span class="muted small">Anlagegut {{ item.asset_number }}</span>{% endif %}
                         </td>
                       {% endif %}
                       <td>{{ line.account_code }} {{ line.account_name }}</td>
@@ -150,11 +165,15 @@
                       <td class="num">{% if line.credit_amount %}{{ line.credit_amount | betrag }}{% endif %}</td>
                       {% if can_write and loop.first %}
                         <td rowspan="{{ span }}" class="nowrap">
+                          {% if item.is_generated %}
+                          <a class="button-secondary btn-sm" href="{{ url_for('main.asset_tax_page', asset_id=item.fixed_asset_id) }}">Am Anlagegut ändern</a>
+                          {% else %}
                           <a class="button-secondary btn-sm" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, edit=item.id, _anchor='erfassen') }}">Ändern</a>
                           <form method="post" action="{{ url_for('main.delete_tax_adjustment_action', adjustment_id=item.id) }}" class="inline-form" data-confirm="Satz „{{ item.description }}“ löschen?">
                             {{ scope_fields() }}
                             <button type="submit" class="secondary btn-sm">Löschen</button>
                           </form>
+                          {% endif %}
                         </td>
                       {% endif %}
                     </tr>
@@ -178,7 +197,7 @@
       {% if can_write %}
         <details class="card" id="erfassen"{% if form_open or not report.adjustments %} open{% endif %}>
           <summary>{{ "Satz ändern" if edit_id else "Unterschied erfassen" }}</summary>
-          <p>Nicht hierher gehört, was keinen Bilanzwert ändert; geben Sie es in der Steuererklärung an: {{ off_balance | join("; ") }}. Abweichende Abschreibungen von Anlagegütern erfassen Sie hier bitte noch nicht. Sie bekommen eigene steuerliche Werte je Anlagegut.</p>
+          <p>Nicht hierher gehört, was keinen Bilanzwert ändert; geben Sie es in der Steuererklärung an: {{ off_balance | join("; ") }}. Abweichende Abschreibungen erfassen Sie am Anlagegut unter <a href="{{ url_for('main.fixed_assets_page', company_id=selected_company_id) }}">Anlagen</a> → Steuerrecht; den Satz hier bildet das Programm daraus.</p>
           <form method="post" action="{{ url_for('main.save_tax_adjustment_action') }}">
             {{ scope_fields() }}
             {% if edit_id %}<input type="hidden" name="adjustment_id" value="{{ edit_id }}" />{% endif %}
@@ -197,6 +216,14 @@
               <div class="field">
                 <label for="legal_basis">Rechtsgrundlage</label>
                 <input id="legal_basis" name="legal_basis" value="{{ values.legal_basis }}" maxlength="255" placeholder="leer = Vorschrift des Sachverhalts" />
+              </div>
+              <div class="field">
+                <label for="asset">Betroffenes Anlagegut</label>
+                <select id="asset" name="asset">
+                  <option value="">Nur nötig bei Konten der Anlagenbuchhaltung</option>
+                  <option value="none"{% if values.asset == "none" %} selected{% endif %}>Betrifft kein Anlagegut</option>
+                  {% for id, number, name in assets %}<option value="{{ id }}"{% if values.asset == id | string %} selected{% endif %}>{{ number }} {{ name }}</option>{% endfor %}
+                </select>
               </div>
               <div class="field field-wide">
                 <label for="reason">Begründung</label>
@@ -252,6 +279,7 @@
         </details>
       {% endif %}
 
+      {% if not report.blocking %}
       {% set sheet = report.balance_sheet %}
       {% set net_income = report.result.commercial_net_income %}
       {% set posten = report.balancing_item %}
@@ -302,6 +330,7 @@
           </table>
         </div>
       </details>
+      {% endif %}
 
       {% if can_write %}
         <details class="card">

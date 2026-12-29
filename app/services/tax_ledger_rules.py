@@ -20,6 +20,8 @@ RESULT_TYPES = frozenset({"revenue", "income", "expense"})
 
 OPENING_KIND = "opening_difference"
 OTHER_KIND = "other"
+# Bildet das Programm aus den steuerlichen Werten der Anlagegüter, nie von Hand erfasst.
+ASSET_KIND = "fixed_assets"
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +36,12 @@ class TaxTopic:
 
 
 TOPICS: dict[str, TaxTopic] = {
+    ASSET_KIND: TaxTopic(
+        "Abschreibung von Anlagegütern",
+        "§ 5 Abs. 1 Satz 1, §§ 6, 7 und 7g EStG; § 253 Abs. 3 HGB",
+        frozenset({"asset", "expense"}),
+        "Kehrt sich über die Nutzungsdauer oder beim Abgang um.",
+    ),
     "impending_losses": TaxTopic(
         "Rückstellung für drohende Verluste",
         "§ 5 Abs. 4a EStG; § 249 Abs. 1 HGB",
@@ -89,6 +97,8 @@ TOPICS: dict[str, TaxTopic] = {
         "Hängt vom Sachverhalt ab; bitte in der Begründung nennen.",
     ),
 }
+
+MANUAL_TOPICS = {kind: topic for kind, topic in TOPICS.items() if kind != ASSET_KIND}
 
 # Ändert keinen Bilanzwert und gehört deshalb in die Steuererklärung, nicht ins Steuerbuch.
 OFF_BALANCE_TOPICS: dict[str, str] = {

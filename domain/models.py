@@ -2055,6 +2055,160 @@ class TaxAdjustment(Base):
         cascade="all, delete-orphan",
         order_by="TaxAdjustmentLine.line_number",
     )
+    asset_link: Mapped[TaxAdjustmentAsset | None] = relationship(
+        back_populates="adjustment", cascade="all, delete-orphan", uselist=False
+    )
+    # Nur bei Sätzen, die das Programm aus den steuerlichen Werten eines Anlageguts bildet.
+    asset_movements: Mapped[list[AssetTaxMovement]] = relationship(
+        back_populates="adjustment", order_by="AssetTaxMovement.id"
+    )
+
+
+class TaxAdjustmentAsset(Base):
+    """Welches Anlagegut ein von Hand erfasster Satz betrifft.
+
+    Ohne ``fixed_asset_id`` hat der Benutzer bestätigt, dass der Satz kein Gut der
+    Anlagenbuchhaltung betrifft. Fehlt die Zeile, ist die Frage offen.
+    """
+
+    __tablename__ = "tax_adjustment_asset"
+
+    adjustment_id: Mapped[int] = mapped_column(
+        ForeignKey("tax_adjustment.id", ondelete="CASCADE"), primary_key=True
+    )
+    fixed_asset_id: Mapped[int | None] = mapped_column(
+        ForeignKey("fixed_asset.id", ondelete="RESTRICT"), index=True
+    )
+
+    adjustment: Mapped[TaxAdjustment] = relationship(back_populates="asset_link")
+    fixed_asset: Mapped[FixedAsset | None] = relationship()
+
+
+class AssetTaxValuation(Base):
+    """Steuerliche Bewertung eines Anlageguts neben der handelsrechtlichen (ADR-016).
+
+    Anschaffungskosten und handelsrechtliche Werte stehen allein am Anlagegut. Ohne steuerliche
+    Bewertung gilt der handelsrechtliche Wert auch steuerlich.
+    """
+
+    __tablename__ = "asset_tax_valuation"
+    __table_args__ = (
+        UniqueConstraint("fixed_asset_id", name="uq_asset_tax_valuation_asset"),
+        CheckConstraint(
+            "method IN ('linear', 'degressive', 'leistung', 'gwg', 'sammelposten', 'digital')",
+            name="ck_asset_tax_valuation_method",
+        ),
+        CheckConstraint(
+            "cost_reduction >= 0 AND residual_value >= 0",
+            name="ck_asset_tax_valuation_amounts",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fixed_asset_id: Mapped[int] = mapped_column(
+        ForeignKey("fixed_asset.id", ondelete="CASCADE"), nullable=False
+    )
+    # Tag der Anschaffung nach § 9a EStDV; Beginn der steuerlichen AfA.
+    acquisition_date: Mapped[date] = mapped_column(Date, nullable=False)
+    method: Mapped[str] = mapped_column(String(20), nullable=False)
+    useful_life_months: Mapped[int | None] = mapped_column(Integer)
+    degressive_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
+    total_units: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    # {"2026": "2400.00"}: Leistung bzw. Sonderabschreibung nach § 7g Abs. 5 EStG je Jahr.
+    units_per_year: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    special_per_year: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    # Kürzung nach § 7g Abs. 2 Satz 3 EStG und die Hinzurechnung, die sie voraussetzt.
+    cost_reduction: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    income_addition: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    residual_value: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    keep_memo_value: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Beweglich und selbständig nutzbar: Voraussetzung für GWG und Sammelposten.
+    independently_usable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Bestätigungen des Benutzers nach § 7g Abs. 6 EStG.
+    profit_limit_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    business_use_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    special_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="RESTRICT")
+    )
+    reduction_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="RESTRICT")
+    )
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    fixed_asset: Mapped[FixedAsset] = relationship()
+    special_account: Mapped[Account | None] = relationship(foreign_keys=[special_account_id])
+    reduction_account: Mapped[Account | None] = relationship(foreign_keys=[reduction_account_id])
+    movements: Mapped[list[AssetTaxMovement]] = relationship(
+        back_populates="valuation", cascade="all, delete-orphan", order_by="AssetTaxMovement.id"
+    )
+
+
+class AssetTaxMovement(Base):
+    """Steuerliche Bewegung eines Anlageguts in einem Wirtschaftsjahr (ADR-016).
+
+    Jedes gebuchte Jahr hat genau eine Zeile ``planned``, auch mit Betrag null: Sie zeigt, dass
+    das Jahr steuerlich gebucht ist. ``tax_adjustment_id`` nennt den Satz im Steuerbuch mit dem
+    Unterschied zur Handelsbilanz; er fehlt, wenn beide Bilanzen übereinstimmen.
+    """
+
+    __tablename__ = "asset_tax_movement"
+    __table_args__ = (
+        UniqueConstraint(
+            "valuation_id", "fiscal_year_id", "kind", name="uq_asset_tax_movement_year_kind"
+        ),
+        CheckConstraint("amount >= 0", name="ck_asset_tax_movement_amount"),
+        # extraordinary bis disposal sind für Abgang, Teilwert und Zuschreibung vorgesehen.
+        CheckConstraint(
+            "kind IN ('planned', 'special', 'cost_reduction', 'extraordinary', "
+            "'lower_value', 'write_up', 'disposal')",
+            name="ck_asset_tax_movement_kind",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    valuation_id: Mapped[int] = mapped_column(
+        ForeignKey("asset_tax_valuation.id", ondelete="CASCADE"), nullable=False
+    )
+    fiscal_year_id: Mapped[int] = mapped_column(
+        ForeignKey("fiscal_year.id", ondelete="RESTRICT"), nullable=False
+    )
+    tax_adjustment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tax_adjustment.id", ondelete="RESTRICT"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    valuation: Mapped[AssetTaxValuation] = relationship(back_populates="movements")
+    fiscal_year: Mapped[FiscalYear] = relationship()
+    adjustment: Mapped[TaxAdjustment | None] = relationship(back_populates="asset_movements")
 
 
 class TaxAdjustmentLine(Base):

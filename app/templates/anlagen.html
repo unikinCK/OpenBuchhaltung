@@ -215,6 +215,12 @@
         <p class="muted">Für dieses Verfahren wird kein automatischer Mehrjahresplan berechnet (Leistungs-AfA benötigt Jahresmengen, „manuell“ nur außerplanmäßig).</p>
       {% endif %}
 
+      {% if tax_ledger_enabled %}
+        <p>
+          <a class="button-secondary btn-sm" href="{{ url_for('main.asset_tax_page', asset_id=selected_asset.id) }}">Steuerrecht</a>
+          <span class="muted small">Eigene Werte für die Steuerbilanz{% if selected_has_tax_values %} sind erfasst. Abgang und Storno sind deshalb gesperrt{% endif %}.</span>
+        </p>
+      {% endif %}
       {% if selected_asset.status not in ("disposed", "cancelled") %}
         <div class="action-row">
           <form method="post" action="{{ url_for('main.update_fixed_asset_action', asset_id=selected_asset.id) }}" class="inline-form">

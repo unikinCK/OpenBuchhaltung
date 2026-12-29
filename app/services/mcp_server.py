@@ -27,13 +27,14 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.services.annual_declaration import LEGAL_FORMS
+from app.services.asset_tax_rules import METHOD_LABELS
 from app.services.corporate_tax import CONTRIBUTION_KINDS, EXPENSE_ITEMS
 from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
 from app.services.ebilanz import ASSET_FIELD_LABELS
 from app.services.ebilanz import SPECIAL_CASES as E_BALANCE_SPECIAL_CASES
 from app.services.ebilanz_taxonomy import CHARTS, TAXONOMIES
 from app.services.elster_nachricht_xml import MESSAGE_KINDS
-from app.services.tax_ledger_rules import TOPICS
+from app.services.tax_ledger_rules import MANUAL_TOPICS
 from app.services.tool_titles import tool_title
 from app.services.trade_tax import FINANCING_ITEMS, SPECIAL_CASES
 
@@ -167,7 +168,7 @@ def _tax_adjustment_schema(*, create: bool) -> dict[str, Any]:
         "type": "object",
         "properties": {
             **keys,
-            "kind": {"type": "string", "enum": list(TOPICS)},
+            "kind": {"type": "string", "enum": list(MANUAL_TOPICS)},
             "description": {"type": "string", "description": "Kurze Bezeichnung."},
             "reason": {"type": "string", "description": "Begründung des Unterschieds."},
             "legal_basis": {
@@ -208,10 +209,80 @@ def _tax_adjustment_schema(*, create: bool) -> dict[str, Any]:
                     "additionalProperties": False,
                 },
             },
+            "fixed_asset_id": {
+                "type": "integer",
+                "description": (
+                    "Betroffenes Anlagegut. Bei Konten der Anlagenbuchhaltung ist diese Angabe "
+                    "oder no_fixed_asset Pflicht; Güter mit eigenen steuerlichen Werten sind "
+                    "ausgeschlossen."
+                ),
+            },
+            "no_fixed_asset": {
+                "type": "boolean",
+                "description": "Benutzer bestätigt: betrifft kein Gut der Anlagenbuchhaltung.",
+            },
         },
         "required": [*keys, "kind", "description", "reason"] if create else list(keys),
         "additionalProperties": False,
     }
+
+
+def _asset_id_schema(**more: Any) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {"asset_id": {"type": "integer"}, **more},
+        "required": ["asset_id"],
+        "additionalProperties": False,
+    }
+
+
+def _tax_valuation_schema() -> dict[str, Any]:
+    per_year = {"type": "object", "additionalProperties": {"type": "string"}}
+    return _asset_id_schema(
+        method={"type": "string", "enum": list(METHOD_LABELS)},
+        reason={"type": "string", "description": "Begründung; Pflicht beim ersten Erfassen."},
+        useful_life_months={"type": "integer", "description": "Steuerliche Nutzungsdauer."},
+        degressive_rate={"type": "string", "description": "Prozent im Jahr, z. B. '30'."},
+        special_per_year={
+            **per_year,
+            "description": "Sonderabschreibung § 7g Abs. 5 je Jahr, z. B. {'2026': '2400.00'}.",
+        },
+        cost_reduction={"type": "string", "description": "Kürzung § 7g Abs. 2 Satz 3 EStG."},
+        income_addition={
+            "type": "string",
+            "description": "Hinzurechnung des Investitionsabzugsbetrags, mindestens die Kürzung.",
+        },
+        profit_limit_confirmed={
+            "type": "boolean",
+            "description": "Vorjahresgewinn höchstens 200.000 € (§ 7g Abs. 6 Nr. 1 EStG).",
+        },
+        business_use_confirmed={
+            "type": "boolean",
+            "description": (
+                "Bewegliches Gut, bis Ende des Folgejahres fast ausschließlich betrieblich "
+                "genutzt oder vermietet."
+            ),
+        },
+        independently_usable={
+            "type": "boolean",
+            "description": "Beweglich und selbständig nutzbar (für GWG und Sammelposten).",
+        },
+        acquisition_date={
+            "type": "string",
+            "description": (
+                "Tag der Anschaffung (JJJJ-MM-TT); nötig, wenn Anschaffung und Inbetriebnahme "
+                "in verschiedenen Monaten liegen."
+            ),
+        },
+        total_units={"type": "string", "description": "Gesamtleistung (nur leistung)."},
+        units_per_year={**per_year, "description": "Leistung je Jahr (nur leistung)."},
+        residual_value={"type": "string"},
+        keep_memo_value={"type": "boolean"},
+        special_account_code={"type": "string"},
+        reduction_account_code={"type": "string"},
+        create_accounts={"type": "boolean", "description": "Fehlende Konten anlegen."},
+        preview={"type": "boolean"},
+    )
 
 
 _DOWNLOAD_URL_HINT = (
@@ -6942,6 +7013,74 @@ TOOLS: list[ToolSpec] = [
         http_method="POST",
         path="/tax-ledger/adjustments/{adjustment_id}/delete",
         arg_location="json",
+    ),
+    ToolSpec(
+        name="set_fixed_asset_tax_valuation",
+        description=(
+            "Erfasst oder ändert eigene steuerliche Werte eines Anlageguts für die Steuerbilanz "
+            "(Verfahren, Sonderabschreibung § 7g Abs. 5, Kürzung § 7g Abs. 2 EStG). "
+            "Hauptbuch und handelsrechtliche Werte bleiben unverändert; nicht genannte Felder "
+            "auch. Erst preview=true: zeigt Plan und fehlende Konten, ohne zu speichern. "
+            "Bestätigungen (…_confirmed) und Nutzungsdauer nur nach Angabe des Benutzers setzen."
+        ),
+        input_schema=_tax_valuation_schema(),
+        http_method="POST",
+        path="/fixed-assets/{asset_id}/tax-valuation",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="get_fixed_asset_tax_schedule",
+        description=(
+            "Steuerliche Werte eines Anlageguts und beide Abschreibungspläne je Jahr "
+            "(handelsrechtlich, steuerlich, Unterschied, gebucht oder veraltet)."
+        ),
+        input_schema=_asset_id_schema(),
+        http_method="GET",
+        path="/fixed-assets/{asset_id}/tax-valuation",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="delete_fixed_asset_tax_valuation",
+        description=(
+            "Entfernt die steuerlichen Werte eines Anlageguts samt den daraus gebildeten Sätzen "
+            "im Steuerbuch; danach gilt der handelsrechtliche Wert auch steuerlich."
+        ),
+        input_schema=_asset_id_schema(reason={"type": "string"}),
+        http_method="POST",
+        path="/fixed-assets/{asset_id}/tax-valuation/delete",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="post_tax_depreciation",
+        description=(
+            "Bildet für ein Wirtschaftsjahr die Sätze im Steuerbuch aus den steuerlichen Werten "
+            "der Anlagegüter und erneuert veraltete; ohne asset_id für alle. Vorher die "
+            "handelsrechtliche AfA buchen (post_depreciation)."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer"},
+                "fiscal_year_id": {"type": "integer"},
+                "asset_id": {"type": "integer"},
+            },
+            "required": ["company_id", "fiscal_year_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/tax-ledger/depreciation",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="get_tax_asset_register",
+        description=(
+            "Verzeichnis der steuerlichen Werte je Anlagegut (§ 5 Abs. 1 Satz 2, § 7a Abs. 8 "
+            "EStG) zum Jahresende mit Abstimmung zur Steuerbilanz."
+        ),
+        input_schema=_tax_ledger_year_schema(),
+        http_method="GET",
+        path="/tax-ledger/asset-register",
+        arg_location="query",
     ),
     ToolSpec(
         name="list_elster_submissions",

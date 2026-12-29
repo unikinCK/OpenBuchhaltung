@@ -12,10 +12,29 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.services.asset_tax_rules import (
+    asset_tax_valuations,
+    commercial_depreciation,
+    valuation_issues,
+)
 from app.services.audit_log import AuditIntegrityResult, verify_audit_log_integrity
 from app.services.documents import verify_document_file
-from app.services.tax_ledger_rules import BALANCE_TYPES, OPENING_KIND, ledger_spans
-from domain.models import Company, Document, JournalEntry, TaxAdjustment, TaxAdjustmentLine
+from app.services.tax_ledger_rules import (
+    ASSET_KIND,
+    BALANCE_TYPES,
+    OPENING_KIND,
+    ledger_spans,
+)
+from domain.models import (
+    AssetTaxValuation,
+    Company,
+    Document,
+    FiscalYear,
+    JournalEntry,
+    TaxAdjustment,
+    TaxAdjustmentAsset,
+    TaxAdjustmentLine,
+)
 
 # Version 3 nimmt den Geschäftspartner je Zeile auf, Version 4 das Leistungsdatum
 # der Buchung, Version 5 Fremdwährung, Fremdbetrag und Kurs je Zeile. Siegel älterer
@@ -172,7 +191,45 @@ def _tax_adjustment_problem(session: Session, item: TaxAdjustment) -> tuple[str,
     day = item.fiscal_year.start_date
     if not any(span.overlaps(day, day) for span in ledger_spans(session, item.company_id)):
         return "ledger_disabled", "Tax adjustment lies outside the years with a tax ledger."
+    if (item.kind == ASSET_KIND) != bool(item.asset_movements):
+        return "asset_mismatch", "Generated tax adjustment does not match its fixed asset values."
     return None
+
+
+def _asset_tax_issues(session: Session, company_id: int) -> list[ComplianceIntegrityIssue]:
+    """Doppelt erfasste, fehlende oder veraltete Unterschiede bei Anlagegütern."""
+    valuations = asset_tax_valuations(session, company_id)
+    if not valuations:
+        return []
+    manual = set(
+        session.scalars(
+            select(TaxAdjustmentAsset.fixed_asset_id).where(
+                TaxAdjustmentAsset.fixed_asset_id.in_([item.fixed_asset_id for item in valuations])
+            )
+        )
+    )
+    commercial = commercial_depreciation(session, [item.fixed_asset_id for item in valuations])
+    fiscal_years = {
+        item.start_date.year: item
+        for item in session.scalars(select(FiscalYear).where(FiscalYear.company_id == company_id))
+    }
+    found = []
+    for item in valuations:
+        booked = commercial.get(item.fixed_asset_id, {})
+        years = [*booked, *(row.fiscal_year.start_date.year for row in item.movements)]
+        fiscal_year = fiscal_years.get(max(years, default=0))
+        if item.fixed_asset_id in manual:
+            found.append(("counted_twice", "Fixed asset also has a manual tax adjustment.", item))
+        if fiscal_year and valuation_issues(item, booked, fiscal_year).blocking:
+            found.append(
+                ("outdated", "Tax depreciation of a fixed asset is missing or outdated.", item)
+            )
+    return [
+        ComplianceIntegrityIssue(
+            area="asset_tax_valuation", code=code, message=message, entity_id=item.id
+        )
+        for code, message, item in found
+    ]
 
 
 def verify_compliance_integrity(
@@ -271,6 +328,16 @@ def verify_compliance_integrity(
                     area="tax_adjustment", code=code, message=message, entity_id=item.id
                 )
             )
+
+    asset_companies = select(AssetTaxValuation.company_id).distinct()
+    if effective_tenant_id is not None:
+        asset_companies = asset_companies.where(
+            AssetTaxValuation.tenant_id == effective_tenant_id
+        )
+    if company_id is not None:
+        asset_companies = asset_companies.where(AssetTaxValuation.company_id == company_id)
+    for asset_company_id in sorted(session.scalars(asset_companies)):
+        issues += _asset_tax_issues(session, asset_company_id)
 
     audit_result = verify_audit_log_integrity(
         session=session,

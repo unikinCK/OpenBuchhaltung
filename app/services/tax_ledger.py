@@ -17,11 +17,21 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.services.asset_tax_rules import (
+    asset_label,
+    asset_tax_issues,
+    asset_tax_valuations,
+    commercial_depreciation,
+    has_tax_valuation,
+    tax_years,
+)
 from app.services.audit_log import log_audit_event
 from app.services.income_taxes import lock_company_for_snapshot
 from app.services.reports import balance_sheet_for_company, income_statement_for_company
 from app.services.tax_ledger_rules import (
+    ASSET_KIND,
     BALANCE_TYPES,
+    MANUAL_TOPICS,
     OFF_BALANCE_TOPICS,
     OPENING_KIND,
     OTHER_KIND,
@@ -34,14 +44,19 @@ from app.services.tax_ledger_rules import (
 from domain.formatting import format_amount
 from domain.models import (
     Account,
+    AssetTaxMovement,
+    AssetTaxValuation,
     Company,
     EBalanceSheet,
     FiscalYear,
+    FixedAsset,
     IncomeTaxReturn,
     TaxAdjustment,
+    TaxAdjustmentAsset,
     TaxAdjustmentLine,
     TaxLedgerYear,
 )
+from domain.services.depreciation import DepreciationError
 
 ZERO = Decimal("0.00")
 MAX_AMOUNT = Decimal("999999999999.99")
@@ -57,6 +72,17 @@ class TaxLedgerError(ValueError):
 
 class TaxLedgerNotFound(TaxLedgerError):
     """Gesellschaft, Wirtschaftsjahr oder Satz gibt es nicht."""
+
+
+class TaxLedgerStale(TaxLedgerError):
+    """Sätze zu Anlagegütern fehlen oder sind veraltet; Auswertungen wären falsch."""
+
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = problems
+        super().__init__(
+            "Auswertung gesperrt, weil steuerliche Abschreibungen fehlen oder veraltet sind: "
+            + " ".join(problems)
+        )
 
 
 # --- Prüfen der Eingaben ------------------------------------------------------------------------
@@ -268,11 +294,34 @@ def _check_no_differences(session: Session, company: Company, fiscal_year: Fisca
             if line.account.account_type in BALANCE_TYPES:
                 open_accounts[line.account_id] += line.debit_amount - line.credit_amount
                 names[line.account_id] = f"{line.account.code} {line.account.name}"
+    _check_assets_finished(session, company, fiscal_year)
     remaining = sorted(names[key] for key, amount in open_accounts.items() if amount)
     if remaining:
         raise TaxLedgerError(
             "Abschalten geht erst, wenn alle Unterschiede null sind. Offen: "
             f"{', '.join(remaining)}."
+        )
+
+
+def _check_assets_finished(session: Session, company: Company, fiscal_year: FiscalYear) -> None:
+    """Eigene steuerliche Werte wirken fort, bis beide Buchwerte auf Dauer gleich sind."""
+    valuations = asset_tax_valuations(session, company.id)
+    commercial = commercial_depreciation(session, [item.fixed_asset_id for item in valuations])
+    year = fiscal_year.start_date.year
+    open_assets = []
+    for item in valuations:
+        try:
+            years = tax_years(item, commercial.get(item.fixed_asset_id, {}), year + 100)
+        except DepreciationError:
+            open_assets.append(asset_label(item.fixed_asset))
+            continue
+        later = [row for row in years if row.year >= year]
+        if any(row.tax or row.tax_end != row.commercial_end for row in later):
+            open_assets.append(asset_label(item.fixed_asset))
+    if open_assets:
+        raise TaxLedgerError(
+            "Abschalten geht erst, wenn alle Unterschiede null sind. Eigene steuerliche Werte "
+            f"haben noch: {', '.join(open_assets)}."
         )
 
 
@@ -288,7 +337,7 @@ def topic_catalog() -> list[dict[str, object]]:
             "account_types": sorted(topic.account_types),
             "reversal": topic.reversal,
         }
-        for kind, topic in TOPICS.items()
+        for kind, topic in MANUAL_TOPICS.items()
     ]
 
 
@@ -303,6 +352,10 @@ def _adjustments(
         .options(
             selectinload(TaxAdjustment.lines).selectinload(TaxAdjustmentLine.account),
             selectinload(TaxAdjustment.fiscal_year),
+            selectinload(TaxAdjustment.asset_link).selectinload(TaxAdjustmentAsset.fixed_asset),
+            selectinload(TaxAdjustment.asset_movements)
+            .selectinload(AssetTaxMovement.valuation)
+            .selectinload(AssetTaxValuation.fixed_asset),
         )
         .order_by(FiscalYear.start_date, TaxAdjustment.id)
     )
@@ -333,10 +386,18 @@ def equity_effect(item: TaxAdjustment) -> Decimal:
     )
 
 
+def adjustment_asset(item: TaxAdjustment) -> FixedAsset | None:
+    """Das Anlagegut, das der Satz betrifft, bei gebildeten wie bei von Hand erfassten Sätzen."""
+    if item.asset_movements:
+        return item.asset_movements[0].valuation.fixed_asset
+    return item.asset_link.fixed_asset if item.asset_link else None
+
+
 def serialize_tax_adjustment(item: TaxAdjustment) -> dict[str, object]:
     topic = TOPICS.get(item.kind)
     effect = equity_effect(item)
     opening = item.kind == OPENING_KIND
+    asset = adjustment_asset(item)
     return {
         "id": item.id,
         "company_id": item.company_id,
@@ -347,6 +408,11 @@ def serialize_tax_adjustment(item: TaxAdjustment) -> dict[str, object]:
         "description": item.description,
         "legal_basis": item.legal_basis,
         "reason": item.reason,
+        # Gebildet aus den steuerlichen Werten des Anlageguts und nur dort änderbar.
+        "is_generated": item.kind == ASSET_KIND,
+        "fixed_asset_id": asset.id if asset else None,
+        "asset_number": asset.asset_number if asset else None,
+        "no_fixed_asset": item.asset_link is not None and asset is None,
         "lines": [
             {
                 "line_number": line.line_number,
@@ -518,12 +584,82 @@ def _lines_from_tax_value(
     ]
 
 
+def _asset_link(
+    session: Session,
+    company: Company,
+    lines: Iterable[TaxAdjustmentLine],
+    fixed_asset_id: object,
+    no_fixed_asset: object,
+) -> TaxAdjustmentAsset | None:
+    """Ordnet einen von Hand erfassten Satz einem Anlagegut zu oder ausdrücklich keinem.
+
+    Berührt er ein Konto der Anlagenbuchhaltung, ist die Angabe Pflicht. Güter mit eigenen
+    steuerlichen Werten sind ausgeschlossen, sonst zählte ihr Unterschied doppelt.
+    """
+    if no_fixed_asset not in (None, True, False):
+        raise TaxLedgerError("no_fixed_asset muss true oder false sein.")
+    if fixed_asset_id not in (None, ""):
+        if no_fixed_asset:
+            raise TaxLedgerError(
+                "Bitte entweder ein Anlagegut angeben oder bestätigen, dass keines betroffen ist."
+            )
+        try:
+            asset = session.get(FixedAsset, int(str(fixed_asset_id)))
+        except ValueError as exc:
+            raise TaxLedgerError("fixed_asset_id ist keine gültige Nummer.") from exc
+        if asset is None or asset.company_id != company.id or asset.status == "cancelled":
+            raise TaxLedgerError("Das Anlagegut gibt es nicht.")
+        if has_tax_valuation(session, asset.id):
+            raise TaxLedgerError(
+                f"{asset_label(asset)} hat eigene steuerliche Werte; daraus entsteht der Satz im "
+                "Steuerbuch von selbst. Ein weiterer Satz würde den Unterschied doppelt zählen. "
+                "Bitte unter Anlagen → Steuerrecht ändern."
+            )
+        return TaxAdjustmentAsset(fixed_asset=asset)
+    if no_fixed_asset:
+        return TaxAdjustmentAsset(fixed_asset=None)
+    asset_accounts = _asset_account_ids(session, company.id)
+    touched = [line.account for line in lines if line.account.id in asset_accounts]
+    if touched:
+        names = ", ".join(dict.fromkeys(f"{item.code} {item.name}" for item in touched))
+        raise TaxLedgerError(
+            f"Konten der Anlagenbuchhaltung: {names}. Bitte angeben, welches Anlagegut der Satz "
+            "betrifft, oder bestätigen, dass er keines betrifft. So zählt kein Unterschied "
+            "doppelt."
+        )
+    return None
+
+
+def _asset_account_ids(session: Session, company_id: int) -> set[int]:
+    """Konten, auf denen Anlagegüter und ihre Abschreibungen stehen, handels- wie steuerlich."""
+    rows = [
+        *session.execute(
+            select(FixedAsset.asset_account_id, FixedAsset.depreciation_account_id)
+            .where(FixedAsset.company_id == company_id, FixedAsset.status != "cancelled")
+            .distinct()
+        ),
+        *session.execute(
+            select(AssetTaxValuation.special_account_id, AssetTaxValuation.reduction_account_id)
+            .where(AssetTaxValuation.company_id == company_id)
+            .distinct()
+        ),
+    ]
+    return {account_id for row in rows for account_id in row if account_id is not None}
+
+
 def _check_kind(kind: object, legal_basis: str) -> str:
     kind = str(kind or "").strip()
+    if kind == ASSET_KIND:
+        raise TaxLedgerError(
+            "Unterschiede bei der Abschreibung bildet das Programm selbst. Bitte die "
+            "steuerlichen Werte am Anlagegut erfassen (Anlagen → Steuerrecht)."
+        )
     if problem := off_balance_problem(kind, legal_basis):
         raise TaxLedgerError(problem)
-    if kind not in TOPICS:
-        raise TaxLedgerError(f"Der Sachverhalt ist unbekannt. Möglich sind {', '.join(TOPICS)}.")
+    if kind not in MANUAL_TOPICS:
+        raise TaxLedgerError(
+            f"Der Sachverhalt ist unbekannt. Möglich sind {', '.join(MANUAL_TOPICS)}."
+        )
     return kind
 
 
@@ -588,6 +724,8 @@ def create_tax_adjustment(
     legal_basis: object = None,
     lines: object = None,
     tax_value: object = None,
+    fixed_asset_id: object = None,
+    no_fixed_asset: object = None,
 ) -> TaxAdjustment:
     """Erfasst einen Unterschied, entweder als Zeilen oder als steuerlichen Wert eines Kontos."""
     lock_company_for_snapshot(session, company_id)
@@ -603,6 +741,7 @@ def create_tax_adjustment(
         )
     if tax_value is not None:
         lines = _lines_from_tax_value(session, company, fiscal_year, topic, tax_value)
+    parsed_lines = _parse_lines(session, company, topic, lines)
     now = datetime.now(timezone.utc)
     item = TaxAdjustment(
         tenant_id=company.tenant_id,
@@ -612,7 +751,8 @@ def create_tax_adjustment(
         description=_text(description, "Die Bezeichnung", TEXT_LIMIT),
         legal_basis=_legal_basis(topic, given_basis),
         reason=_text(reason, "Die Begründung", REASON_LIMIT),
-        lines=_parse_lines(session, company, topic, lines),
+        lines=parsed_lines,
+        asset_link=_asset_link(session, company, parsed_lines, fixed_asset_id, no_fixed_asset),
         created_at=now,
         created_by=changed_by,
         updated_at=now,
@@ -631,6 +771,13 @@ def _locked_adjustment(session: Session, company_id: int, adjustment_id: int) ->
     item = session.get(TaxAdjustment, adjustment_id, populate_existing=True)
     if item is None or item.company_id != company_id:
         raise TaxLedgerNotFound("Den Satz im Steuerbuch gibt es nicht.")
+    if item.kind == ASSET_KIND:
+        asset = adjustment_asset(item)
+        raise TaxLedgerError(
+            "Dieser Satz entsteht aus den steuerlichen Werten von "
+            f"{asset_label(asset) if asset else 'einem Anlagegut'}. Bitte dort ändern "
+            "(Anlagen → Steuerrecht)."
+        )
     return item
 
 
@@ -675,6 +822,21 @@ def update_tax_adjustment(
         known_account_ids=frozenset(line.account_id for line in item.lines),
     )
 
+    link = item.asset_link
+    link_given = "fixed_asset_id" in values or "no_fixed_asset" in values
+    new_link = _asset_link(
+        session,
+        company,
+        lines,
+        values.get("fixed_asset_id") if link_given else link and link.fixed_asset_id,
+        values.get("no_fixed_asset")
+        if link_given
+        else link is not None and link.fixed_asset_id is None,
+    )
+
+    def link_content(row: TaxAdjustmentAsset | None) -> tuple[bool, int | None]:
+        return row is not None, row.fixed_asset.id if row and row.fixed_asset else None
+
     def content(rows: Iterable[TaxAdjustmentLine]) -> list[tuple[int, Decimal, Decimal]]:
         return [(row.account.id, row.debit_amount, row.credit_amount) for row in rows]
 
@@ -685,7 +847,9 @@ def update_tax_adjustment(
         "legal_basis": legal_basis,
     }
     same_lines = content(lines) == content(item.lines)
-    if same_lines and all(getattr(item, key) == value for key, value in fields.items()):
+    same_link = link_content(new_link) == link_content(link)
+    same_fields = all(getattr(item, key) == value for key, value in fields.items())
+    if same_lines and same_link and same_fields:
         session.rollback()
         return session.get(TaxAdjustment, adjustment_id), False
     for key, value in fields.items():
@@ -695,6 +859,10 @@ def update_tax_adjustment(
         item.lines = []
         session.flush()
         item.lines = lines
+    if not same_link:
+        item.asset_link = None
+        session.flush()
+        item.asset_link = new_link
     item.updated_at = datetime.now(timezone.utc)
     item.updated_by = changed_by
     session.flush()
@@ -828,15 +996,20 @@ def _totals(rows: Iterable[dict[str, Any]]) -> dict[str, Decimal]:
 
 
 def tax_reconciliation(
-    session: Session, company_id: int, fiscal_year_id: int
+    session: Session, company_id: int, fiscal_year_id: int, *, allow_stale: bool = False
 ) -> dict[str, Any]:
     """Überleitung der Handelsbilanz zur Steuerbilanz samt Ausgleichsposten.
 
     Die Handelsbilanz kommt unverändert aus den Berichten, einschließlich Abschlussbuchungen.
+    Fehlen Sätze zu Anlagegütern oder sind sie veraltet, wird die Auswertung abgelehnt. Nur wer
+    die Werte nicht zeigt, darf sie mit ``allow_stale`` lesen (``blocking`` nennt die Gründe).
     """
     company = _company(session, company_id)
     fiscal_year = _fiscal_year(session, company, fiscal_year_id)
     span = span_for(session, company.id, fiscal_year.start_date, fiscal_year.start_date)
+    asset_issues = asset_tax_issues(session, company.id, fiscal_year)
+    if asset_issues.blocking and not allow_stale:
+        raise TaxLedgerStale(asset_issues.blocking)
     differences = _Differences(_adjustments(session, company.id, until=fiscal_year), fiscal_year)
 
     sheet = _commercial_sheet(session, fiscal_year)
@@ -959,7 +1132,8 @@ def tax_reconciliation(
             "totals": {"revenues": revenue_totals, "expenses": expense_totals},
         },
         "adjustments": [serialize_tax_adjustment(item) for item in differences.year_items],
-        "problems": problems,
+        "problems": problems + asset_issues.notices,
+        "blocking": asset_issues.blocking,
     }
 
 
@@ -976,7 +1150,9 @@ def changed_accounts(report: Mapping[str, Any]) -> list[dict[str, Any]]:
 def json_ready(value: Any) -> Any:
     """Beträge und Daten maschinenlesbar für API und Audit-Log."""
     if isinstance(value, Decimal):
-        return f"{value:.2f}"
+        # Beträge haben zwei Stellen, degressive Sätze bis zu vier.
+        exact = value == value.quantize(ZERO)
+        return f"{value:.2f}" if exact else format(value.normalize(), "f")
     if hasattr(value, "isoformat"):
         return value.isoformat()
     if isinstance(value, Mapping):
@@ -990,6 +1166,7 @@ __all__ = [
     "OFF_BALANCE_TOPICS",
     "TaxLedgerError",
     "TaxLedgerNotFound",
+    "TaxLedgerStale",
     "changed_accounts",
     "create_tax_adjustment",
     "delete_tax_adjustment",

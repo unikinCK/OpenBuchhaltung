@@ -135,7 +135,9 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
   einheitlich je Jahr; Konten für Sonderabschreibung finden oder nach Vorschau anlegen; Verzeichnis nach § 5 Abs. 1 Satz 2
   und § 7a Abs. 8 EStG.
 - **Bis PR 5 gesperrt:** Abgang und Storno bei Gütern mit steuerlicher Bewertung.
-- **Migration 0084:** `asset_tax_valuation`, `asset_tax_movement`.
+- **Doppelzählung:** Handerfasste Sätze auf Konten der Anlagenbuchhaltung nennen das Anlagegut oder bestätigen, dass keines
+  betroffen ist; bei Gütern mit steuerlicher Bewertung sind sie gesperrt.
+- **Migration 0084:** `asset_tax_valuation`, `asset_tax_movement`, `tax_adjustment_asset`.
 - **Schnittstellen:** Anlagen → Bereich „Steuerrecht“; `/api/v1/fixed-assets/<id>/tax-valuation`; MCP
   `set_fixed_asset_tax_valuation`, `get_fixed_asset_tax_schedule`, `post_tax_depreciation`, `get_tax_asset_register`.
 - **Tests:** A bis C und E über alle Jahre in der Datenbank; geänderte handelsrechtliche AfA macht den Satz ungültig und

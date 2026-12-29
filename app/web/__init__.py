@@ -8,6 +8,7 @@ from __future__ import annotations
 from app.web import (  # noqa: F401
     accounts,
     admin,
+    asset_tax,
     audit_log,
     bank,
     bank_auto_sync,

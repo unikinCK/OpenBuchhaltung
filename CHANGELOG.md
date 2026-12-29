@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Steuerliche Werte je Anlagegut (ADR-016)
+- **Neu:** Anlagegüter können in der Steuerbilanz anders abgeschrieben werden als in der Handelsbilanz, auch mit
+  Sonderabschreibung und Kürzung nach § 7g EStG (Anlagen → „Steuerrecht“, REST `/fixed-assets/<id>/tax-valuation`, MCP
+  `set_fixed_asset_tax_valuation`, `get_fixed_asset_tax_schedule`, `delete_fixed_asset_tax_valuation`). Die Vorschau zeigt
+  beide Pläne nebeneinander. Hauptbuch und handelsrechtliche Abschreibung bleiben unverändert.
+- **Neu:** Die steuerliche Abschreibung eines Jahres bildet je Gut einen Satz im Steuerbuch (REST
+  `/tax-ledger/depreciation`, MCP `post_tax_depreciation`). Ist er veraltet oder fehlt er, sind Überleitungsrechnung und
+  Steuerbilanz gesperrt, bis neu gebucht ist.
+- **Neu:** Verzeichnis nach § 5 Abs. 1 Satz 2 und § 7a Abs. 8 EStG mit Abstimmung zur Steuerbilanz als Seite, CSV und PDF
+  (REST `/tax-ledger/asset-register`, MCP `get_tax_asset_register`).
+- **Geändert:** Von Hand erfasste Sätze auf Konten der Anlagenbuchhaltung verlangen das betroffene Anlagegut oder die
+  Bestätigung, dass keines betroffen ist, damit kein Unterschied doppelt zählt.
+- **Noch gesperrt:** Abgang und Storno von Gütern mit eigenen steuerlichen Werten.
+- **Migration 0084:** Tabellen `asset_tax_valuation`, `asset_tax_movement` und `tax_adjustment_asset`.
+
 ### Bank-MCP-Abruf: unvollständige Werkzeugliste
 - **Behoben:** Lieferte der MCP-Server der Bank seine Werkzeugliste einmal unvollständig, scheiterte der tägliche Abruf, bis
   jemand sie von Hand neu abrief. Hand- und Tagesabruf holen die Liste jetzt einmal neu, wenn die Werkzeuge für den

@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+
+{% block title %}Steuerrecht {{ asset.asset_number }} – OpenBuchhaltung{% endblock %}
+
+{% macro field(key, label, hint="", type="text", required=false) %}
+  <div class="field">
+    <label for="{{ key }}">{{ label }}</label>
+    <input id="{{ key }}" name="{{ key }}" type="{{ type }}" value="{{ values[key] or '' }}"{% if type == "text" %} inputmode="decimal"{% endif %}{% if hint %} placeholder="{{ hint }}"{% endif %}{% if required %} required{% endif %} />
+  </div>
+{% endmacro %}
+
+{% macro check(key, label) %}
+  <p><label class="check"><input type="checkbox" name="{{ key }}" value="1"{% if values[key] %} checked{% endif %} /> {{ label }}</label></p>
+{% endmacro %}
+
+{% macro account(key, label) %}
+  <div class="field">
+    <label for="{{ key }}">{{ label }}</label>
+    <input id="{{ key }}" name="{{ key }}" list="expense-accounts" value="{{ values[key] or '' }}" placeholder="leer = automatisch" autocomplete="off" />
+  </div>
+{% endmacro %}
+
+{% block content %}
+  {% set valuation = stored.valuation %}
+  {% set closed = asset.status in ("disposed", "cancelled") %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Steuerrecht: {{ asset.asset_number }} {{ asset.name }}</h1>
+      <p class="page-subtitle">Eigene Werte für die Steuerbilanz. Handelsrechtliche Abschreibung und Hauptbuch bleiben unverändert.</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.fixed_assets_page', company_id=selected_company_id, asset_id=asset.id) }}">Zum Anlagegut</a>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.asset_tax_register_page', company_id=selected_company_id) }}">Verzeichnis</a>
+    </div>
+  </div>
+
+  {% if error %}<ul class="flash-list"><li class="error">{{ error }}</li></ul>{% endif %}
+  {% if stored.problems %}
+    <section class="card">
+      <h2>Bitte erledigen</h2>
+      <ul>{% for problem in stored.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>{% if is_preview %}Vorschau, noch nicht gespeichert{% elif valuation %}Steuerliche Werte{% else %}Bisher gleiche Werte in beiden Bilanzen{% endif %}</h2>
+    <p>
+      Handelsbilanz: {{ methods.get(asset.method, "manuell") }}{% if asset.useful_life_months %}, {{ asset.useful_life_months }} Monate{% endif %} ·
+      Anschaffungskosten {{ asset.acquisition_cost | betrag }} €
+      {% if detail.valuation %}
+        <br />Steuerbilanz: {{ methods[detail.valuation.method] }}{% if detail.valuation.useful_life_months %}, {{ detail.valuation.useful_life_months }} Monate{% endif %}{% if detail.valuation.degressive_rate %}, {{ detail.valuation.degressive_rate | satz }} %{% endif %} · {{ detail.legal_basis }}
+        <br />Begründung: {{ detail.valuation.reason }}
+      {% endif %}
+    </p>
+    {% if asset.notes %}<p class="muted">Notiz am Anlagegut: {{ asset.notes }}</p>{% endif %}
+    {% if detail.accounts_to_create %}
+      <p class="callout callout-warning">Diese Aufwandskonten fehlen und werden beim Speichern angelegt, wenn Sie es unten bei § 7g EStG bestätigen: {% for item in detail.accounts_to_create %}{{ item.code }} {{ item.name }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
+    {% endif %}
+
+    {% if detail.schedule %}
+      <div class="table-scroll" id="plan">
+        <table class="data" data-no-sort>
+          <thead>
+            <tr>
+              <th rowspan="2">Jahr</th>
+              <th colspan="2" class="num">Handelsbilanz</th>
+              <th colspan="4" class="num">Steuerbilanz</th>
+              <th rowspan="2" class="num">Ergebnis&shy;unterschied</th>
+              <th rowspan="2">Steuerlich</th>
+            </tr>
+            <tr>
+              <th class="num">AfA</th>
+              <th class="num">Wert</th>
+              <th class="num">AfA</th>
+              <th class="num">§ 7g Abs. 5</th>
+              <th class="num">§ 7g Abs. 2</th>
+              <th class="num">Wert</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in detail.schedule %}
+              <tr>
+                <td class="nowrap">{{ row.year }}</td>
+                <td class="num">{{ row.commercial_depreciation | betrag }}{% if not row.commercial_is_booked and row.commercial_depreciation %} <span class="muted small">Plan</span>{% endif %}</td>
+                <td class="num">{{ row.commercial_book_value | betrag }}</td>
+                <td class="num">{{ row.planned | betrag }}</td>
+                <td class="num">{% if row.special %}{{ row.special | betrag }}{% endif %}</td>
+                <td class="num">{% if row.cost_reduction %}{{ row.cost_reduction | betrag }}{% endif %}</td>
+                <td class="num">{{ row.tax_book_value | betrag }}</td>
+                <td class="num">{% if row.result_effect %}{{ row.result_effect | betrag }}{% endif %}</td>
+                <td>{% if row.is_booked and row.is_current %}gebucht{% elif row.is_booked %}<strong>veraltet</strong>{% else %}<span class="muted">Plan</span>{% endif %}{% if row.note %} <span class="muted small">{{ row.note }}</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">Ein positiver Ergebnisunterschied erhöht den steuerlichen Gewinn gegenüber der Handelsbilanz. Über die ganze Nutzungsdauer gleichen sich die Unterschiede aus.</p>
+    {% endif %}
+
+    {% if valuation and can_write and not is_preview and not closed and fiscal_years %}
+      <form method="post" action="{{ url_for('main.post_asset_tax_action', asset_id=asset.id) }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <label for="fiscal_year_id">Steuerliche Abschreibung für</label>
+        <select id="fiscal_year_id" name="fiscal_year_id" style="width:auto;">
+          {% for item in fiscal_years | reverse %}<option value="{{ item.id }}">{{ item.label }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="secondary">Buchen oder neu berechnen</button>
+      </form>
+      <p class="muted small">Der Satz steht nur im Steuerbuch. Die handelsrechtliche Abschreibung des Jahres muss vorher gebucht sein. Schon gebuchte Jahre werden mit angeglichen.</p>
+    {% endif %}
+  </section>
+
+  {% if not ledger_enabled %}
+    <section class="card">
+      <p>Eigene steuerliche Werte brauchen das Steuerbuch. Es ist für diese Gesellschaft noch nicht eingeschaltet.</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id) }}">Zur Steuerbilanz</a>
+    </section>
+  {% elif can_write and not closed %}
+    <section class="card" id="erfassen">
+      <h2>{{ "Steuerliche Werte ändern" if valuation else "Steuerliche Werte erfassen" }}</h2>
+      <form method="post" action="{{ url_for('main.save_asset_tax_action', asset_id=asset.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <datalist id="expense-accounts">
+          {% for code, name in accounts %}<option value="{{ code }}">{{ code }} {{ name }}</option>{% endfor %}
+        </datalist>
+        <div class="form-grid">
+          <div class="field">
+            <label for="method">Verfahren in der Steuerbilanz</label>
+            <select id="method" name="method" required>
+              <option value="">Bitte wählen</option>
+              {% for key, label in methods.items() %}<option value="{{ key }}"{% if values.method == key %} selected{% endif %}>{{ label }} ({{ legal_basis[key] }})</option>{% endfor %}
+            </select>
+          </div>
+          {{ field("useful_life_months", "Steuerliche Nutzungsdauer (Monate)", "linear, degressiv") }}
+          {{ field("degressive_rate", "Degressiver Satz (% im Jahr)", "nur degressiv") }}
+          {{ field("acquisition_date", "Tag der Anschaffung", type="date", required=true) }}
+          <div class="field field-wide">
+            <label for="reason">Begründung</label>
+            <textarea id="reason" name="reason" rows="2" required maxlength="4000">{{ values.reason or "" }}</textarea>
+          </div>
+        </div>
+        <p class="muted small">Tag der Anschaffung ist die betriebsbereite Lieferung (§ 9a EStDV); mit diesem Monat beginnt die steuerliche Abschreibung.</p>
+        {{ check("independently_usable", "Das Gut ist beweglich und selbständig nutzbar (wichtig für Sofortabschreibung und Sammelposten).") }}
+
+        <details class="line-details"{% if values.special_per_year or values.cost_reduction or values.income_addition %} open{% endif %}>
+          <summary>Förderung kleiner Betriebe (§ 7g EStG)</summary>
+          <h3 style="margin-top:1rem;">Sonderabschreibung (§ 7g Abs. 5)</h3>
+          <p class="muted small">Zusammen höchstens 40 % der Kosten, frei verteilt auf das Jahr der Anschaffung und die vier folgenden.</p>
+          <div class="form-grid">
+            {% for year in special_years %}
+              <div class="field">
+                <label for="special-{{ year }}">{{ year }} (€)</label>
+                <input type="hidden" name="special_year" value="{{ year }}" />
+                <input id="special-{{ year }}" name="special_amount" inputmode="decimal" value="{{ values.special_per_year.get(year, '') }}" placeholder="0,00" />
+              </div>
+            {% endfor %}
+            {{ account("special_account_code", "Aufwandskonto Sonderabschreibung") }}
+          </div>
+          {{ check("profit_limit_confirmed", "Der Gewinn im Jahr vor der Anschaffung betrug höchstens 200.000 € (§ 7g Abs. 6 Nr. 1 EStG).") }}
+          <h3 style="margin-top:1rem;">Kürzung der Anschaffungskosten (§ 7g Abs. 2 Satz 3)</h3>
+          <p class="muted small">Nur wenn für dieses Gut ein Investitionsabzugsbetrag hinzugerechnet wird. Die Hinzurechnung selbst gehört in die Steuererklärung.</p>
+          <div class="form-grid">
+            {{ field("income_addition", "Hinzurechnung in der Steuererklärung (€)", "0,00") }}
+            {{ field("cost_reduction", "Kürzung (€)", "höchstens die Hinzurechnung") }}
+            {{ account("reduction_account_code", "Aufwandskonto Kürzung") }}
+          </div>
+          <h3 style="margin-top:1rem;">Für beides</h3>
+          {{ check("business_use_confirmed", "Bewegliches Gut, das bis zum Ende des Folgejahres mindestens zu 90 % betrieblich genutzt oder vermietet wird (§ 7g Abs. 1 und Abs. 6 Nr. 2 EStG).") }}
+          {{ check("create_accounts", "Fehlende Aufwandskonten für § 7g EStG beim Speichern anlegen; die Vorschau zeigt, welche.") }}
+        </details>
+
+        <details class="line-details"{% if values.method == "leistung" %} open{% endif %}>
+          <summary>Restwert, Erinnerungswert und Leistung</summary>
+          <div class="form-grid">
+            {{ field("residual_value", "Restwert (€)", "0,00") }}
+            {{ field("total_units", "Gesamtleistung", "nur nach Leistung") }}
+          </div>
+          {{ check("keep_memo_value", "Am Ende bleibt 1 € Erinnerungswert stehen.") }}
+          <div class="form-grid">
+            {% for year, amount in unit_rows %}
+              <div class="field">
+                <label for="units-{{ loop.index }}">Leistung {{ year }}</label>
+                <input type="hidden" name="units_year" value="{{ year }}" />
+                <input id="units-{{ loop.index }}" name="units_amount" inputmode="decimal" value="{{ amount }}" placeholder="nur nach Leistung" />
+              </div>
+            {% endfor %}
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="submit" name="action" value="preview" class="secondary">Vorschau rechnen</button>
+          <button type="submit" name="action" value="save">Speichern</button>
+        </div>
+      </form>
+    </section>
+
+    {% if valuation %}
+      <details class="card">
+        <summary>Steuerliche Werte entfernen</summary>
+        <p>Danach gilt der handelsrechtliche Wert auch steuerlich. Die gebildeten Sätze im Steuerbuch werden mit gelöscht; der Inhalt bleibt im Audit-Log.</p>
+        <form method="post" action="{{ url_for('main.delete_asset_tax_action', asset_id=asset.id) }}" data-confirm="Steuerliche Werte und Sätze zu {{ asset.asset_number }} entfernen?">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="secondary">Entfernen</button>
+        </form>
+      </details>
+    {% endif %}
+  {% endif %}
+{% endblock %}

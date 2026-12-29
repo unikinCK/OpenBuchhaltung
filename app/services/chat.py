@@ -205,13 +205,19 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "steuerbuch": (
-        "Unterschiede zwischen Handels- und Steuerbilanz (Steuerbuch, Überleitungsrechnung)",
+        "Unterschiede zwischen Handels- und Steuerbilanz (Steuerbuch, Überleitungsrechnung, "
+        "steuerliche Abschreibung je Anlagegut)",
         (
             "get_tax_reconciliation",
             "list_tax_adjustments",
             "create_tax_adjustment",
             "update_tax_adjustment",
             "delete_tax_adjustment",
+            "set_fixed_asset_tax_valuation",
+            "get_fixed_asset_tax_schedule",
+            "delete_fixed_asset_tax_valuation",
+            "post_tax_depreciation",
+            "get_tax_asset_register",
         ),
     ),
     "finanzamt": (

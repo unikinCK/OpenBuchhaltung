@@ -20,6 +20,8 @@ from app.services.compliance_integrity import verify_compliance_integrity
 from app.services.documents import document_file_metadata
 from domain.models import (
     Account,
+    AssetTaxMovement,
+    AssetTaxValuation,
     AuditLog,
     BankTransaction,
     BusinessPartner,
@@ -54,6 +56,7 @@ from domain.models import (
     SalesInvoice,
     SalesInvoiceLine,
     TaxAdjustment,
+    TaxAdjustmentAsset,
     TaxAdjustmentLine,
     TaxCode,
     TaxLedgerYear,
@@ -140,6 +143,9 @@ EXPORT_TABLE_MODELS = {
     "tax_ledger_years": TaxLedgerYear,
     "tax_adjustments": TaxAdjustment,
     "tax_adjustment_lines": TaxAdjustmentLine,
+    "tax_adjustment_assets": TaxAdjustmentAsset,
+    "asset_tax_valuations": AssetTaxValuation,
+    "asset_tax_movements": AssetTaxMovement,
     "tax_adjustment_history": AuditLog,
     "tax_office_messages": TaxOfficeMessage,
     "tax_office_message_attachments": TaxOfficeMessageAttachment,
@@ -233,9 +239,21 @@ TABLE_DESCRIPTIONS = {
         "Summe dieser Zeilen; bei opening_difference ist die Gegenseite der gerechnete "
         "steuerliche Ausgleichsposten."
     ),
+    "tax_adjustment_assets": (
+        "Zuordnung von Hand erfasster Sätze zu Anlagegütern; ohne fixed_asset_id ist bestätigt, "
+        "dass kein Anlagegut betroffen ist."
+    ),
+    "asset_tax_valuations": (
+        "Eigene steuerliche Werte je Anlagegut (Verfahren, Nutzungsdauer, § 7g EStG) mit "
+        "Begründung; ohne Eintrag gilt der handelsrechtliche Wert auch steuerlich."
+    ),
+    "asset_tax_movements": (
+        "Gebuchte steuerliche Abschreibungen je Anlagegut und Wirtschaftsjahr; tax_adjustment_id "
+        "verweist auf den daraus gebildeten Satz im Steuerbuch."
+    ),
     "tax_adjustment_history": (
-        "Änderungshistorie des Steuerbuchs einschließlich gelöschter Sätze mit "
-        "Vorher-/Nachher-Werten."
+        "Änderungshistorie des Steuerbuchs und der steuerlichen Werte je Anlagegut "
+        "einschließlich gelöschter Sätze mit Vorher-/Nachher-Werten."
     ),
     "tax_office_messages": (
         "Nachrichten ans Finanzamt (Anträge, Einsprüche, Belegnachreichungen) mit Angaben und "
@@ -739,13 +757,36 @@ def build_audit_export_package(
                 order_by=(TaxAdjustmentLine.adjustment_id, TaxAdjustmentLine.line_number),
             )
         ],
+        "tax_adjustment_assets": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                TaxAdjustmentAsset,
+                TaxAdjustmentAsset.adjustment_id.in_([row.id for row in tax_adjustments] or [-1]),
+                order_by=(TaxAdjustmentAsset.adjustment_id,),
+            )
+        ],
+        **{
+            name: [
+                _model_dict(row)
+                for row in _rows(
+                    session, model, model.company_id == company.id, order_by=(model.id,)
+                )
+            ]
+            for name, model in (
+                ("asset_tax_valuations", AssetTaxValuation),
+                ("asset_tax_movements", AssetTaxMovement),
+            )
+        },
         "tax_adjustment_history": [
             _model_dict(row)
             for row in _rows(
                 session,
                 AuditLog,
                 AuditLog.company_id == company.id,
-                AuditLog.entity_type.in_(("tax_ledger_year", "tax_adjustment")),
+                AuditLog.entity_type.in_(
+                    ("tax_ledger_year", "tax_adjustment", "asset_tax_valuation")
+                ),
                 order_by=(AuditLog.changed_at, AuditLog.id),
             )
         ],
