@@ -16,6 +16,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
+from app.services.asset_tax_rules import disposal_block, reversal_block
 from app.services.audit_log import log_audit_event
 from app.services.controlling import ControllingError, validate_controlling_assignment
 from app.services.journal_entries import (
@@ -425,6 +426,8 @@ def cancel_fixed_asset(
             "Für das Anlagegut wurden bereits Abschreibungen gebucht – "
             "bitte einen Anlagenabgang buchen statt zu stornieren."
         )
+    if blocked := reversal_block(session, asset):
+        raise FixedAssetError(blocked)
 
     asset.status = "cancelled"
     if reason and reason.strip():
@@ -495,7 +498,7 @@ def _planned_amount_for_year(
     return Decimal("0.00"), ""
 
 
-def _floor(asset: FixedAsset) -> Decimal:
+def commercial_floor(asset: FixedAsset) -> Decimal:
     return afa.floor_value(_asset_params(asset))
 
 
@@ -565,7 +568,7 @@ def _book_depreciation(
     )
     session.add(depreciation_entry)
 
-    if book_value_after <= _floor(asset) and asset.status == "active":
+    if book_value_after <= commercial_floor(asset) and asset.status == "active":
         asset.status = "fully_depreciated"
 
     log_audit_event(
@@ -640,7 +643,7 @@ def post_depreciation(
         )
 
     book_value = current_book_value(session=session, asset=asset)
-    max_amount = (book_value - _floor(asset)).quantize(CENT)
+    max_amount = (book_value - commercial_floor(asset)).quantize(CENT)
     if max_amount <= Decimal("0.00"):
         raise FixedAssetError("Das Anlagegut ist bereits vollständig abgeschrieben.")
     amount = min(amount, max_amount)
@@ -715,6 +718,8 @@ def dispose_fixed_asset(
     if asset is None:
         raise FixedAssetError("Anlagegut nicht gefunden.")
     _guard_active(asset)
+    if blocked := disposal_block(session, asset):
+        raise FixedAssetError(blocked)
 
     year = fiscal_year or disposal_date.year
     book_value = current_book_value(session=session, asset=asset)

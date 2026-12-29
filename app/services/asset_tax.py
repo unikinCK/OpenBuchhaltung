@@ -1,0 +1,1004 @@
+"""Steuerliche Werte je Anlagegut erfassen und den Satz im Steuerbuch bilden (ADR-016).
+
+Die handelsrechtliche Seite (Anlagegut, gebuchte Abschreibungen, Hauptbuch) wird nur gelesen. Der
+Unterschied entsteht je Wirtschaftsjahr aus beiden Buchwerten und steht als ein Satz je Gut im
+Steuerbuch. Geänderte steuerliche Angaben bilden die schon gebuchten Jahre sofort neu; ändert sich
+die handelsrechtliche Seite, sperrt die Prüfung in ``asset_tax_rules`` die Auswertungen, bis der
+Satz neu berechnet ist.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.services.account_chart_check import detect_company_chart
+from app.services.accounts import create_account_with_audit
+from app.services.asset_tax_rules import (
+    METHOD_LABELS,
+    ZERO,
+    AssetTaxIssues,
+    TaxYear,
+    acquisition_date_fits,
+    asset_label,
+    asset_tax_valuations,
+    commercial_depreciation,
+    expected_lines,
+    movements_by_year,
+    pool_conflict_message,
+    pool_conflicts,
+    tax_legal_basis,
+    tax_plan,
+    tax_years,
+    valuation_issues,
+    year_is_current,
+)
+from app.services.audit_log import log_audit_event
+from app.services.fixed_assets import commercial_floor, depreciation_schedule
+from app.services.income_taxes import lock_company_for_snapshot
+from app.services.tax_ledger import (
+    REASON_LIMIT,
+    TEXT_LIMIT,
+    TaxLedgerError,
+    TaxLedgerNotFound,
+    _amount,
+    _check_year,
+    _company,
+    _fiscal_year,
+    _snapshot,
+    _text,
+    json_ready,
+)
+from app.services.tax_ledger_rules import ASSET_KIND, span_for
+from domain.formatting import format_amount
+from domain.models import (
+    Account,
+    AssetTaxMovement,
+    AssetTaxValuation,
+    Company,
+    DepreciationEntry,
+    FiscalYear,
+    FixedAsset,
+    TaxAdjustment,
+    TaxAdjustmentAsset,
+    TaxAdjustmentLine,
+)
+from domain.services.depreciation import (
+    DEGRESSIVE,
+    GWG,
+    LEISTUNG,
+    LINEAR,
+    MANUELL,
+    SAMMELPOSTEN,
+    SAMMELPOSTEN_LOWER,
+    SAMMELPOSTEN_UPPER,
+    DepreciationError,
+)
+from domain.services.tax_depreciation import TAX_METHODS, max_cost_reduction
+
+VALUE_FIELDS = (
+    "acquisition_date",
+    "method",
+    "useful_life_months",
+    "degressive_rate",
+    "total_units",
+    "units_per_year",
+    "special_per_year",
+    "cost_reduction",
+    "income_addition",
+    "residual_value",
+    "keep_memo_value",
+    "independently_usable",
+    "profit_limit_confirmed",
+    "business_use_confirmed",
+    "special_account_code",
+    "reduction_account_code",
+    "reason",
+)
+FLAGS = (
+    "keep_memo_value",
+    "independently_usable",
+    "profit_limit_confirmed",
+    "business_use_confirmed",
+)
+MAX_LIFE_MONTHS = 1200
+
+
+# --- Konten für § 7g EStG -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SevenGAccount:
+    """Aufwandskonto je Kontenrahmen: (ohne Fahrzeuge, Fahrzeuge)."""
+
+    label: str
+    name: str
+    codes: Mapping[str, tuple[str, str]]
+
+
+SEVEN_G_ACCOUNTS = {
+    "special": SevenGAccount(
+        "Konto für die Sonderabschreibung",
+        "Sonderabschreibungen nach § 7g Abs. 5 EStG",
+        {"skr03": ("4851", "4852"), "skr04": ("6241", "6242")},
+    ),
+    "reduction": SevenGAccount(
+        "Konto für die Kürzung der Anschaffungskosten",
+        "Kürzung der Anschaffungskosten nach § 7g Abs. 2 EStG",
+        {"skr03": ("4853", "4854"), "skr04": ("6243", "6244")},
+    ),
+}
+VEHICLE_DEPRECIATION_CODES = {"4832", "6222"}
+
+
+def _find_account(session: Session, company_id: int, code: str) -> Account | None:
+    return session.scalar(
+        select(Account).where(Account.company_id == company_id, Account.code == code)
+    )
+
+
+def _seven_g_proposal(
+    session: Session, asset: FixedAsset, purpose: str
+) -> tuple[Account | None, dict[str, str] | None]:
+    """Vorhandenes Konto oder Vorschlag zum Anlegen; ohne klaren Kontenrahmen beides ``None``."""
+    chart = detect_company_chart(session=session, company_id=asset.company_id)
+    if chart is None:
+        return None, None
+    spec = SEVEN_G_ACCOUNTS[purpose]
+    vehicle = asset.depreciation_account.code in VEHICLE_DEPRECIATION_CODES
+    code = spec.codes[chart][vehicle]
+    found = _find_account(session, asset.company_id, code)
+    if found is None:
+        suffix = "(Fahrzeuge)" if vehicle else "(ohne Fahrzeuge)"
+        return None, {"code": code, "name": f"{spec.name} {suffix}"}
+    if found.is_active and found.account_type == "expense":
+        return found, None
+    return None, None
+
+
+def _resolve_seven_g_account(
+    session: Session,
+    company: Company,
+    asset: FixedAsset,
+    purpose: str,
+    given_code: str | None,
+    *,
+    create: bool,
+    changed_by: str,
+    created: list[dict[str, str]],
+) -> Account:
+    spec = SEVEN_G_ACCOUNTS[purpose]
+    if given_code:
+        account = _find_account(session, company.id, given_code)
+        if account is None:
+            raise TaxLedgerError(f"{spec.label}: Das Konto {given_code} gibt es nicht.")
+        if not account.is_active or account.account_type != "expense":
+            raise TaxLedgerError(
+                f"{spec.label}: {account.code} {account.name} ist kein aktives Aufwandskonto."
+            )
+        return account
+    account, proposal = _seven_g_proposal(session, asset, purpose)
+    if account is not None:
+        return account
+    if proposal is None:
+        raise TaxLedgerError(
+            f"{spec.label}: Es ließ sich nicht sicher bestimmen. Bitte die Kontonummer angeben."
+        )
+    if not create:
+        raise TaxLedgerError(
+            f"Es fehlt das Konto {proposal['code']} {proposal['name']}. Bitte bestätigen, dass "
+            "es angelegt wird (create_accounts), oder ein anderes Aufwandskonto angeben."
+        )
+    created.append(proposal)
+    return create_account_with_audit(
+        session=session,
+        company=company,
+        code=proposal["code"],
+        name=proposal["name"],
+        account_type="expense",
+        changed_by=changed_by,
+    )
+
+
+# --- Angaben lesen und prüfen -------------------------------------------------------------------
+
+
+def _date(value: object, label: str) -> date:
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value).strip())
+    except ValueError as exc:
+        raise TaxLedgerError(f"{label} ist kein gültiges Datum (JJJJ-MM-TT).") from exc
+
+
+def _positive(value: object, label: str, places: str) -> Decimal | None:
+    if value in (None, ""):
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation as exc:
+        raise TaxLedgerError(f"{label} ist keine gültige Zahl.") from exc
+    if not number.is_finite() or not 0 < number < Decimal("1e12"):
+        raise TaxLedgerError(f"{label} muss größer als 0 sein.")
+    if number != number.quantize(Decimal(places)):
+        raise TaxLedgerError(f"{label} hat zu viele Nachkommastellen.")
+    return number
+
+
+def _per_year(value: object, label: str) -> dict[str, str]:
+    if value in (None, ""):
+        return {}
+    if not isinstance(value, Mapping):
+        raise TaxLedgerError(f'{label}: Bitte je Jahr einen Betrag angeben, z. B. {{"2026": "…"}}.')
+    result: dict[str, str] = {}
+    for raw_year, raw_amount in value.items():
+        text = str(raw_year).strip()
+        if not (text.isascii() and text.isdigit() and len(text) == 4):
+            raise TaxLedgerError(f"{label}: „{raw_year}“ ist kein Jahr.")
+        amount = _amount(raw_amount, f"{label} {text}")
+        if amount < 0:
+            raise TaxLedgerError(f"{label} {text} darf nicht negativ sein.")
+        if amount:
+            result[text] = f"{amount:.2f}"
+    return dict(sorted(result.items()))
+
+
+def _life(value: object) -> int | None:
+    if value in (None, ""):
+        return None
+    text = str(value).strip()
+    if isinstance(value, bool) or not (text.isascii() and text.isdigit()):
+        raise TaxLedgerError("Die steuerliche Nutzungsdauer bitte in ganzen Monaten angeben.")
+    if not 0 < int(text) <= MAX_LIFE_MONTHS:
+        raise TaxLedgerError(
+            f"Die steuerliche Nutzungsdauer muss zwischen 1 und {MAX_LIFE_MONTHS} Monaten liegen."
+        )
+    return int(text)
+
+
+def _default_acquisition_date(asset: FixedAsset) -> date | None:
+    """Der Tag, wenn Anschaffung und Inbetriebnahme in denselben Monat fallen, sonst offen."""
+    first, second = asset.acquisition_date, asset.in_service_date
+    return first if (first.year, first.month) == (second.year, second.month) else None
+
+
+def valuation_values(valuation: AssetTaxValuation) -> dict[str, Any]:
+    """Angaben der Bewertung, wie sie auch eingegeben werden."""
+    data = {
+        key: getattr(valuation, key) for key in VALUE_FIELDS if not key.endswith("_account_code")
+    }
+    for purpose in SEVEN_G_ACCOUNTS:
+        account = getattr(valuation, f"{purpose}_account")
+        data[f"{purpose}_account_code"] = account.code if account else None
+    return data
+
+
+def default_values(asset: FixedAsset) -> dict[str, Any]:
+    """Vorgaben für eine neue Bewertung. Verfahren und Nutzungsdauer gibt niemand vor."""
+    return {
+        **dict.fromkeys(VALUE_FIELDS),
+        "acquisition_date": _default_acquisition_date(asset),
+        "units_per_year": {},
+        "special_per_year": {},
+        "cost_reduction": ZERO,
+        "residual_value": asset.residual_value,
+        "keep_memo_value": asset.keep_memo_value,
+        "independently_usable": True,
+        "profit_limit_confirmed": False,
+        "business_use_confirmed": False,
+    }
+
+
+def _parse(values: Mapping[str, object]) -> dict[str, Any]:
+    method = str(values["method"] or "").strip()
+    if method not in TAX_METHODS:
+        raise TaxLedgerError(
+            f"Das steuerliche Verfahren ist unbekannt. Möglich sind {', '.join(METHOD_LABELS)}."
+        )
+    for key in FLAGS:
+        if not isinstance(values[key], bool):
+            raise TaxLedgerError(f"{key} muss true oder false sein.")
+    if values["acquisition_date"] in (None, ""):
+        raise TaxLedgerError(
+            "Anschaffung und Inbetriebnahme liegen in verschiedenen Monaten. Bitte den Tag der "
+            "Anschaffung angeben, also der betriebsbereiten Lieferung (§ 9a EStDV)."
+        )
+    by_life, by_units = method in (LINEAR, DEGRESSIVE), method == LEISTUNG
+    whole = method in (GWG, SAMMELPOSTEN)
+    residual = ZERO if whole else _amount(values["residual_value"], "Der Restwert")
+    addition = values["income_addition"]
+    parsed = {
+        "acquisition_date": _date(values["acquisition_date"], "Der Tag der Anschaffung"),
+        "method": method,
+        "useful_life_months": _life(values["useful_life_months"]) if by_life else None,
+        "degressive_rate": (
+            _positive(values["degressive_rate"], "Der degressive Satz", "0.0001")
+            if method == DEGRESSIVE
+            else None
+        ),
+        "total_units": (
+            _positive(values["total_units"], "Die Gesamtleistung", "0.01") if by_units else None
+        ),
+        "units_per_year": _per_year(values["units_per_year"], "Leistung") if by_units else {},
+        "special_per_year": _per_year(values["special_per_year"], "Sonderabschreibung"),
+        "cost_reduction": _amount(values["cost_reduction"], "Die Kürzung nach § 7g Abs. 2 EStG"),
+        "income_addition": (
+            None if addition in (None, "") else _amount(addition, "Die Hinzurechnung")
+        ),
+        "residual_value": residual,
+        "keep_memo_value": values["keep_memo_value"] and not whole,
+        **{key: values[key] for key in FLAGS if key != "keep_memo_value"},
+        "reason": _text(values["reason"], "Die Begründung", REASON_LIMIT),
+    }
+    if parsed["cost_reduction"] < 0 or residual < 0:
+        raise TaxLedgerError("Kürzung und Restwert dürfen nicht negativ sein.")
+    return parsed
+
+
+def _check_seven_g(asset: FixedAsset, parsed: Mapping[str, Any]) -> None:
+    """§ 7g EStG: Bestätigungen des Benutzers und Hinzurechnung zur Kürzung."""
+    special, reduction = parsed["special_per_year"], parsed["cost_reduction"]
+    if special and not parsed["profit_limit_confirmed"]:
+        raise TaxLedgerError(
+            "Die Sonderabschreibung setzt voraus, dass der Gewinn im Jahr vor der Anschaffung "
+            "höchstens 200.000 € betrug (§ 7g Abs. 6 Nr. 1 EStG). Bitte bestätigen."
+        )
+    if (special or reduction) and not parsed["business_use_confirmed"]:
+        raise TaxLedgerError(
+            "§ 7g EStG setzt ein bewegliches Gut voraus, das bis zum Ende des Folgejahres fast "
+            "ausschließlich betrieblich genutzt oder vermietet wird (§ 7g Abs. 1 und Abs. 6 "
+            "Nr. 2 EStG). Bitte bestätigen."
+        )
+    addition = parsed["income_addition"]
+    if not reduction:
+        if addition:
+            raise TaxLedgerError(
+                "Die Hinzurechnung gehört in die Steuererklärung. Hier zählt sie nur zusammen "
+                "mit einer Kürzung der Anschaffungskosten."
+            )
+        return
+    if addition is None or addition < reduction:
+        raise TaxLedgerError(
+            "Die Kürzung darf höchstens so hoch sein wie die Hinzurechnung des "
+            "Investitionsabzugsbetrags für dieses Gut (§ 7g Abs. 2 Satz 3 EStG). Bitte die "
+            "Hinzurechnung angeben."
+        )
+    if addition > (limit := max_cost_reduction(asset.acquisition_cost)):
+        raise TaxLedgerError(
+            f"Die Hinzurechnung darf höchstens 50 % der Anschaffungskosten betragen, hier "
+            f"{format_amount(limit)} € (§ 7g Abs. 2 Satz 1 EStG)."
+        )
+
+
+def _check_values(asset: FixedAsset, parsed: Mapping[str, Any]) -> None:
+    day = parsed["acquisition_date"]
+    if not acquisition_date_fits(asset, day):
+        raise TaxLedgerError(
+            "Der Tag der Anschaffung muss zwischen dem Anschaffungsdatum und der Inbetriebnahme "
+            "am Anlagegut liegen."
+        )
+    if parsed["method"] in (GWG, SAMMELPOSTEN) and not parsed["independently_usable"]:
+        raise TaxLedgerError(
+            "Sofortabschreibung und Sammelposten gibt es nur für bewegliche, selbständig "
+            "nutzbare Güter (§ 6 Abs. 2 und 2a EStG)."
+        )
+    if (
+        parsed["method"] == LEISTUNG
+        and parsed["cost_reduction"]
+        and str(day.year) not in parsed["units_per_year"]
+    ):
+        raise TaxLedgerError(
+            "Die Kürzung wirkt im Jahr der Anschaffung. Bitte dafür auch die Leistung angeben."
+        )
+    _check_seven_g(asset, parsed)
+
+
+def _check_manual_adjustments(session: Session, asset: FixedAsset) -> None:
+    """Dasselbe Gut darf nicht zugleich von Hand und aus steuerlichen Werten erfasst sein."""
+    linked = list(
+        session.scalars(
+            select(TaxAdjustmentAsset.adjustment_id)
+            .where(TaxAdjustmentAsset.fixed_asset_id == asset.id)
+            .order_by(TaxAdjustmentAsset.adjustment_id)
+        )
+    )
+    if linked:
+        raise TaxLedgerError(
+            f"Für dieses Gut gibt es schon von Hand erfasste Sätze im Steuerbuch "
+            f"({_numbers(linked)}). Sonst würde der Unterschied doppelt zählen; bitte zuerst "
+            "dort löschen."
+        )
+    unclear = list(
+        session.scalars(
+            select(TaxAdjustment.id)
+            .join(TaxAdjustmentLine, TaxAdjustmentLine.adjustment_id == TaxAdjustment.id)
+            .outerjoin(TaxAdjustmentAsset, TaxAdjustmentAsset.adjustment_id == TaxAdjustment.id)
+            .where(
+                TaxAdjustment.company_id == asset.company_id,
+                TaxAdjustment.kind != ASSET_KIND,
+                TaxAdjustmentAsset.adjustment_id.is_(None),
+                TaxAdjustmentLine.account_id.in_(
+                    (asset.asset_account_id, asset.depreciation_account_id)
+                ),
+            )
+            .distinct()
+            .order_by(TaxAdjustment.id)
+        )
+    )
+    if unclear:
+        raise TaxLedgerError(
+            "Auf den Konten dieses Guts stehen von Hand erfasste Sätze im Steuerbuch, bei denen "
+            f"nicht angegeben ist, welches Anlagegut sie betreffen ({_numbers(unclear)}). Bitte "
+            "dort zuerst angeben, damit nichts doppelt zählt."
+        )
+
+
+def _numbers(ids: list[int]) -> str:
+    return ", ".join(f"Satz {number}" for number in ids)
+
+
+def _check_asset(asset: FixedAsset) -> None:
+    if asset.status == "disposed":
+        raise TaxLedgerError("Das Anlagegut ist bereits abgegangen.")
+    if asset.status == "cancelled":
+        raise TaxLedgerError("Das Anlagegut ist storniert.")
+
+
+def _check_first_year(session: Session, company: Company, day: date) -> None:
+    fiscal_year = _year_record(session, company.id, day.year)
+    if fiscal_year is None:
+        raise TaxLedgerError(f"Für {day.year} gibt es noch kein Wirtschaftsjahr.")
+    if span_for(session, company.id, day, day) is None:
+        raise TaxLedgerError(
+            f"Angeschafft {day.year}, das Steuerbuch ist für dieses Jahr nicht eingeschaltet. "
+            "Eigene steuerliche Werte gibt es für Güter, die ab dem ersten Jahr des Steuerbuchs "
+            "angeschafft wurden; für ältere gilt der vorhandene Buchwert in beiden Bilanzen."
+        )
+    _check_year(session, company, fiscal_year, ASSET_KIND)
+
+
+def _year_record(session: Session, company_id: int, year: int) -> FiscalYear | None:
+    return session.scalar(
+        select(FiscalYear).where(
+            FiscalYear.company_id == company_id,
+            FiscalYear.end_date == date(year, 12, 31),
+        )
+    )
+
+
+# --- Lesen --------------------------------------------------------------------------------------
+
+
+def _commercial_plan(asset: FixedAsset) -> dict[int, Decimal]:
+    try:
+        return {row.year: row.depreciation for row in depreciation_schedule(asset)}
+    except DepreciationError:
+        return {}
+
+
+def _booked_commercial(session: Session, asset: FixedAsset) -> dict[int, Decimal]:
+    return dict(commercial_depreciation(session, [asset.id]).get(asset.id, {}))
+
+
+def _schedule(
+    session: Session, asset: FixedAsset, valuation: AssetTaxValuation
+) -> list[dict[str, object]]:
+    """Beide Pläne nebeneinander: gebuchte handelsrechtliche Beträge, für den Rest der Plan."""
+    booked = _booked_commercial(session, asset)
+    planned = {
+        year: amount for year, amount in _commercial_plan(asset).items() if year not in booked
+    }
+    tax_until = max((row.year for row in tax_plan(valuation)), default=0)
+    done = movements_by_year(valuation)
+    until = max(tax_until, *booked, *planned, *done, valuation.acquisition_date.year)
+    actual = {year.year: year for year in tax_years(valuation, booked, until)}
+    result = []
+    for year in tax_years(valuation, {**planned, **booked}, until):
+        movements = done.get(year.year)
+        result.append(
+            {
+                "year": year.year,
+                "commercial_depreciation": year.commercial,
+                "commercial_is_booked": year.year in booked,
+                "commercial_book_value": year.commercial_end,
+                "planned": year.planned,
+                "special": year.special,
+                "cost_reduction": year.cost_reduction,
+                "tax_depreciation": year.tax,
+                "tax_book_value": year.tax_end,
+                "result_effect": year.result_effect,
+                "difference": year.tax_end - year.commercial_end,
+                "note": year.note,
+                "is_booked": bool(movements),
+                "is_current": bool(movements)
+                and year_is_current(valuation, actual[year.year], movements),
+                "tax_adjustment_id": movements[0].tax_adjustment_id if movements else None,
+            }
+        )
+    return result
+
+
+def _issues(session: Session, valuation: AssetTaxValuation) -> AssetTaxIssues:
+    """Befunde bis zum letzten Jahr, für das es ein Wirtschaftsjahr gibt."""
+    booked = _booked_commercial(session, valuation.fixed_asset)
+    last = max([*booked, *movements_by_year(valuation)], default=None)
+    record = _year_record(session, valuation.company_id, last) if last else None
+    if record is None:
+        return AssetTaxIssues()
+    return valuation_issues(valuation, booked, record)
+
+
+def tax_valuation_detail(
+    session: Session, asset: FixedAsset, valuation: AssetTaxValuation | None = None
+) -> dict[str, Any]:
+    """Steuerliche Werte eines Guts samt Plan; ohne Bewertung die Vorgaben für eine neue."""
+    if valuation is None:
+        valuation = _valuation(session, asset)
+    detail: dict[str, Any] = {
+        "asset_id": asset.id,
+        "company_id": asset.company_id,
+        "asset_number": asset.asset_number,
+        "name": asset.name,
+        "status": asset.status,
+        "acquisition_cost": asset.acquisition_cost,
+        "asset_notes": asset.notes,
+        "commercial": {
+            "method": asset.method,
+            "useful_life_months": asset.useful_life_months,
+            "degressive_rate": asset.degressive_rate,
+        },
+        "valuation": None,
+        "defaults": default_values(asset),
+        "legal_basis": None,
+        "schedule": [],
+        "accounts_to_create": [],
+        "problems": [],
+    }
+    if valuation is None:
+        return detail
+    detail["valuation"] = valuation_values(valuation)
+    detail["legal_basis"] = tax_legal_basis(valuation)
+    issues = _issues(session, valuation)
+    detail["problems"] = issues.blocking
+    try:
+        detail["schedule"] = _schedule(session, asset, valuation)
+    except DepreciationError as exc:
+        if not issues.blocking:
+            detail["problems"] = [str(exc)]
+    return detail
+
+
+def _valuation(session: Session, asset: FixedAsset) -> AssetTaxValuation | None:
+    found = asset_tax_valuations(session, asset.company_id, asset_id=asset.id)
+    return found[0] if found else None
+
+
+def _locked_asset(session: Session, company_id: int, asset_id: int) -> FixedAsset:
+    """Das Gut nach der Sperre der Gesellschaft frisch gelesen."""
+    lock_company_for_snapshot(session, company_id)
+    asset = session.get(FixedAsset, asset_id, populate_existing=True)
+    if asset is None or asset.company_id != company_id:
+        raise TaxLedgerNotFound("Anlagegut nicht gefunden.")
+    return asset
+
+
+# --- Schreiben ----------------------------------------------------------------------------------
+
+
+def _audit(
+    session: Session,
+    valuation: AssetTaxValuation,
+    action: str,
+    changed_by: str,
+    payload: Mapping[str, Any],
+) -> None:
+    log_audit_event(
+        session=session,
+        tenant_id=valuation.tenant_id,
+        company_id=valuation.company_id,
+        entity_type="asset_tax_valuation",
+        entity_id=str(valuation.id),
+        action=action,
+        changed_by=changed_by,
+        payload=json_ready(
+            {
+                "fixed_asset_id": valuation.fixed_asset_id,
+                "asset_number": valuation.fixed_asset.asset_number,
+                **payload,
+            }
+        ),
+    )
+
+
+def _year_snapshot(movements: list[AssetTaxMovement]) -> dict[str, Any] | None:
+    if not movements:
+        return None
+    adjustment = movements[0].adjustment
+    return {
+        "movements": {item.kind: item.amount for item in movements},
+        "tax_adjustment": _snapshot(adjustment) if adjustment else None,
+    }
+
+
+def _sync_year(
+    session: Session,
+    valuation: AssetTaxValuation,
+    year: TaxYear,
+    fiscal_year: FiscalYear,
+    changed_by: str,
+) -> bool:
+    """Bildet Bewegungen und Satz eines Jahres neu; ``False``, wenn schon alles stimmt."""
+    movements = movements_by_year(valuation).get(year.year, [])
+    adjustment = movements[0].adjustment if movements else None
+    texts = {
+        "description": asset_label(valuation.fixed_asset)[:TEXT_LIMIT],
+        "legal_basis": tax_legal_basis(valuation, year),
+        "reason": valuation.reason,
+    }
+    same_texts = adjustment is None or all(
+        getattr(adjustment, key) == value for key, value in texts.items()
+    )
+    if movements and same_texts and year_is_current(valuation, year, movements):
+        return False
+
+    before = _year_snapshot(movements)
+    now = datetime.now(timezone.utc)
+    lines = expected_lines(valuation, year)
+    if lines:
+        if adjustment is None:
+            adjustment = TaxAdjustment(
+                tenant_id=valuation.tenant_id,
+                company_id=valuation.company_id,
+                fiscal_year=fiscal_year,
+                kind=ASSET_KIND,
+                created_at=now,
+                created_by=changed_by,
+            )
+            session.add(adjustment)
+        elif adjustment.lines:
+            # Erst löschen, sonst verletzen die neuen Zeilen kurz die eindeutige Zeilennummer.
+            adjustment.lines = []
+            session.flush()
+        for key, value in texts.items():
+            setattr(adjustment, key, value)
+        adjustment.updated_at, adjustment.updated_by = now, changed_by
+        adjustment.lines = [
+            TaxAdjustmentLine(
+                line_number=number,
+                account=session.get(Account, account_id),
+                debit_amount=max(amount, ZERO),
+                credit_amount=max(-amount, ZERO),
+            )
+            for number, (account_id, amount) in enumerate(lines.items(), start=1)
+        ]
+        session.flush()
+
+    wanted = year.movements()
+    for item in movements:
+        if item.kind not in wanted:
+            valuation.movements.remove(item)
+    for kind, amount in wanted.items():
+        item = next((item for item in movements if item.kind == kind), None)
+        if item is None:
+            item = AssetTaxMovement(
+                tenant_id=valuation.tenant_id,
+                company_id=valuation.company_id,
+                fiscal_year=fiscal_year,
+                kind=kind,
+                created_at=now,
+                created_by=changed_by,
+            )
+            valuation.movements.append(item)
+        item.amount = amount
+        item.adjustment = adjustment if lines else None
+    session.flush()
+    if adjustment is not None and not lines:
+        session.delete(adjustment)
+        session.flush()
+    _audit(
+        session,
+        valuation,
+        "depreciation_renewed" if before else "depreciation_posted",
+        changed_by,
+        {
+            "fiscal_year": year.year,
+            "before": before,
+            "after": _year_snapshot(movements_by_year(valuation)[year.year]),
+        },
+    )
+    return True
+
+
+def _drop_year(session: Session, valuation: AssetTaxValuation, year: int) -> None:
+    movements = movements_by_year(valuation).get(year, [])
+    adjustment = movements[0].adjustment if movements else None
+    for item in movements:
+        valuation.movements.remove(item)
+    session.flush()
+    if adjustment is not None:
+        session.delete(adjustment)
+        session.flush()
+
+
+def _renew_booked_years(
+    session: Session, valuation: AssetTaxValuation, changed_by: str
+) -> list[int]:
+    """Gleicht alle schon gebuchten Jahre an die heutigen Werte an."""
+    booked = movements_by_year(valuation)
+    if not booked:
+        return []
+    commercial = _booked_commercial(session, valuation.fixed_asset)
+    changed = []
+    first = valuation.acquisition_date.year
+    for year in sorted(booked):
+        if year < first:
+            # Der Tag der Anschaffung liegt jetzt in einem späteren Jahr.
+            before = _year_snapshot(booked[year])
+            _drop_year(session, valuation, year)
+            _audit(
+                session,
+                valuation,
+                "depreciation_removed",
+                changed_by,
+                {"fiscal_year": year, "before": before, "after": None},
+            )
+            changed.append(year)
+    for item in tax_years(valuation, commercial, max(booked)):
+        if item.year in booked and _sync_year(
+            session, valuation, item, booked[item.year][0].fiscal_year, changed_by
+        ):
+            changed.append(item.year)
+    return changed
+
+
+def set_tax_valuation(
+    *,
+    session: Session,
+    company_id: int,
+    asset_id: int,
+    values: Mapping[str, object],
+    changed_by: str,
+    create_accounts: bool = False,
+    preview: bool = False,
+) -> dict[str, Any]:
+    """Erfasst oder ändert die steuerlichen Werte; nicht genannte Angaben bleiben, wie sie sind.
+
+    Mit ``preview`` wird alles gerechnet und nichts gespeichert.
+    """
+    if unknown := sorted(set(values) - set(VALUE_FIELDS)):
+        raise TaxLedgerError(f"Unbekannte Angaben: {', '.join(unknown)}.")
+    asset = _locked_asset(session, company_id, asset_id)
+    company = _company(session, company_id)
+    _check_asset(asset)
+    valuation = _valuation(session, asset)
+    before = valuation_values(valuation) if valuation else None
+    base = valuation_values(valuation) if valuation else default_values(asset)
+    merged = {**base, **values}
+    parsed = _parse(merged)
+    _check_values(asset, parsed)
+    _check_first_year(session, company, parsed["acquisition_date"])
+    _check_manual_adjustments(session, asset)
+
+    created: list[dict[str, str]] = []
+    needed = {"special": bool(parsed["special_per_year"]), "reduction": parsed["cost_reduction"]}
+    accounts = {
+        purpose: _resolve_seven_g_account(
+            session,
+            company,
+            asset,
+            purpose,
+            str(merged[f"{purpose}_account_code"] or "").strip() or None,
+            create=create_accounts or preview,
+            changed_by=changed_by,
+            created=created,
+        )
+        if needed[purpose]
+        else None
+        for purpose in SEVEN_G_ACCOUNTS
+    }
+
+    now = datetime.now(timezone.utc)
+    is_new = valuation is None
+    if valuation is None:
+        valuation = AssetTaxValuation(
+            tenant_id=company.tenant_id,
+            company_id=company.id,
+            fixed_asset=asset,
+            created_at=now,
+            created_by=changed_by,
+            updated_at=now,
+            updated_by=changed_by,
+        )
+    for key, value in parsed.items():
+        setattr(valuation, key, value)
+    valuation.special_account = accounts["special"]
+    valuation.reduction_account = accounts["reduction"]
+    try:
+        tax_plan(valuation)
+    except DepreciationError as exc:
+        raise TaxLedgerError(str(exc)) from exc
+    session.add(valuation)
+    session.flush()
+    after = valuation_values(valuation)
+    changed = before != after
+    if changed:
+        valuation.updated_at, valuation.updated_by = now, changed_by
+        _audit(
+            session,
+            valuation,
+            "created" if is_new else "updated",
+            changed_by,
+            {"before": before, "after": after},
+        )
+    renewed = _renew_booked_years(session, valuation, changed_by)
+    session.flush()
+    detail = {
+        **tax_valuation_detail(session, asset, valuation),
+        "accounts_to_create": created if preview else [],
+        "accounts_created": [] if preview else created,
+        "changed": changed or bool(renewed),
+        "renewed_years": renewed,
+        "preview": preview,
+    }
+    if preview:
+        session.rollback()
+    else:
+        session.commit()
+    return detail
+
+
+def delete_tax_valuation(
+    *,
+    session: Session,
+    company_id: int,
+    asset_id: int,
+    changed_by: str,
+    reason: object = None,
+) -> list[int]:
+    """Entfernt die steuerlichen Werte samt gebildeten Sätzen; der Inhalt bleibt im Audit-Log.
+
+    Danach gilt der handelsrechtliche Wert auch steuerlich. Zurück kommen die betroffenen Jahre.
+    """
+    asset = _locked_asset(session, company_id, asset_id)
+    valuation = _valuation(session, asset)
+    if valuation is None:
+        raise TaxLedgerNotFound("Zu diesem Anlagegut gibt es keine eigenen steuerlichen Werte.")
+    note = reason.strip()[:REASON_LIMIT] if isinstance(reason, str) else ""
+    booked = movements_by_year(valuation)
+    _audit(
+        session,
+        valuation,
+        "deleted",
+        changed_by,
+        {
+            "before": {
+                **valuation_values(valuation),
+                "years": {year: _year_snapshot(items) for year, items in sorted(booked.items())},
+            },
+            "after": None,
+            "reason": note or None,
+        },
+    )
+    for year in booked:
+        _drop_year(session, valuation, year)
+    session.delete(valuation)
+    session.commit()
+    return sorted(booked)
+
+
+# --- Jahr buchen --------------------------------------------------------------------------------
+
+
+def _check_commercial_first(session: Session, asset: FixedAsset, year: int) -> None:
+    """Die handelsrechtliche Abschreibung kommt zuerst, sonst wäre der Unterschied vorläufig."""
+    if asset.method in (LEISTUNG, MANUELL):
+        return  # Ohne festen Plan ist nicht erkennbar, ob noch etwas fehlt.
+    if not _commercial_plan(asset).get(year):
+        return
+    booked = session.scalar(
+        select(DepreciationEntry.id).where(
+            DepreciationEntry.fixed_asset_id == asset.id,
+            DepreciationEntry.fiscal_year == year,
+            DepreciationEntry.kind == "planmaessig",
+        )
+    )
+    value = asset.acquisition_cost - sum(_booked_commercial(session, asset).values(), ZERO)
+    if booked is None and value > commercial_floor(asset):
+        raise TaxLedgerError(
+            f"{asset_label(asset)}: Bitte zuerst die handelsrechtliche Abschreibung {year} buchen."
+        )
+
+
+def _check_pool(session: Session, valuation: AssetTaxValuation, year: int) -> None:
+    if valuation.acquisition_date.year != year or not valuation.independently_usable:
+        return
+    cost = valuation.fixed_asset.acquisition_cost - valuation.cost_reduction
+    if not SAMMELPOSTEN_LOWER < cost <= SAMMELPOSTEN_UPPER:
+        return
+    if others := pool_conflicts(session, valuation.company_id, year):
+        raise TaxLedgerError(pool_conflict_message(year, others))
+
+
+def post_tax_depreciation(
+    *,
+    session: Session,
+    company_id: int,
+    fiscal_year_id: int,
+    changed_by: str,
+    asset_id: int | None = None,
+) -> dict[str, Any]:
+    """Bucht die steuerlichen Bewegungen eines Jahres und bildet die Sätze im Steuerbuch.
+
+    Ohne ``asset_id`` für alle Güter mit eigenen steuerlichen Werten. Schon gebuchte Jahre werden
+    dabei an die heutigen Werte angeglichen. Das Hauptbuch bleibt unverändert.
+    """
+    lock_company_for_snapshot(session, company_id)
+    company = _company(session, company_id)
+    fiscal_year = _fiscal_year(session, company, fiscal_year_id)
+    _check_year(session, company, fiscal_year, ASSET_KIND)
+    year = fiscal_year.start_date.year
+    if asset_id is not None:
+        asset = session.get(FixedAsset, asset_id)
+        if asset is None or asset.company_id != company.id:
+            raise TaxLedgerNotFound("Anlagegut nicht gefunden.")
+        if _valuation(session, asset) is None:
+            raise TaxLedgerError(
+                f"{asset_label(asset)} hat keine eigenen steuerlichen Werte. Es gilt der "
+                "handelsrechtliche Wert."
+            )
+    results = []
+    for valuation in asset_tax_valuations(session, company.id, asset_id=asset_id, until=year):
+        asset = valuation.fixed_asset
+        _check_asset(asset)
+        commercial = _booked_commercial(session, asset)
+        try:
+            years = tax_years(valuation, commercial, year)
+        except DepreciationError as exc:
+            raise TaxLedgerError(f"{asset_label(asset)}: {exc}") from exc
+        booked = movements_by_year(valuation)
+        for earlier in years[:-1]:
+            if earlier.is_due and earlier.year not in booked:
+                raise TaxLedgerError(
+                    f"{asset_label(asset)}: Bitte zuerst die steuerliche Abschreibung "
+                    f"{earlier.year} buchen."
+                )
+        target = years[-1]
+        _check_commercial_first(session, asset, year)
+        changed: list[int] = []
+        if target.is_due or year in booked:
+            _check_pool(session, valuation, year)
+            if _sync_year(session, valuation, target, fiscal_year, changed_by):
+                changed.append(year)
+        changed += _renew_booked_years(session, valuation, changed_by)
+        if not changed and year not in booked:
+            continue
+        results.append(
+            {
+                "asset_id": asset.id,
+                "asset_number": asset.asset_number,
+                "name": asset.name,
+                "changed_years": sorted(changed),
+                "movements": target.movements(),
+                "commercial_depreciation": target.commercial,
+                "result_effect": target.result_effect,
+                "commercial_book_value": target.commercial_end,
+                "tax_book_value": target.tax_end,
+            }
+        )
+    if asset_id is not None and not results:
+        raise TaxLedgerError(f"Für {fiscal_year.label} ist bei diesem Anlagegut nichts zu buchen.")
+    session.commit()
+    return {
+        "company_id": company.id,
+        "fiscal_year_id": fiscal_year.id,
+        "period_label": fiscal_year.label,
+        "assets": results,
+        "changed": any(item["changed_years"] for item in results),
+    }

@@ -23,8 +23,17 @@ from domain.formatting import format_amount
 
 RECONCILIATION = "reconciliation"
 BALANCE_SHEET = "balance_sheet"
-REPORTS = {RECONCILIATION: "Überleitungsrechnung", BALANCE_SHEET: "Steuerbilanz"}
-FILE_NAMES = {RECONCILIATION: "ueberleitungsrechnung", BALANCE_SHEET: "steuerbilanz"}
+ASSET_REGISTER = "asset_register"
+REPORTS = {
+    RECONCILIATION: "Überleitungsrechnung",
+    BALANCE_SHEET: "Steuerbilanz",
+    ASSET_REGISTER: "Verzeichnis steuerlicher Werte der Anlagegüter",
+}
+FILE_NAMES = {
+    RECONCILIATION: "ueberleitungsrechnung",
+    BALANCE_SHEET: "steuerbilanz",
+    ASSET_REGISTER: "verzeichnis-anlagegueter",
+}
 
 DRAFT_NOTE = "Stand der Erfassung; das Steuerbuch ist nicht festgeschrieben."
 
@@ -199,8 +208,136 @@ def _balance_sections(report: Mapping[str, Any]) -> list[Section]:
     ]
 
 
+def _method_text(row: Mapping[str, Any]) -> str:
+    parts = [row["method_label"]]
+    if row["useful_life_months"]:
+        parts.append(f"{row['useful_life_months']} Monate")
+    if row["degressive_rate"]:
+        rate = format(row["degressive_rate"].normalize(), "f").replace(".", ",")
+        parts.append(f"{rate} %")
+    return ", ".join(parts)
+
+
+def _register_sections(report: Mapping[str, Any]) -> list[Section]:
+    sections: list[Section] = []
+    for section in report["sections"]:
+        assets: list[tuple[list[object], bool]] = []
+        years: list[tuple[list[object], bool]] = []
+        for row in section["assets"]:
+            name = f"{row['asset_number']} {row['name']}"
+            reason = "\n".join(text for text in (row["reason"], row["asset_notes"]) if text)
+            assets.append(
+                (
+                    [
+                        name,
+                        f"{row['acquisition_date']:%d.%m.%Y}",
+                        _method_text(row),
+                        row["legal_basis"],
+                        reason,
+                        row["acquisition_cost"],
+                        row["tax_book_value"],
+                        row["commercial_book_value"],
+                        row["difference"],
+                    ],
+                    False,
+                )
+            )
+            years += [
+                (
+                    [
+                        name,
+                        str(year["year"]),
+                        year["planned"],
+                        year["special"],
+                        year["cost_reduction"],
+                        year["other"],
+                        year["book_value"],
+                    ],
+                    False,
+                )
+                for year in row["years"]
+            ]
+        totals = section["totals"]
+        assets.append(
+            (
+                [
+                    "Summe",
+                    "",
+                    "",
+                    "",
+                    "",
+                    totals["acquisition_cost"],
+                    totals["tax_book_value"],
+                    totals["commercial_book_value"],
+                    totals["difference"],
+                ],
+                True,
+            )
+        )
+        sections.append(
+            (
+                section["title"],
+                (
+                    "Anlagegut",
+                    "Anschaffung",
+                    "Verfahren",
+                    "Vorschrift",
+                    "Begründung",
+                    "Kosten",
+                    "Wert Steuerbilanz",
+                    "Wert Handelsbilanz",
+                    "Unterschied",
+                ),
+                assets if section["assets"] else [],
+            )
+        )
+        if years:
+            sections.append(
+                (
+                    f"{section['title']}: Abschreibungen je Jahr",
+                    (
+                        "Anlagegut",
+                        "Jahr",
+                        "Abschreibung",
+                        "Sonderabschreibung",
+                        "Kürzung § 7g Abs. 2",
+                        "Außerplanmäßig, Abgang",
+                        "Wert am Jahresende",
+                    ),
+                    years,
+                )
+            )
+    sections.append(
+        (
+            "Abstimmung mit der Steuerbilanz",
+            ("Konto", "Bezeichnung", "Laut Verzeichnis", "Laut Steuerbilanz", "Abweichung"),
+            [
+                (
+                    [
+                        row["code"],
+                        row["name"],
+                        row["register_tax"],
+                        row["ledger_tax"],
+                        row["deviation"],
+                    ],
+                    False,
+                )
+                for row in report["accounts"]
+            ],
+        )
+    )
+    return sections
+
+
+_SECTIONS = {
+    RECONCILIATION: _reconciliation_sections,
+    BALANCE_SHEET: _balance_sections,
+    ASSET_REGISTER: _register_sections,
+}
+
+
 def report_sections(report: Mapping[str, Any], kind: str) -> list[Section]:
-    return (_balance_sections if kind == BALANCE_SHEET else _reconciliation_sections)(report)
+    return _SECTIONS[kind](report)
 
 
 def _csv_cell(value: object) -> str:
@@ -247,6 +384,11 @@ _WIDTHS = {
     "Begründung": 3.2,
     "Sachverhalt": 2.6,
     "Satz": 0.8,
+    "Anlagegut": 2.4,
+    "Anschaffung": 1.2,
+    "Verfahren": 2.0,
+    "Vorschrift": 2.2,
+    "Jahr": 0.8,
 }
 _AMOUNT_WIDTH = 1.4
 # Mehr Text je Zelle passt nicht auf eine Seite; vollständig stehen Begründungen in CSV und App.

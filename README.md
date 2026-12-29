@@ -1786,8 +1786,31 @@ Den **steuerlichen Ausgleichsposten** rechnet OpenBuchhaltung aus den Sätzen; e
 ändert (Investitionsabzugsbetrag, nicht abziehbare Ausgaben, Ertragsteuern, steuerfreie Erträge, Verlustabzug), lehnt das
 Steuerbuch ab; das gehört in die Steuererklärung. Ausschalten geht erst, wenn alle Unterschiede null sind.
 
-Noch nicht enthalten: abweichende Abschreibungen je Anlagegut, Festschreiben des Steuerbuchs und die Übernahme in E-Bilanz
-und Steuererklärungen.
+### Steuerliche Werte je Anlagegut
+
+Schreibt die Steuerbilanz ein Gut anders ab als die Handelsbilanz (kürzere Nutzungsdauer, degressiv, Sofortabschreibung,
+Sammelposten, § 7g EStG), bekommt es eigene steuerliche Werte. Anlagegut, gebuchte Abschreibungen und Hauptbuch bleiben
+unverändert.
+
+1. **Erfassen** unter Anlagen → Anlagegut → „Steuerrecht“ (REST `POST /api/v1/fixed-assets/<id>/tax-valuation`, MCP
+   `set_fixed_asset_tax_valuation`) mit Begründung. Die Vorschau (`preview`) zeigt beide Pläne nebeneinander und welche
+   Konten fehlen, ohne zu speichern. Sonderabschreibung und Kürzung nach § 7g EStG verlangen, dass Sie die gesetzlichen
+   Voraussetzungen bestätigen; fehlende Aufwandskonten legt das Programm nur mit Ihrer Zustimmung an (`create_accounts`).
+2. **Je Jahr buchen**, nachdem die handelsrechtliche Abschreibung gebucht ist (REST `POST /api/v1/tax-ledger/depreciation`,
+   MCP `post_tax_depreciation`), für ein Gut oder alle. Daraus entsteht je Gut ein Satz im Steuerbuch. Folgejahre gehen
+   erst nach dem Vorjahr.
+3. **Verzeichnis** nach § 5 Abs. 1 Satz 2 und § 7a Abs. 8 EStG (Steuerbilanz → „Verzeichnis“, REST
+   `GET /api/v1/tax-ledger/asset-register`, MCP `get_tax_asset_register`; als Datei `report=asset_register`). Es stimmt die
+   Summe je Anlagekonto mit der Steuerbilanz ab.
+
+Ändern sich danach Abschreibungen oder Kosten in der Handelsbilanz, sind Überleitungsrechnung, Steuerbilanz und Verzeichnis
+gesperrt, bis Sie die steuerliche Abschreibung neu buchen. Damit nichts doppelt zählt, verlangen von Hand erfasste Sätze
+auf Konten der Anlagenbuchhaltung das betroffene Anlagegut (`fixed_asset_id`) oder die Bestätigung, dass keines betroffen
+ist (`no_fixed_asset`); bei Gütern mit eigenen steuerlichen Werten sind sie gesperrt.
+
+Noch nicht möglich: Abgang und Storno von Gütern mit eigenen steuerlichen Werten sowie eigene Werte für Güter, die vor dem
+ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen außerdem das Festschreiben des Steuerbuchs und die Übernahme in
+E-Bilanz und Steuererklärungen.
 
 ## Steuerkonto beim Finanzamt
 

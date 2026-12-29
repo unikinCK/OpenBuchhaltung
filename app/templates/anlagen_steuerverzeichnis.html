@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Verzeichnis steuerlicher Werte{% if register %} {{ register.period_label }}{% endif %} – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Verzeichnis steuerlicher Werte{% if register %} {{ register.period_label }}{% endif %}</h1>
+      <p class="page-subtitle">Anlagegüter mit ihren Werten in beiden Bilanzen (§ 5 Abs. 1 Satz 2, § 7a Abs. 8 EStG).</p>
+    </div>
+    {% if selected_company_id %}
+      <div class="page-actions">
+        <a class="button-secondary btn-sm" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Steuerbilanz</a>
+        <a class="button-secondary btn-sm" href="{{ url_for('main.fixed_assets_page', company_id=selected_company_id) }}">Anlagen</a>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if not register %}
+    <section class="card"><p>Es gibt noch keine Gesellschaft mit Wirtschaftsjahr.</p></section>
+  {% else %}
+    <section class="card">
+      <form method="get" action="{{ url_for('main.asset_tax_register_page') }}" class="inline-form">
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <label for="fiscal_year_id">Wirtschaftsjahr</label>
+        <select id="fiscal_year_id" name="fiscal_year_id" data-autosubmit style="width:auto;">
+          {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+        </select>
+        {% if not register.enabled %}<span class="badge">ohne Steuerbuch</span>{% endif %}
+      </form>
+      {% if register.enabled %}
+        {% if not register.blocking %}
+          <p>
+            Verzeichnis:
+            <a href="{{ url_for('api.export_tax_ledger_pdf', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='asset_register') }}">PDF</a>,
+            <a href="{{ url_for('api.export_tax_ledger_csv', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, report='asset_register') }}">CSV</a>
+          </p>
+        {% endif %}
+        {% if can_write %}
+          <form method="post" action="{{ url_for('main.post_all_asset_tax_action') }}" class="inline-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+            <input type="hidden" name="fiscal_year_id" value="{{ fiscal_year_id }}" />
+            <button type="submit" class="secondary">Steuerliche Abschreibung {{ register.period_label }} buchen</button>
+          </form>
+          <p class="muted small">Bildet die Sätze im Steuerbuch für alle Güter mit eigenen steuerlichen Werten und erneuert veraltete. Das Hauptbuch bleibt unverändert.</p>
+        {% endif %}
+      {% else %}
+        <p>In diesem Jahr gelten in beiden Bilanzen dieselben Werte.</p>
+      {% endif %}
+    </section>
+
+    {% if register.blocking %}
+      <section class="card">
+        <h2>Bitte zuerst erledigen</h2>
+        <p>Das Verzeichnis ist gesperrt, bis die Sätze vollständig und aktuell sind.</p>
+        <ul>{% for problem in register.blocking %}<li>{{ problem }}</li>{% endfor %}</ul>
+      </section>
+    {% endif %}
+    {% if register.problems %}
+      <section class="card">
+        <h2>Prüfung</h2>
+        <ul>{% for problem in register.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+      </section>
+    {% endif %}
+
+    {% for section in register.sections if section.assets %}
+      <section class="card" id="{{ section.key }}">
+        <h2>{{ section.title }} <span class="count">{{ section.assets | length }}</span></h2>
+        <div class="table-scroll">
+          <table class="data" data-no-sort>
+            <thead><tr><th>Anlagegut</th><th>Anschaffung</th><th>Verfahren</th><th class="num">Kosten</th>{% if not register.blocking %}<th class="num">Handelsbilanz</th><th class="num">Unterschied</th><th class="num">Steuerbilanz</th>{% endif %}</tr></thead>
+            <tbody>
+              {% for row in section.assets %}
+                <tr>
+                  <td>
+                    {% if register.enabled %}<a href="{{ url_for('main.asset_tax_page', asset_id=row.asset_id) }}">{{ row.asset_number }} {{ row.name }}</a>{% else %}{{ row.asset_number }} {{ row.name }}{% endif %}
+                    {% if row.reason %}<br /><span class="small">{{ row.reason }}</span>{% endif %}
+                    {% if row.asset_notes %}<br /><span class="muted small">Notiz am Gut: {{ row.asset_notes }}</span>{% endif %}
+                  </td>
+                  <td class="date">{{ row.acquisition_date | datum }}</td>
+                  <td>
+                    {{ row.method_label }}{% if row.useful_life_months %}, {{ row.useful_life_months }} Monate{% endif %}{% if row.degressive_rate %}, {{ row.degressive_rate | satz }} %{% endif %}
+                    {% if row.legal_basis %}<br /><span class="muted small">{{ row.legal_basis }}</span>{% endif %}
+                    {% if section.key != "same" and row.years and not register.blocking %}
+                      <details class="line-details">
+                        <summary class="muted small">Beträge je Jahr</summary>
+                        <table class="data" data-no-sort>
+                          <thead><tr><th>Jahr</th><th class="num">AfA</th><th class="num">§ 7g Abs. 5</th><th class="num">§ 7g Abs. 2</th><th class="num">Wert</th></tr></thead>
+                          <tbody>
+                            {% for year in row.years %}<tr><td>{{ year.year }}</td><td class="num">{{ year.planned | betrag }}</td><td class="num">{{ year.special | betrag }}</td><td class="num">{{ year.cost_reduction | betrag }}</td><td class="num">{{ year.book_value | betrag }}</td></tr>{% endfor %}
+                          </tbody>
+                        </table>
+                      </details>
+                    {% endif %}
+                  </td>
+                  <td class="num">{{ row.acquisition_cost | betrag }}</td>
+                  {% if not register.blocking %}
+                    <td class="num">{{ row.commercial_book_value | betrag }}</td>
+                    <td class="num">{% if row.difference %}{{ row.difference | betrag }}{% endif %}</td>
+                    <td class="num">{{ row.tax_book_value | betrag }}</td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+              {% if not register.blocking %}
+                <tr><td><strong>Summe</strong></td><td></td><td></td><td class="num"><strong>{{ section.totals.acquisition_cost | betrag }}</strong></td><td class="num"><strong>{{ section.totals.commercial_book_value | betrag }}</strong></td><td class="num"><strong>{{ section.totals.difference | betrag }}</strong></td><td class="num"><strong>{{ section.totals.tax_book_value | betrag }}</strong></td></tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% else %}
+      <section class="card"><p class="muted">Bis zum Ende des Jahres gibt es keine Anlagegüter.</p></section>
+    {% endfor %}
+
+    {% if register.accounts and not register.blocking %}
+      <section class="card" id="abstimmung">
+        <h2>Abstimmung mit der Steuerbilanz</h2>
+        <div class="table-scroll">
+          <table class="data" data-no-sort>
+            <thead><tr><th>Konto</th><th>Bezeichnung</th><th class="num">Laut Verzeichnis</th><th class="num">Laut Steuerbilanz</th><th class="num">Abweichung</th></tr></thead>
+            <tbody>
+              {% for row in register.accounts %}
+                <tr><td>{{ row.code }}</td><td>{{ row.name }}</td><td class="num">{{ row.register_tax | betrag }}</td><td class="num">{{ row.ledger_tax | betrag }}</td><td class="num">{% if row.deviation %}<strong>{{ row.deviation | betrag }}</strong>{% else %}0,00{% endif %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

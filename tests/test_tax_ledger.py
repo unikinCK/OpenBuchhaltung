@@ -962,7 +962,7 @@ def test_page_flow(tmp_path: Path) -> None:
     assert "Ein Satz ist nicht nötig" in failed and "Mietvertrag „Halle“" in failed
     page = _page(post(anna, "/saetze", **form))
     assert "ist gespeichert" in page and "1.999,50" in page
-    assert "Anlagegütern erfassen Sie hier bitte noch nicht" in page
+    assert "Abweichende Abschreibungen erfassen Sie am Anlagegut" in page
     with app.extensions["db_session_factory"]() as db:
         item_id = db.scalars(select(TaxAdjustment.id)).one()
 

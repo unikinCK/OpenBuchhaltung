@@ -884,8 +884,8 @@ Für Abschluss und E-Bilanz 2026 nötig (Abgabe ohne Steuerberatung bis 02.08.20
       Begünstigungszeitraum; noch ohne Anbindung an die Anlagen *(2026-12-29)*.
 - [x] **Steuerbuch (ADR-016):** Unterschiede zur Handelsbilanz, Ausgleichsposten, Überleitungsrechnung,
       Sperre der Steuermeldungen; UI/API/MCP *(2026-12-29, Migration 0083)*.
-- [ ] **Steuerliche Werte je Anlagegut (ADR-016):** eigener Plan, Verzeichnis nach § 5 Abs. 1 Satz 2 EStG;
-      UI/API/MCP.
+- [x] **Steuerliche Werte je Anlagegut (ADR-016):** eigener Plan, Satz im Steuerbuch je Jahr, Schutz vor
+      Doppelzählung, Verzeichnis nach § 5 Abs. 1 Satz 2 EStG; UI/API/MCP *(2026-12-29, Migration 0084)*.
 - [ ] **Abgang, Storno und Rückgängigmachung (ADR-016)** in beiden Bilanzen.
 - [ ] **Bestehende Anlagen umstellen (ADR-016):** Assistent mit Vorschau, steuerliche Werte unverändert.
 - [ ] **KSt, GewSt und Steuerrückstellung (ADR-016)** aus dem steuerlichen Ergebnis.

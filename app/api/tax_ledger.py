@@ -17,6 +17,14 @@ from app.api.helpers import (
     validation_error,
 )
 from app.auth import current_api_user
+from app.services.asset_tax import (
+    VALUE_FIELDS,
+    delete_tax_valuation,
+    post_tax_depreciation,
+    set_tax_valuation,
+    tax_valuation_detail,
+)
+from app.services.asset_tax_register import tax_asset_register
 from app.services.tax_ledger import (
     OFF_BALANCE_TOPICS,
     TaxLedgerError,
@@ -33,15 +41,25 @@ from app.services.tax_ledger import (
     update_tax_adjustment,
 )
 from app.services.tax_ledger_export import (
+    ASSET_REGISTER,
     FILE_NAMES,
     RECONCILIATION,
     REPORTS,
     tax_ledger_csv,
     tax_ledger_pdf,
 )
-from domain.models import TaxAdjustment
+from domain.models import FixedAsset, TaxAdjustment
 
-CONTENT_FIELDS = {"kind", "description", "reason", "legal_basis", "lines", "tax_value"}
+CONTENT_FIELDS = {
+    "kind",
+    "description",
+    "reason",
+    "legal_basis",
+    "lines",
+    "tax_value",
+    "fixed_asset_id",
+    "no_fixed_asset",
+}
 
 
 def _changed_by() -> str:
@@ -211,13 +229,116 @@ def get_tax_reconciliation_via_api():
     )
 
 
+# --- Steuerliche Werte je Anlagegut -------------------------------------------------------------
+
+
+def _with_asset(asset_id: int, handle: Callable):
+    with get_session_factory()() as session:
+        asset = session.get(FixedAsset, asset_id)
+        if asset is None or api_scoped_company(session, asset.company_id) is None:
+            return jsonify({"error": "Fixed asset not found."}), 404
+        return _handled(session, lambda: handle(session, asset))
+
+
+@api_bp.get("/fixed-assets/<int:asset_id>/tax-valuation")
+def get_fixed_asset_tax_valuation_via_api(asset_id: int):
+    return _with_asset(
+        asset_id,
+        lambda session, asset: jsonify(json_ready(tax_valuation_detail(session, asset))),
+    )
+
+
+@api_bp.post("/fixed-assets/<int:asset_id>/tax-valuation")
+def set_fixed_asset_tax_valuation_via_api(asset_id: int):
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    if error := _unknown_fields(payload, {*VALUE_FIELDS, "create_accounts", "preview"}):
+        return error
+    options = {key: payload.get(key, False) for key in ("create_accounts", "preview")}
+    if not all(isinstance(value, bool) for value in options.values()):
+        return jsonify({"error": "create_accounts and preview must be true or false."}), 400
+    values = {key: payload[key] for key in VALUE_FIELDS if key in payload}
+    return _with_asset(
+        asset_id,
+        lambda session, asset: jsonify(
+            json_ready(
+                set_tax_valuation(
+                    session=session,
+                    company_id=asset.company_id,
+                    asset_id=asset_id,
+                    values=values,
+                    changed_by=_changed_by(),
+                    **options,
+                )
+            )
+        ),
+    )
+
+
+@api_bp.post("/fixed-assets/<int:asset_id>/tax-valuation/delete")
+def delete_fixed_asset_tax_valuation_via_api(asset_id: int):
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    if error := _unknown_fields(payload, {"reason"}):
+        return error
+    return _with_asset(
+        asset_id,
+        lambda session, asset: jsonify(
+            {
+                "deleted": True,
+                "asset_id": asset_id,
+                "removed_years": delete_tax_valuation(
+                    session=session,
+                    company_id=asset.company_id,
+                    asset_id=asset_id,
+                    reason=payload.get("reason"),
+                    changed_by=_changed_by(),
+                ),
+            }
+        ),
+    )
+
+
+@api_bp.post("/tax-ledger/depreciation")
+def post_tax_depreciation_via_api():
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    if error := _unknown_fields(payload, {"company_id", "fiscal_year_id", "asset_id"}):
+        return error
+    asset_id = _integer(payload, "asset_id")
+    if payload.get("asset_id") is not None and asset_id is None:
+        return jsonify({"error": "asset_id must be an integer."}), 400
+    return _with_company(
+        payload,
+        ("fiscal_year_id",),
+        lambda **scope: jsonify(
+            json_ready(
+                post_tax_depreciation(asset_id=asset_id, changed_by=_changed_by(), **scope)
+            )
+        ),
+    )
+
+
+@api_bp.get("/tax-ledger/asset-register")
+def get_tax_asset_register_via_api():
+    return _with_company(
+        request.args,
+        ("fiscal_year_id",),
+        lambda **scope: jsonify(json_ready(tax_asset_register(**scope))),
+    )
+
+
 def _export(suffix: str, mime_type: str, render: Callable[[dict, str], str | bytes]):
     kind = (request.args.get("report") or RECONCILIATION).strip()
     if kind not in REPORTS:
         return jsonify({"error": f"report must be one of {', '.join(REPORTS)}."}), 400
 
     def export(**scope):
-        report = tax_reconciliation(**scope)
+        build = tax_asset_register if kind == ASSET_REGISTER else tax_reconciliation
+        report = build(**scope)
         name = f"{FILE_NAMES[kind]}-{report['company_id']}-{report['date_to'].isoformat()}{suffix}"
         return Response(
             render(report, kind),

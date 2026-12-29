@@ -10,6 +10,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.services.asset_tax_rules import depreciation_reversal_block
 from app.services.audit_log import log_audit_event
 from app.services.compliance_integrity import seal_journal_entry
 from app.services.controlling import ControllingError, validate_controlling_assignment
@@ -1587,6 +1588,8 @@ def reverse_journal_entry(
     # geschrieben, und die Gesellschaft kommt in der Sperrreihenfolge vor dem Audit.
     if commit:
         lock_cash_basis_company(session, original.company_id)
+    if blocked := depreciation_reversal_block(session, original.id, lock=commit):
+        raise JournalEntryCreationError(blocked)
     # Die Zahlung sperren, bevor der Storno etwas anlegt, in derselben Reihenfolge wie der
     # Ausgleich offener Posten: erst die Umsätze dieser Buchung, dann sie selbst (ohne
     # Schlüsselsperre, siehe settle_open_item). Ein gleichzeitiger Ausgleich mit ihr wartet so auf

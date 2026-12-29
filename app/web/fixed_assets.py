@@ -8,6 +8,7 @@ from decimal import Decimal
 from flask import abort, flash, redirect, render_template, request, url_for
 from sqlalchemy.exc import IntegrityError
 
+from app.services.asset_tax_rules import has_tax_valuation
 from app.services.fixed_assets import (
     FixedAssetError,
     FixedAssetInput,
@@ -22,6 +23,7 @@ from app.services.fixed_assets import (
     update_fixed_asset,
 )
 from app.services.scoping import scoped_select
+from app.services.tax_ledger_rules import ledger_spans
 from app.web.blueprint import main_bp
 from app.web.formatting import format_amount
 from app.web.helpers import (
@@ -52,6 +54,7 @@ def fixed_assets_page():
         cost_centers = []
         profit_centers = []
         total_book_value = Decimal("0.00")
+        tax_ledger_enabled = selected_has_tax_values = False
         if selected_company_id:
             accounts = (
                 session.execute(
@@ -86,6 +89,8 @@ def fixed_assets_page():
                     (a for a in assets if a.id == selected_asset_id), None
                 )
                 if selected_asset is not None:
+                    tax_ledger_enabled = bool(ledger_spans(session, selected_company_id))
+                    selected_has_tax_values = has_tax_valuation(session, selected_asset_id)
                     try:
                         schedule = depreciation_schedule(selected_asset)
                     except afa.DepreciationError:
@@ -103,6 +108,8 @@ def fixed_assets_page():
         schedule=schedule,
         methods=sorted(afa.METHODS),
         total_book_value=total_book_value,
+        tax_ledger_enabled=tax_ledger_enabled,
+        selected_has_tax_values=selected_has_tax_values,
         current_year=date.today().year,
         today=date.today().isoformat(),
     )

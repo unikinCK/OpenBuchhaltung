@@ -23,6 +23,7 @@ from app.services.tax_ledger import (
     topic_catalog,
     update_tax_adjustment,
 )
+from app.services.tax_ledger_rules import ASSET_KIND
 from app.web.blueprint import main_bp
 from app.web.helpers import (
     changed_by,
@@ -31,16 +32,36 @@ from app.web.helpers import (
     require_company_access,
 )
 from domain.formatting import format_amount, plain_number
-from domain.models import Account, FiscalYear, TaxAdjustment
+from domain.models import Account, AssetTaxValuation, FiscalYear, FixedAsset, TaxAdjustment
 
 LINE_KEYS = ("account_code", "debit_amount", "credit_amount")
 VALUE_KEYS = ("account_code", "amount", "counter_account_code")
 FORM_LINES = 4
+# Auswahl „betrifft kein Anlagegut“ im Formular.
+NO_ASSET = "none"
 
 
-def _can_write() -> bool:
+def can_write() -> bool:
     user = current_user()
     return bool(user and user["role"] in WRITE_ROLES)
+
+
+def company_fiscal_years(session, company_id: int) -> list[FiscalYear]:
+    return list(
+        session.scalars(
+            select(FiscalYear)
+            .where(FiscalYear.company_id == company_id)
+            .order_by(FiscalYear.start_date.desc())
+        )
+    )
+
+
+def pick_fiscal_year(fiscal_years: list[FiscalYear], wanted: int | None) -> int | None:
+    """Das gewünschte Jahr der Gesellschaft, sonst das jüngste schon begonnene."""
+    if wanted in {item.id for item in fiscal_years}:
+        return wanted
+    started = [item for item in fiscal_years if item.start_date <= date.today()]
+    return next((item.id for item in started or fiscal_years), None)
 
 
 def _page_url(company_id: int | None, fiscal_year_id: int | None = None, **more: object) -> str:
@@ -61,7 +82,7 @@ def _submitted_values() -> dict[str, object]:
     return {
         **{
             key: (form.get(key) or "").strip()
-            for key in ("kind", "description", "legal_basis", "reason")
+            for key in ("kind", "description", "legal_basis", "reason", "asset")
         },
         "tax_value": {key: (form.get(f"value_{key}") or "").strip() for key in VALUE_KEYS},
         "lines": [
@@ -78,6 +99,9 @@ def _service_values(values: Mapping[str, object], *, editing: bool) -> dict[str,
     Beim Ändern stehen die bisherigen Zeilen im Formular; ein neuer steuerlicher Wert ersetzt sie.
     """
     result = {key: values[key] for key in ("kind", "description", "legal_basis", "reason")}
+    asset = values["asset"]
+    result["fixed_asset_id"] = asset if asset != NO_ASSET else None
+    result["no_fixed_asset"] = asset == NO_ASSET
     tax_value = values["tax_value"]
     if any(tax_value.values()):
         result["tax_value"] = {
@@ -101,6 +125,7 @@ def _stored_values(item: TaxAdjustment) -> dict[str, object]:
     data = serialize_tax_adjustment(item)
     return {
         **{key: data[key] for key in ("kind", "description", "legal_basis", "reason")},
+        "asset": NO_ASSET if data["no_fixed_asset"] else str(data["fixed_asset_id"] or ""),
         "tax_value": dict.fromkeys(VALUE_KEYS, ""),
         "lines": [
             {
@@ -129,33 +154,31 @@ def _render(
     fiscal_years: list[FiscalYear] = []
     if company_id:
         require_company_access(session, company_id)
-        fiscal_years = list(
-            session.scalars(
-                select(FiscalYear)
-                .where(FiscalYear.company_id == company_id)
-                .order_by(FiscalYear.start_date.desc())
-            )
-        )
+        fiscal_years = company_fiscal_years(session, company_id)
     context = {
         "companies": companies,
         "selected_company_id": company_id,
         "fiscal_years": fiscal_years,
-        "can_write": _can_write(),
+        "can_write": can_write(),
         "error": error,
     }
     if not fiscal_years:
         return render_template("steuerbilanz.html", report=None, **context)
-    if fiscal_year_id not in {item.id for item in fiscal_years}:
-        started = [item for item in fiscal_years if item.start_date <= date.today()]
-        fiscal_year_id = (started or fiscal_years)[0].id
-    report = tax_reconciliation(session, company_id, fiscal_year_id)
+    fiscal_year_id = pick_fiscal_year(fiscal_years, fiscal_year_id)
+    # Bei veralteten Sätzen zeigt die Seite statt der Werte, was zu tun ist.
+    report = tax_reconciliation(session, company_id, fiscal_year_id, allow_stale=True)
     if edit_id is not None and values is None:
         item = session.get(TaxAdjustment, edit_id)
-        if item is None or item.company_id != company_id or item.fiscal_year_id != fiscal_year_id:
+        if (
+            item is None
+            or item.company_id != company_id
+            or item.fiscal_year_id != fiscal_year_id
+            or item.kind == ASSET_KIND
+        ):
             abort(404)
         values = _stored_values(item)
     values = values or {
-        **dict.fromkeys(("kind", "description", "legal_basis", "reason"), ""),
+        **dict.fromkeys(("kind", "description", "legal_basis", "reason", "asset"), ""),
         "tax_value": dict.fromkeys(VALUE_KEYS, ""),
         "lines": [],
     }
@@ -178,6 +201,16 @@ def _render(
                 Account.account_type != "equity",
             )
             .order_by(Account.code)
+        ).all(),
+        assets=session.execute(
+            select(FixedAsset.id, FixedAsset.asset_number, FixedAsset.name)
+            .outerjoin(AssetTaxValuation, AssetTaxValuation.fixed_asset_id == FixedAsset.id)
+            .where(
+                FixedAsset.company_id == company_id,
+                FixedAsset.status != "cancelled",
+                AssetTaxValuation.id.is_(None),
+            )
+            .order_by(FixedAsset.asset_number, FixedAsset.id)
         ).all(),
         values=values,
         form_lines=lines,
@@ -277,6 +310,10 @@ def delete_tax_adjustment_action(adjustment_id: int):
             )
         except TaxLedgerNotFound:
             abort(404)
+        except TaxLedgerError as exc:
+            session.rollback()
+            flash(str(exc), "error")
+            return redirect(_page_url(company_id, request.form.get("fiscal_year_id", type=int)))
     flash("Der Satz ist gelöscht; sein Inhalt steht im Audit-Log.", "success")
     return redirect(
         _page_url(company_id, request.form.get("fiscal_year_id", type=int), _anchor="saetze")
