@@ -152,15 +152,15 @@ def _credit(books: Books, key: str, amount: str) -> dict[str, str]:
     return {"account_code": _code(books, key), "credit_amount": amount}
 
 
-def _report(books: Books, year: int = 2026) -> dict:
+def _report(books: Books, year: int = 2026, *, notices: bool = False) -> dict:
     report = tax_reconciliation(books.db, books.company.id, _year(books, year).id)
-    _check_sums(report)
+    _check_sums(report, notices=notices)
     return report
 
 
-def _check_sums(report: dict) -> None:
+def _check_sums(report: dict, *, notices: bool = False) -> None:
     """Handelsbilanz + Unterschiede = Steuerbilanz, Aktiva = Passiva, zwei Wege zum Ergebnis."""
-    assert report["problems"] == []
+    assert bool(report["problems"]) is notices
     sheet, balancing = report["balance_sheet"], report["balancing_item"]
     for row in (*sheet["assets"], *sheet["liabilities"], *sheet["equity"]):
         assert (

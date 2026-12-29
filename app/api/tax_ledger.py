@@ -22,6 +22,7 @@ from app.services.asset_tax import (
     delete_tax_valuation,
     post_tax_depreciation,
     set_tax_valuation,
+    set_tax_value_change,
     tax_valuation_detail,
 )
 from app.services.asset_tax_register import tax_asset_register
@@ -297,6 +298,43 @@ def delete_fixed_asset_tax_valuation_via_api(asset_id: int):
                     changed_by=_changed_by(),
                 ),
             }
+        ),
+    )
+
+
+@api_bp.post("/fixed-assets/<int:asset_id>/tax-value-change")
+def set_fixed_asset_tax_value_change_via_api(asset_id: int):
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    flags = ("permanent_confirmed", "create_accounts", "preview")
+    known = {"fiscal_year_id", "kind", "amount", "reason", "account_code", *flags}
+    if error := _unknown_fields(payload, known):
+        return error
+    options = {key: payload.get(key, False) for key in flags}
+    if not all(isinstance(value, bool) for value in options.values()):
+        return jsonify({"error": f"{', '.join(flags)} must be true or false."}), 400
+    fiscal_year_id = _integer(payload, "fiscal_year_id")
+    if fiscal_year_id is None or "kind" not in payload or "amount" not in payload:
+        return jsonify({"error": "fiscal_year_id, kind and amount are required."}), 400
+    code = payload.get("account_code")
+    return _with_asset(
+        asset_id,
+        lambda session, asset: jsonify(
+            json_ready(
+                set_tax_value_change(
+                    session=session,
+                    company_id=asset.company_id,
+                    asset_id=asset_id,
+                    fiscal_year_id=fiscal_year_id,
+                    kind=str(payload["kind"]),
+                    amount=payload["amount"],
+                    reason=payload.get("reason"),
+                    account_code=str(code) if code else None,
+                    changed_by=_changed_by(),
+                    **options,
+                )
+            )
         ),
     )
 

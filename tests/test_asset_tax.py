@@ -29,16 +29,13 @@ from app.services.audit_log import verify_audit_log_integrity
 from app.services.chat import chat_tool_blocked, chat_tool_requires_confirmation
 from app.services.compliance_integrity import verify_compliance_integrity
 from app.services.fixed_assets import (
-    FixedAssetError,
     FixedAssetInput,
-    cancel_fixed_asset,
     create_fixed_asset,
     dispose_fixed_asset,
     post_depreciation,
     record_impairment,
 )
 from app.services.internal_api import InProcessApiClient
-from app.services.journal_entries import JournalEntryCreationError, reverse_journal_entry
 from app.services.mcp_server import MCPServer
 from app.services.reports import trial_balance_for_company
 from app.services.tax_ledger import (
@@ -59,7 +56,6 @@ from domain.models import (
     AssetTaxMovement,
     AssetTaxValuation,
     AuditLog,
-    FixedAsset,
     JournalEntry,
     TaxAdjustment,
     TaxAdjustmentAsset,
@@ -181,10 +177,10 @@ def _rows(register: dict) -> dict[str, dict]:
     }
 
 
-def _check_register(books: Books, year: int) -> dict:
+def _check_register(books: Books, year: int, *, notices: bool = False) -> dict:
     """Buchwerte laut Verzeichnis = Anlagekonten in der Steuerbilanz, je Konto und in Summe."""
-    register, report = _register(books, year), _report(books, year)
-    assert register["is_reconciled"] and register["problems"] == []
+    register, report = _register(books, year), _report(books, year, notices=notices)
+    assert register["is_reconciled"] and bool(register["problems"]) is notices
     ledger = {row["code"]: row for row in report["balance_sheet"]["assets"]}
     for account in register["accounts"]:
         row = ledger.get(account["code"], {"tax": 0, "commercial": 0})
@@ -238,13 +234,18 @@ def test_example_over_all_years(db, chart: str) -> None:
         books, e, method="linear", useful_life_months=96, cost_reduction="2000",
         income_addition="2000", business_use_confirmed=True,
     )
-    last_year = {a.id: 2036, b.id: 2029, c.id: 2029, e.id: 2034}
+    last_year = {a.id: 2036, b.id: 2027, c.id: 2029, e.id: 2034}
     before = {}
     differences = {}
     for year in range(2026, 2037):
         for asset in (a, b, c, e):
             if asset.acquisition_date.year <= year <= last_year[asset.id]:
                 _depreciate(books, asset, year)
+        if year == 2028:
+            dispose_fixed_asset(
+                session=db, fixed_asset_id=b.id, disposal_date=date(2028, 6, 15),
+                changed_by="pytest",
+            )
         before[year] = db.scalar(select(func.count(JournalEntry.id)))
         _post(books, year)
         assert db.scalar(select(func.count(JournalEntry.id))) == before[year]
@@ -258,9 +259,8 @@ def test_example_over_all_years(db, chart: str) -> None:
             assert rows["B"]["section"] == "useful_life"
         if year == 2027:
             assert _rows(register)["E"]["tax_book_value"] == D("7000.00")
-    # Wie im Rechenkern, aber ohne die Verschrottung von B im Juni 2028 (kommt mit PR 5).
     assert differences == {
-        2026: D("-6616.67"), 2027: D("-660.00"), 2028: D("1583.00"), 2029: D("1469.77"),
+        2026: D("-6616.67"), 2027: D("-660.00"), 2028: D("2183.00"), 2029: D("869.77"),
         2030: D("572.17"), 2031: D("732.13"), 2032: D("732.13"), 2033: D("732.13"),
         2034: D("732.13"), 2035: D("482.13"), 2036: D("241.08"),
     }
@@ -696,37 +696,10 @@ def test_integrity_check_finds_double_counting_and_manipulation(books, db) -> No
 # --- Sperren ------------------------------------------------------------------------------------
 
 
-def test_disposal_and_reversal_wait_until_values_are_removed(books, db) -> None:
-    asset, plain = _notebook(books), _asset(books, "N", "2400", date(2026, 10, 5))
-    for item in (asset, plain):
-        _depreciate(books, item)
+def test_removed_values_stay_in_the_audit_log(books, db) -> None:
+    asset = _notebook(books)
+    _depreciate(books, asset)
     _post(books)
-    entries = {
-        item.id: db.get(FixedAsset, item.id).depreciation_entries[0].journal_entry_id
-        for item in (asset, plain)
-    }
-
-    def reverse(item) -> None:
-        reverse_journal_entry(
-            session=db, journal_entry_id=entries[item.id], reversal_date=date(2026, 12, 31),
-            changed_by="pytest",
-        )
-
-    for error, action in (
-        (FixedAssetError, lambda: dispose_fixed_asset(
-            session=db, fixed_asset_id=asset.id, disposal_date=date(2026, 12, 31),
-            changed_by="pytest")),
-        (JournalEntryCreationError, lambda: reverse(asset)),
-    ):
-        with pytest.raises(error, match="eigene steuerliche Werte"):
-            action()
-        db.rollback()
-    fresh = _notebook(books, "F")
-    with pytest.raises(FixedAssetError, match="eigene steuerliche Werte"):
-        cancel_fixed_asset(session=db, fixed_asset_id=fresh.id, reason="x", changed_by="pytest")
-    db.rollback()
-    reverse(plain)
-
     scope = {"session": db, "company_id": books.company.id, "changed_by": "pytest"}
     assert delete_tax_valuation(**scope, asset_id=asset.id, reason="Storno") == [2026]
     assert _generated(books) == []
@@ -738,8 +711,6 @@ def test_disposal_and_reversal_wait_until_values_are_removed(books, db) -> None:
     assert payload["before"]["years"]["2026"]["tax_adjustment"]["lines"]
     with pytest.raises(TaxLedgerNotFound):
         delete_tax_valuation(**scope, asset_id=asset.id)
-    db.rollback()
-    reverse(asset)
 
 
 def test_ledger_stays_on_while_differences_continue(books, db) -> None:
@@ -1044,7 +1015,7 @@ def test_page_flow(tmp_path: Path) -> None:
     edit = {**scope, "edit": item_id}
     assert anna.get("/steuerbilanz", query_string=edit).status_code == 404
     assert "entsteht aus" in _page(post(anna, f"/steuerbilanz/saetze/{item_id}/loeschen", **scope))
-    assert "Abgang und Storno sind deshalb gesperrt" in _page(
+    assert "Abgang und Storno wirken auch dort" in _page(
         anna.get("/anlagen", query_string=listing)
     )
     assert "buchen</button>" not in _page(paul.get("/steuerbilanz/anlagen", query_string=scope))

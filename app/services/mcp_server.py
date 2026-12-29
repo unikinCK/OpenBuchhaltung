@@ -27,7 +27,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.services.annual_declaration import LEGAL_FORMS
-from app.services.asset_tax_rules import METHOD_LABELS
+from app.services.asset_tax_rules import METHOD_LABELS, VALUE_CHANGE_LEGAL_BASIS
 from app.services.corporate_tax import CONTRIBUTION_KINDS, EXPENSE_ITEMS
 from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
 from app.services.ebilanz import ASSET_FIELD_LABELS
@@ -7051,6 +7051,43 @@ TOOLS: list[ToolSpec] = [
         arg_location="json",
     ),
     ToolSpec(
+        name="set_fixed_asset_tax_value_change",
+        description=(
+            "Erfasst für die Steuerbilanz eine Abwertung oder Zuschreibung eines Anlageguts mit "
+            "eigenen steuerlichen Werten; amount '0' entfernt sie. Das Hauptbuch bleibt "
+            "unverändert. Erst preview=true. permanent_confirmed nur nach Angabe des Benutzers."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "asset_id": {"type": "integer"},
+                "fiscal_year_id": {"type": "integer"},
+                "kind": {
+                    "type": "string",
+                    "enum": list(VALUE_CHANGE_LEGAL_BASIS),
+                    "description": (
+                        "extraordinary = außergewöhnliche Abnutzung, lower_value = niedrigerer "
+                        "Teilwert, write_up = Zuschreibung."
+                    ),
+                },
+                "amount": {"type": "string"},
+                "reason": {"type": "string", "description": "Begründung; Pflicht."},
+                "permanent_confirmed": {
+                    "type": "boolean",
+                    "description": "Wertminderung voraussichtlich dauernd; Pflicht beim Teilwert.",
+                },
+                "account_code": {"type": "string", "description": "Ertragskonto Zuschreibung."},
+                "create_accounts": {"type": "boolean"},
+                "preview": {"type": "boolean"},
+            },
+            "required": ["asset_id", "fiscal_year_id", "kind", "amount"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/fixed-assets/{asset_id}/tax-value-change",
+        arg_location="json",
+    ),
+    ToolSpec(
         name="post_tax_depreciation",
         description=(
             "Bildet für ein Wirtschaftsjahr die Sätze im Steuerbuch aus den steuerlichen Werten "
@@ -8440,6 +8477,13 @@ TOOLS: list[ToolSpec] = [
                     "type": "string",
                     "description": "Jahresleistung (nur Leistungs-AfA), z. B. '25000'.",
                 },
+                "depreciation_date": {
+                    "type": "string",
+                    "description": (
+                        "Buchungsdatum JJJJ-MM-TT, sonst 31.12.; nötig, wenn das Jahr schon "
+                        "abgeschlossen ist."
+                    ),
+                },
             },
             "required": ["asset_id", "fiscal_year"],
             "additionalProperties": False,
@@ -8472,7 +8516,11 @@ TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         name="dispose_fixed_asset",
-        description="Bucht den Restbuchwert aus und markiert ein Anlagegut als abgegangen.",
+        description=(
+            "Bucht den Restbuchwert aus und markiert ein Anlagegut als abgegangen. Bei eigenen "
+            "steuerlichen Werten auch im Steuerbuch; tax_disposal nennt dann beide "
+            "Restbuchwerte und Hinweise (warnings), die dem Benutzer zu nennen sind."
+        ),
         input_schema={
             "type": "object",
             "properties": {
@@ -8486,6 +8534,25 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/fixed-assets/{asset_id}/disposal",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="reverse_fixed_asset_disposal",
+        description=(
+            "Macht einen Anlagenabgang rückgängig: storniert die Abgangsbuchung samt AfA bis zum "
+            "Abgang und den Satz im Steuerbuch. Danach die AfA neu buchen."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "asset_id": {"type": "integer"},
+                "reversal_date": {"type": "string", "description": "Stornodatum JJJJ-MM-TT."},
+            },
+            "required": ["asset_id", "reversal_date"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/fixed-assets/{asset_id}/reverse-disposal",
         arg_location="json",
     ),
     ToolSpec(

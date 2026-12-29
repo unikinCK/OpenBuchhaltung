@@ -18,16 +18,24 @@ from sqlalchemy.orm import Session, selectinload
 from app.services.asset_tax_rules import (
     METHOD_LABELS,
     METHOD_LEGAL_BASIS,
+    MOVEMENT_LABELS,
     ZERO,
     asset_tax_valuations,
     commercial_depreciation,
     movements_by_year,
+    signed_amount,
     tax_legal_basis,
 )
 from app.services.tax_ledger import tax_reconciliation
 from domain.formatting import format_amount
 from domain.models import AssetTaxValuation, FixedAsset
-from domain.services.depreciation import DIGITAL, LEISTUNG, LINEAR
+from domain.services.depreciation import (
+    DIGITAL,
+    LEISTUNG,
+    LINEAR,
+    SAMMELPOSTEN,
+    SAMMELPOSTEN_YEARS,
+)
 
 ELECTIONS, USEFUL_LIFE, SAME = "elections", "useful_life", "same"
 SECTION_TITLES = {
@@ -40,10 +48,38 @@ _OTHER_KINDS = ("ausserplanmaessig", "abgang")
 
 def _section(valuation: AssetTaxValuation) -> str:
     """Eine andere Nutzungsdauer ist kein Wahlrecht (BMF 22.02.2022, Rz. 1.1)."""
-    plain = not valuation.special_per_year and not valuation.cost_reduction
+    plain = not (
+        valuation.special_per_year or valuation.cost_reduction or valuation.value_changes
+    )
     if plain and valuation.method in (DIGITAL, LINEAR, LEISTUNG):
         return USEFUL_LIFE
     return ELECTIONS
+
+
+def _reasons(valuation: AssetTaxValuation, until: int) -> str:
+    """Begründung der Bewertung und jeder erfassten Wertänderung bis zum Stichtag."""
+    changes = sorted(
+        (item.fiscal_year.start_date.year, item.id, item) for item in valuation.value_changes
+    )
+    return "\n".join(
+        [
+            valuation.reason,
+            *(
+                f"{year} {MOVEMENT_LABELS[item.kind]} {format_amount(item.amount)} €: {item.reason}"
+                for year, _, item in changes
+                if year <= until
+            ),
+        ]
+    )
+
+
+def _in_pool(valuation: AssetTaxValuation | None, year: int) -> bool:
+    """Der Sammelposten läuft steuerlich weiter, auch wenn das Gut schon abgegangen ist."""
+    return (
+        valuation is not None
+        and valuation.method == SAMMELPOSTEN
+        and year < valuation.acquisition_date.year + SAMMELPOSTEN_YEARS
+    )
 
 
 def _base_row(asset: FixedAsset, commercial_value: Decimal) -> dict[str, Any]:
@@ -68,15 +104,16 @@ def _tax_row(valuation: AssetTaxValuation, commercial_value: Decimal, until: int
     for year, movements in sorted(movements_by_year(valuation).items()):
         if year > until:
             continue
-        amounts = {item.kind: item.amount for item in movements}
-        value -= sum(amounts.values(), ZERO)
+        amounts = {item.kind: signed_amount(item.kind, item.amount) for item in movements}
+        total = sum(amounts.values(), ZERO)
+        value -= total
+        named = {key: amounts.get(key, ZERO) for key in ("planned", "special", "cost_reduction")}
         years.append(
             {
                 "year": year,
-                "planned": amounts.get("planned", ZERO),
-                "special": amounts.get("special", ZERO),
-                "cost_reduction": amounts.get("cost_reduction", ZERO),
-                "other": ZERO,
+                **named,
+                # Abgang, Abwertung und Zuschreibung; negativ, wenn der Wert steigt.
+                "other": total - sum(named.values(), ZERO),
                 "book_value": value,
             }
         )
@@ -89,7 +126,7 @@ def _tax_row(valuation: AssetTaxValuation, commercial_value: Decimal, until: int
         "degressive_rate": valuation.degressive_rate,
         "cost_reduction": valuation.cost_reduction,
         "legal_basis": tax_legal_basis(valuation),
-        "reason": valuation.reason,
+        "reason": _reasons(valuation, until),
         "years": years,
         "tax_book_value": value,
         "difference": value - commercial_value,
@@ -103,6 +140,17 @@ def _same_row(asset: FixedAsset, commercial_value: Decimal, until: int) -> dict[
         if entry.depreciation_date.year <= until:
             key = "other" if entry.kind in _OTHER_KINDS else "planned"
             amounts[entry.depreciation_date.year][key] += entry.amount
+    for item in asset.depreciation_reversals:
+        # Ein Storno in einem späteren Jahr lässt das alte Jahr stehen.
+        if item.booked_on.year == item.reversed_on.year or not item.amount:
+            continue
+        key = "other" if item.kind in _OTHER_KINDS else "planned"
+        for year, amount in (
+            (item.booked_on.year, item.amount),
+            (item.reversed_on.year, -item.amount),
+        ):
+            if year <= until:
+                amounts[year][key] += amount
     value = asset.acquisition_cost
     years = []
     for year in sorted(amounts):
@@ -201,6 +249,7 @@ def tax_asset_register(
     valuations = {
         item.fixed_asset_id: item for item in asset_tax_valuations(session, company_id)
     }
+    pooled = [asset_id for asset_id, item in valuations.items() if _in_pool(item, until)]
     assets = {
         asset.id: asset
         for asset in session.scalars(
@@ -209,11 +258,16 @@ def tax_asset_register(
                 FixedAsset.company_id == company_id,
                 FixedAsset.status != "cancelled",
                 FixedAsset.acquisition_date <= date_to,
-                or_(FixedAsset.disposal_date.is_(None), FixedAsset.disposal_date >= date_from),
+                or_(
+                    FixedAsset.disposal_date.is_(None),
+                    FixedAsset.disposal_date >= date_from,
+                    FixedAsset.id.in_(pooled),
+                ),
             )
             .options(
                 selectinload(FixedAsset.asset_account),
                 selectinload(FixedAsset.depreciation_entries),
+                selectinload(FixedAsset.depreciation_reversals),
             )
             .order_by(FixedAsset.asset_number, FixedAsset.id)
         )

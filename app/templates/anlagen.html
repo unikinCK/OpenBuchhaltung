@@ -218,7 +218,7 @@
       {% if tax_ledger_enabled %}
         <p>
           <a class="button-secondary btn-sm" href="{{ url_for('main.asset_tax_page', asset_id=selected_asset.id) }}">Steuerrecht</a>
-          <span class="muted small">Eigene Werte für die Steuerbilanz{% if selected_has_tax_values %} sind erfasst. Abgang und Storno sind deshalb gesperrt{% endif %}.</span>
+          <span class="muted small">Eigene Werte für die Steuerbilanz{% if selected_has_tax_values %} sind erfasst. Abgang und Storno wirken auch dort{% endif %}.</span>
         </p>
       {% endif %}
       {% if selected_asset.status not in ("disposed", "cancelled") %}
@@ -258,6 +258,7 @@
             {% if selected_asset.method == "leistung" %}
               <input name="units" inputmode="decimal" placeholder="Jahresleistung" style="width:9rem;" />
             {% endif %}
+            <input name="depreciation_date" type="date" title="Buchungsdatum; leer = 31.12. des Jahres. Nötig, wenn das Jahr schon abgeschlossen ist." aria-label="Buchungsdatum (leer = 31.12.)" />
             <button type="submit" class="secondary">AfA buchen</button>
           </form>
 
@@ -279,11 +280,21 @@
             <button type="submit" class="secondary">Abgang buchen</button>
           </form>
         </div>
+        {% if hold_until and today <= hold_until.isoformat() %}
+          <p class="callout callout-warning">Für dieses Gut ist § 7g EStG genutzt. Es muss bis zum {{ hold_until | datum }} im Betrieb bleiben. Ein früherer Abgang kann die Förderung rückwirkend kosten.</p>
+        {% endif %}
       {% else %}
         {% if selected_asset.status == "cancelled" %}
           <p class="muted">Storniert{% if selected_asset.notes %} – {{ selected_asset.notes }}{% endif %}.</p>
         {% else %}
           <p class="muted">Abgegangen am {{ selected_asset.disposal_date | datum }}{% if selected_asset.disposal_proceeds %}, Erlös {{ selected_asset.disposal_proceeds | betrag }}{% endif %}.</p>
+          <form method="post" action="{{ url_for('main.reverse_disposal_action', asset_id=selected_asset.id) }}" class="inline-form" data-confirm="Abgang von {{ selected_asset.asset_number }} zurücknehmen?">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <label for="reversal_date">Abgang zurücknehmen zum</label>
+            <input id="reversal_date" name="reversal_date" type="date" value="{{ selected_asset.disposal_date.isoformat() }}" min="{{ selected_asset.disposal_date.isoformat() }}" required />
+            <button type="submit" class="secondary">Zurücknehmen</button>
+          </form>
+          <p class="muted small">Storniert die Abgangsbuchung. Ist das Jahr des Abgangs abgeschlossen, bitte ein Datum im offenen Jahr wählen.</p>
         {% endif %}
       {% endif %}
 
