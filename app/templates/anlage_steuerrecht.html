@@ -62,21 +62,25 @@
         <table class="data" data-no-sort>
           <thead>
             <tr>
-              <th>Jahr</th>
-              <th class="num">Handelsbilanz AfA</th>
+              <th rowspan="2">Jahr</th>
+              <th colspan="2" class="num">Handelsbilanz</th>
+              <th colspan="4" class="num">Steuerbilanz</th>
+              <th rowspan="2" class="num">Ergebnis&shy;unterschied</th>
+              <th rowspan="2">Steuerlich</th>
+            </tr>
+            <tr>
+              <th class="num">AfA</th>
               <th class="num">Wert</th>
-              <th class="num">Steuerbilanz AfA</th>
+              <th class="num">AfA</th>
               <th class="num">§ 7g Abs. 5</th>
               <th class="num">§ 7g Abs. 2</th>
               <th class="num">Wert</th>
-              <th class="num">Ergebnisunterschied</th>
-              <th>Steuerlich</th>
             </tr>
           </thead>
           <tbody>
             {% for row in detail.schedule %}
               <tr>
-                <td>{{ row.year }}</td>
+                <td class="nowrap">{{ row.year }}</td>
                 <td class="num">{{ row.commercial_depreciation | betrag }}{% if not row.commercial_is_booked and row.commercial_depreciation %} <span class="muted small">Plan</span>{% endif %}</td>
                 <td class="num">{{ row.commercial_book_value | betrag }}</td>
                 <td class="num">{{ row.planned | betrag }}</td>
@@ -153,14 +157,14 @@
             {{ account("special_account_code", "Aufwandskonto Sonderabschreibung") }}
           </div>
           {{ check("profit_limit_confirmed", "Der Gewinn im Jahr vor der Anschaffung betrug höchstens 200.000 € (§ 7g Abs. 6 Nr. 1 EStG).") }}
-          <h3>Kürzung der Anschaffungskosten (§ 7g Abs. 2 Satz 3)</h3>
+          <h3 style="margin-top:1rem;">Kürzung der Anschaffungskosten (§ 7g Abs. 2 Satz 3)</h3>
           <p class="muted small">Nur wenn für dieses Gut ein Investitionsabzugsbetrag hinzugerechnet wird. Die Hinzurechnung selbst gehört in die Steuererklärung.</p>
           <div class="form-grid">
             {{ field("income_addition", "Hinzurechnung in der Steuererklärung (€)", "0,00") }}
             {{ field("cost_reduction", "Kürzung (€)", "höchstens die Hinzurechnung") }}
             {{ account("reduction_account_code", "Aufwandskonto Kürzung") }}
           </div>
-          <h3>Für beides</h3>
+          <h3 style="margin-top:1rem;">Für beides</h3>
           {{ check("business_use_confirmed", "Bewegliches Gut, das bis zum Ende des Folgejahres mindestens zu 90 % betrieblich genutzt oder vermietet wird (§ 7g Abs. 1 und Abs. 6 Nr. 2 EStG).") }}
           {{ check("create_accounts", "Fehlende Aufwandskonten für § 7g EStG beim Speichern anlegen; die Vorschau zeigt, welche.") }}
         </details>
