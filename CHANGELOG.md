@@ -32,6 +32,17 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Behoben:** Die einjährige Nutzungsdauer digitaler Wirtschaftsgüter ist als steuerliche Annahme beschrieben, nicht als
   Wahlrecht und nicht als Regel für die Handelsbilanz. Bei Smartphones zählt der tatsächliche Einsatz.
 
+### Steuerbuch: getrennte Handels- und Steuerbilanz
+- **Neu:** Unter Steuern & Berichte → „Steuerbilanz“ schalten Sie je Gesellschaft ab einem Wirtschaftsjahr das Steuerbuch
+  ein und erfassen die Unterschiede der Steuerbilanz zur Handelsbilanz mit Rechtsgrundlage und Begründung. Das Hauptbuch
+  bleibt unverändert. Überleitungsrechnung und Steuerbilanz gibt es am Bildschirm, als CSV und PDF; den steuerlichen
+  Ausgleichsposten rechnet OpenBuchhaltung. REST `/tax-ledger…`, MCP `get_tax_reconciliation`, `create_tax_adjustment`
+  und weitere. ADR-016, Migration 0083.
+- **Wichtig:** Ist das Steuerbuch eingeschaltet, sind E-Bilanz, Körperschaftsteuer, Gewerbesteuer und die Schätzung der
+  Ertragsteuern ab diesem Jahr gesperrt, bis sie die Unterschiede berücksichtigen. Ohne Steuerbuch ändert sich nichts.
+- **Hinweis:** Abweichende Abschreibungen je Anlagegut lassen sich noch nicht erfassen; sie folgen.
+- **Neu:** Der Prüferexport enthält das Steuerbuch samt Änderungshistorie, die Integritätsprüfung prüft seine Sätze.
+
 ### Vorbereitung getrennter Handels- und Steuerbilanz
 - **Hinweis:** Der Rechenkern für steuerliche Abschreibung ist da (Sonderabschreibung und Kürzung nach § 7g EStG,
   degressive AfA mit gesetzlichen Grenzen, Abgang). Er ist noch nicht angebunden; Anlagen rechnen wie bisher (ADR-016).

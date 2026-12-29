@@ -28,6 +28,10 @@ einen reproduzierbaren Gesamtnachweis über den exportierten Datenbestand.
 | `data/consolidation_adjustments.json` | Manuelle Konsolidierungsbuchungen dieser Gruppen |
 | `data/consolidation_adjustment_lines.json` | Zeilen der manuellen Konsolidierungsbuchungen |
 | `data/consolidation_history.json` | Verkettete Vorher-/Nachher-Historie der Gruppen und Buchungen einschließlich gelöschter Buchungen |
+| `data/tax_ledger_years.json` | Wirtschaftsjahre, ab denen das Steuerbuch ein- oder ausgeschaltet ist; gilt jeweils auch für die Folgejahre |
+| `data/tax_adjustments.json` | Sätze im Steuerbuch (Unterschiede der Steuerbilanz zur Handelsbilanz) mit Sachverhalt, Rechtsgrundlage und Begründung |
+| `data/tax_adjustment_lines.json` | Zeilen dieser Sätze; Steuerbilanzwert = Saldo der Buchungen + Summe der Zeilen |
+| `data/tax_adjustment_history.json` | Verkettete Vorher-/Nachher-Historie des Steuerbuchs einschließlich gelöschter Sätze |
 | `data/open_item_settlements.json` | Ausgleiche offener Posten mit Zahlungsdatum, Geldeingang, Buchung, Kursdifferenz, gemeldetem Monatskurs und Storno |
 | `data/exchange_rates.json` | Wechselkurse des Mandanten (Fremdwährung je 1 Euro, Quelle, Datum) |
 | `data/vat_exchange_rates.json` | Umsatzsteuer-Umrechnungskurse des Mandanten je Monat (Fremdwährung je 1 Euro, Quelle BMF oder manuell) |
@@ -45,6 +49,9 @@ Primärschlüsseleigenschaft, Fremdschlüssel und eine deutsche Beschreibung.
 Bankumsätze, offene Posten, Abschreibungen und Abrechnungsläufe. Stammdaten und
 notwendige Hilfsdaten werden gesellschaftsweit ausgegeben. Das Manifest hält
 diese Regel unter `scope_notes` ausdrücklich fest; es gibt keine stillen Filter.
+
+Das Steuerbuch wird immer vollständig ausgegeben, weil Unterschiede früherer
+Jahre in jeder späteren Steuerbilanz fortwirken.
 
 Der Audit-Log-Export ist auf die Gesellschaft gefiltert. Die im Manifest
 enthaltene Audit-Integritätsprüfung bewertet dagegen die vollständige

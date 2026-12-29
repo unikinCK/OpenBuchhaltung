@@ -123,6 +123,8 @@ CHAT_BLOCKED_TOOL_NAMES = {
     "apply_partner_takeover",
     # Die Versteuerungsart braucht die Gestattung des Finanzamts und ändert alle Meldungen.
     "set_company_vat_method",
+    # Sperrt E-Bilanz und Ertragsteuererklärungen ab dem Jahr und allen Folgejahren.
+    "set_tax_ledger_year",
     "set_company_knowledge_entry_status",
     "set_company_knowledge_source_active",
     "update_company_knowledge_source",
@@ -200,6 +202,16 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "get_e_balance_sheet",
             "list_e_balance_positions",
             "set_e_balance_account_position",
+        ),
+    ),
+    "steuerbuch": (
+        "Unterschiede zwischen Handels- und Steuerbilanz (Steuerbuch, Überleitungsrechnung)",
+        (
+            "get_tax_reconciliation",
+            "list_tax_adjustments",
+            "create_tax_adjustment",
+            "update_tax_adjustment",
+            "delete_tax_adjustment",
         ),
     ),
     "finanzamt": (

@@ -34,6 +34,7 @@ from app.services.annual_declaration import (
     filing_problem,
     german_amount,
     latest_declaration,
+    ledger_problem,
     parse_legal_form,
     proposal_header,
     save_declaration,
@@ -285,7 +286,7 @@ def trade_tax_declaration_proposal(
     Beträge, die OpenBuchhaltung nicht sicher kennt (Steuern im Aufwand, Zinsen, Mieten …), bleiben
     leer; der Benutzer trägt sie ein.
     """
-    company, period = company_and_period(session, company_id, year, fiscal_year_id)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id, KIND)
     booked = booked_net_income(
         session, company_id, period.date_to.year, period.fiscal_year_id
     )
@@ -311,7 +312,7 @@ def compute_trade_tax_declaration(
     fiscal_year_id: int | None = None,
 ) -> dict[str, object]:
     """Probeberechnung zu den Angaben, aufgebaut wie ``compute_income_tax_return``."""
-    company, period = company_and_period(session, company_id, year, fiscal_year_id)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id, KIND)
     assessment_year = period.date_to.year
     if problem := several_fiscal_years(session, company.id, assessment_year, KIND):
         raise IncomeTaxError(problem)
@@ -453,3 +454,8 @@ def trade_tax_inputs_json(item: IncomeTaxReturn) -> Mapping[str, object] | None:
 def trade_tax_filing_problem(session: Session, item: IncomeTaxReturn) -> str | None:
     """Warum dieser Stand nicht verbindlich abgegeben werden darf (sonst ``None``)."""
     return filing_problem(session, item, KIND)
+
+
+def trade_tax_ledger_problem(session: Session, item: IncomeTaxReturn) -> str | None:
+    """Sperre, weil die Gesellschaft für das Jahr ein Steuerbuch führt (ADR-016)."""
+    return ledger_problem(session, item, KIND)

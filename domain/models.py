@@ -1983,6 +1983,109 @@ class EBalanceSheet(Base):
     )
 
 
+class TaxLedgerYear(Base):
+    """Ab diesem Wirtschaftsjahr führt die Gesellschaft ein Steuerbuch oder keines mehr (ADR-016).
+
+    Die Angabe gilt für alle Folgejahre bis zur nächsten Zeile der Gesellschaft.
+    """
+
+    __tablename__ = "tax_ledger_year"
+    __table_args__ = (
+        UniqueConstraint("fiscal_year_id", name="uq_tax_ledger_year_fiscal_year"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fiscal_year_id: Mapped[int] = mapped_column(
+        ForeignKey("fiscal_year.id", ondelete="RESTRICT"), nullable=False
+    )
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    fiscal_year: Mapped[FiscalYear] = relationship()
+
+
+class TaxAdjustment(Base):
+    """Satz im Steuerbuch: Unterschied der Steuerbilanz zur Handelsbilanz in einem Jahr (ADR-016).
+
+    Soll gleich Haben. Nur beim Eröffnungsunterschied fehlt die Gegenseite: Sie ist der
+    steuerliche Ausgleichsposten, und den rechnet das Programm, statt ihn zu buchen.
+    """
+
+    __tablename__ = "tax_adjustment"
+    __table_args__ = (
+        Index("ix_tax_adjustment_company_year", "company_id", "fiscal_year_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    fiscal_year_id: Mapped[int] = mapped_column(
+        ForeignKey("fiscal_year.id", ondelete="RESTRICT"), nullable=False
+    )
+    # Sachverhalt aus ``app.services.tax_ledger_rules.TOPICS``.
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    description: Mapped[str] = mapped_column(String(255), nullable=False)
+    legal_basis: Mapped[str] = mapped_column(String(255), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    fiscal_year: Mapped[FiscalYear] = relationship()
+    lines: Mapped[list[TaxAdjustmentLine]] = relationship(
+        back_populates="adjustment",
+        cascade="all, delete-orphan",
+        order_by="TaxAdjustmentLine.line_number",
+    )
+
+
+class TaxAdjustmentLine(Base):
+    __tablename__ = "tax_adjustment_line"
+    __table_args__ = (
+        UniqueConstraint("adjustment_id", "line_number", name="uq_tax_adjustment_line_number"),
+        CheckConstraint(
+            "(debit_amount > 0 AND credit_amount = 0) OR (credit_amount > 0 AND debit_amount = 0)",
+            name="ck_tax_adjustment_line_one_sided",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    adjustment_id: Mapped[int] = mapped_column(
+        ForeignKey("tax_adjustment.id", ondelete="CASCADE"), nullable=False
+    )
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("account.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    debit_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    credit_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+
+    adjustment: Mapped[TaxAdjustment] = relationship(back_populates="lines")
+    account: Mapped[Account] = relationship()
+
+
 class EBalanceAccountPosition(Base):
     """Eigene Zuordnung eines Kontos zu einer Position der E-Bilanz, je Saldoseite."""
 

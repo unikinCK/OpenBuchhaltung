@@ -33,6 +33,7 @@ from app.services.ebilanz import ASSET_FIELD_LABELS
 from app.services.ebilanz import SPECIAL_CASES as E_BALANCE_SPECIAL_CASES
 from app.services.ebilanz_taxonomy import CHARTS, TAXONOMIES
 from app.services.elster_nachricht_xml import MESSAGE_KINDS
+from app.services.tax_ledger_rules import TOPICS
 from app.services.tool_titles import tool_title
 from app.services.trade_tax import FINANCING_ITEMS, SPECIAL_CASES
 
@@ -140,6 +141,75 @@ def _company_id_schema() -> dict[str, Any]:
             }
         },
         "required": ["company_id"],
+        "additionalProperties": False,
+    }
+
+
+def _tax_ledger_year_schema(*, required: bool = True) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "company_id": {"type": "integer"},
+            "fiscal_year_id": {"type": "integer"},
+        },
+        "required": ["company_id", "fiscal_year_id"] if required else ["company_id"],
+        "additionalProperties": False,
+    }
+
+
+def _tax_adjustment_schema(*, create: bool) -> dict[str, Any]:
+    keys: dict[str, Any] = (
+        {"company_id": {"type": "integer"}, "fiscal_year_id": {"type": "integer"}}
+        if create
+        else {"adjustment_id": {"type": "integer"}}
+    )
+    return {
+        "type": "object",
+        "properties": {
+            **keys,
+            "kind": {"type": "string", "enum": list(TOPICS)},
+            "description": {"type": "string", "description": "Kurze Bezeichnung."},
+            "reason": {"type": "string", "description": "Begründung des Unterschieds."},
+            "legal_basis": {
+                "type": "string",
+                "description": "Vorschrift; Pflicht bei other, sonst Vorgabe aus kinds.",
+            },
+            "tax_value": {
+                "type": "object",
+                "description": (
+                    "Wert eines Bilanzkontos laut Steuerbilanz am Jahresende; die Zeilen "
+                    "entstehen daraus."
+                ),
+                "properties": {
+                    "account_code": {"type": "string"},
+                    "amount": {"type": "string"},
+                    "counter_account_code": {
+                        "type": "string",
+                        "description": "Meist das Aufwands- oder Ertragskonto.",
+                    },
+                },
+                "required": ["account_code", "amount", "counter_account_code"],
+                "additionalProperties": False,
+            },
+            "lines": {
+                "type": "array",
+                "description": (
+                    "Unterschiede in Soll und Haben. Bei opening_difference nur Bilanzkonten "
+                    "ohne Gegenseite."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "account_code": {"type": "string"},
+                        "debit_amount": {"type": "string"},
+                        "credit_amount": {"type": "string"},
+                    },
+                    "required": ["account_code"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "required": [*keys, "kind", "description", "reason"] if create else list(keys),
         "additionalProperties": False,
     }
 
@@ -6789,6 +6859,88 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/e-balance-sheets/account-position",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="set_tax_ledger_year",
+        description=(
+            "Schaltet das Steuerbuch (getrennte Handels- und Steuerbilanz) ab einem "
+            "Wirtschaftsjahr samt allen Folgejahren ein oder aus. Eingeschaltet sind E-Bilanz, "
+            "KSt, GewSt und Steuerschätzung dann gesperrt; vorher den Benutzer bestätigen "
+            "lassen. "
+            "Ausschalten geht nur ohne offene Unterschiede."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer"},
+                "fiscal_year_id": {"type": "integer", "description": "Erstes betroffenes Jahr."},
+                "enabled": {"type": "boolean"},
+            },
+            "required": ["company_id", "fiscal_year_id", "enabled"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/tax-ledger/years",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="get_tax_reconciliation",
+        description=(
+            "Überleitung Handelsbilanz zu Steuerbilanz eines Wirtschaftsjahres: Ergebnis, "
+            "steuerlicher Ausgleichsposten, beide Werte je Konto (commercial, tax) und "
+            "Abstimmung (problems)."
+        ),
+        input_schema=_tax_ledger_year_schema(),
+        http_method="GET",
+        path="/tax-ledger/reconciliation",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="list_tax_adjustments",
+        description=(
+            "Listet die Sätze im Steuerbuch, die Jahre mit Steuerbuch (spans) und die möglichen "
+            "Sachverhalte (kinds) mit Vorschrift und Kontoarten."
+        ),
+        input_schema=_tax_ledger_year_schema(required=False),
+        http_method="GET",
+        path="/tax-ledger/adjustments",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="create_tax_adjustment",
+        description=(
+            "Erfasst im Steuerbuch einen Unterschied der Steuerbilanz zur Handelsbilanz; das "
+            "Hauptbuch bleibt unverändert. Entweder tax_value oder lines. Außerbilanzielles "
+            "(Investitionsabzugsbetrag, nicht abziehbare Ausgaben, Ertragsteuern) wird abgelehnt."
+        ),
+        input_schema=_tax_adjustment_schema(create=True),
+        http_method="POST",
+        path="/tax-ledger/adjustments",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="update_tax_adjustment",
+        description="Ändert einen Satz im Steuerbuch; nur angegebene Felder ändern sich.",
+        input_schema=_tax_adjustment_schema(create=False),
+        http_method="POST",
+        path="/tax-ledger/adjustments/{adjustment_id}",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="delete_tax_adjustment",
+        description="Löscht einen Satz im Steuerbuch; sein Inhalt bleibt im Audit-Log.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "adjustment_id": {"type": "integer"},
+                "reason": {"type": "string"},
+            },
+            "required": ["adjustment_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/tax-ledger/adjustments/{adjustment_id}/delete",
         arg_location="json",
     ),
     ToolSpec(

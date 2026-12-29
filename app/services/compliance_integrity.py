@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.services.audit_log import AuditIntegrityResult, verify_audit_log_integrity
 from app.services.documents import verify_document_file
-from domain.models import Company, Document, JournalEntry
+from app.services.tax_ledger_rules import BALANCE_TYPES, OPENING_KIND, ledger_spans
+from domain.models import Company, Document, JournalEntry, TaxAdjustment, TaxAdjustmentLine
 
 # Version 3 nimmt den Geschäftspartner je Zeile auf, Version 4 das Leistungsdatum
 # der Buchung, Version 5 Fremdwährung, Fremdbetrag und Kurs je Zeile. Siegel älterer
@@ -153,6 +154,27 @@ def seal_journal_entry(entry: JournalEntry, *, finalized_at: datetime, finalized
     entry.content_hash = calculate_journal_entry_content_hash(entry)
 
 
+def _tax_adjustment_problem(session: Session, item: TaxAdjustment) -> tuple[str, str] | None:
+    """Code und Meldung, wenn ein Satz im Steuerbuch die Steuerbilanz verfälschen würde."""
+    accounts = [line.account for line in item.lines]
+    if item.fiscal_year.company_id != item.company_id or any(
+        account.company_id != item.company_id for account in accounts
+    ):
+        return "foreign_reference", "Tax adjustment refers to another company."
+    balance = sum((line.debit_amount - line.credit_amount for line in item.lines), Decimal(0))
+    if item.kind == OPENING_KIND:
+        if any(account.account_type not in BALANCE_TYPES for account in accounts):
+            return "invalid_opening", "Opening tax difference uses an income or equity account."
+    elif balance != 0:
+        return "unbalanced", "Tax adjustment debits do not equal credits."
+    if any(account.account_type == "equity" for account in accounts):
+        return "equity_account", "Tax adjustment uses an equity account."
+    day = item.fiscal_year.start_date
+    if not any(span.overlaps(day, day) for span in ledger_spans(session, item.company_id)):
+        return "ledger_disabled", "Tax adjustment lies outside the years with a tax ledger."
+    return None
+
+
 def verify_compliance_integrity(
     *,
     session: Session,
@@ -182,6 +204,16 @@ def verify_compliance_integrity(
     if company_id is not None:
         entry_stmt = entry_stmt.where(JournalEntry.company_id == company_id)
         document_stmt = document_stmt.where(Document.company_id == company_id)
+
+    tax_stmt = (
+        select(TaxAdjustment)
+        .options(selectinload(TaxAdjustment.lines).selectinload(TaxAdjustmentLine.account))
+        .order_by(TaxAdjustment.tenant_id, TaxAdjustment.id)
+    )
+    if effective_tenant_id is not None:
+        tax_stmt = tax_stmt.where(TaxAdjustment.tenant_id == effective_tenant_id)
+    if company_id is not None:
+        tax_stmt = tax_stmt.where(TaxAdjustment.company_id == company_id)
 
     entries = session.execute(entry_stmt).scalars().all()
     documents = session.execute(document_stmt).scalars().all()
@@ -228,6 +260,15 @@ def verify_compliance_integrity(
                     code="file_hash_mismatch",
                     message="Archived document file does not match its stored hash and size.",
                     entity_id=document.id,
+                )
+            )
+
+    for item in session.scalars(tax_stmt):
+        if problem := _tax_adjustment_problem(session, item):
+            code, message = problem
+            issues.append(
+                ComplianceIntegrityIssue(
+                    area="tax_adjustment", code=code, message=message, entity_id=item.id
                 )
             )
 
