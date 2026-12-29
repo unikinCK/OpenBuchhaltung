@@ -876,7 +876,7 @@ dann selbst betriebener Modellserver).
 - [ ] Qualifizierte Signatur über einen Vertrauensdiensteanbieter.
 
 ## Phase 11 – Handels- und Steuerbilanz (Stand 2026-12-29)
-Entwurf, Umsetzung erst nach Freigabe. Umfang, Tests, Beispielrechnung und offene Fragen:
+Architektur und Reihenfolge freigegeben am 2026-12-29. Umfang, Tests, Beispielrechnung und offene Fragen:
 [Phasenplan](tasks/phase-11-handels-und-steuerbilanz.md), Architektur: ADR-016.
 Für Abschluss und E-Bilanz 2026 nötig (Abgabe ohne Steuerberatung bis 02.08.2027):
 - [ ] **Wissensbasis richtigstellen (ADR-016):** digitale Wirtschaftsgüter, Sonderabschreibung.

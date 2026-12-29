@@ -1,6 +1,6 @@
 # Phase 11: Getrennte Handels- und Steuerbilanz
 
-**Stand:** 2026-12-29 · **Status:** Entwurf, wartet auf Freigabe · **Architektur und Rechtsquellen:**
+**Stand:** 2026-12-29 · **Status:** Architektur und Reihenfolge freigegeben, PR 1 und 2 beauftragt · **Architektur und Rechtsquellen:**
 [ADR-016](../adr/ADR-016-handels-und-steuerbilanz.md)
 
 Alle Beispiele und Beträge sind erfunden. Dieses Dokument ersetzt keine Steuerberatung.
@@ -210,7 +210,7 @@ Diese Fälle sind bis dahin entweder als manueller Posten mit Rechtsgrundlage er
 - **ERiC 45** für KSt und GewSt 2026, siehe Termine.
 
 ## Entscheidungen des Auftraggebers
-1. **Architektur** nach ADR-016 und Reihenfolge der PRs freigeben. *Empfehlung: ja.*
+1. **Architektur** nach ADR-016 und Reihenfolge der PRs: **freigegeben am 2026-12-29.** Die Punkte 2 bis 5 sind offen.
 2. **Form der Übermittlung:** errechnete Steuerbilanz (Finanzamt sieht nur Steuerwerte, Überleitung liegt bereit) oder
    Handelsbilanz mit Überleitungsrechnung. *Empfehlung: errechnete Steuerbilanz.*
 3. **Abgabe 2026** mit oder ohne Steuerberatung. *Empfehlung: Bau auf den 02.08.2027 ausrichten, Fachfragen in jedem Fall

@@ -1,8 +1,8 @@
 # ADR-016: Getrennte Handels- und Steuerbilanz
 
-- **Status:** Entwurf (wartet auf Freigabe)
+- **Status:** Akzeptiert (Architektur und Reihenfolge der PRs, 2026-12-29)
 - **Datum:** 2026-12-29
-- **Entscheider:** offen
+- **Entscheider:** OpenBuchhaltung Kernteam
 
 Umsetzung, PR-Schnitt, Beispielrechnung und offene Fragen: [Phase 11](../tasks/phase-11-handels-und-steuerbilanz.md).
 
