@@ -880,8 +880,8 @@ Architektur und Reihenfolge freigegeben am 2026-12-29. Umfang, Tests, Beispielre
 [Phasenplan](tasks/phase-11-handels-und-steuerbilanz.md), Architektur: ADR-016.
 Für Abschluss und E-Bilanz 2026 nötig (Abgabe ohne Steuerberatung bis 02.08.2027):
 - [x] **Wissensbasis richtigstellen (ADR-016):** digitale Wirtschaftsgüter, Sonderabschreibung *(2026-12-29)*.
-- [ ] **Rechenkern (ADR-016):** Sonderabschreibung und Kürzung nach § 7g EStG, Restwert nach
-      Begünstigungszeitraum.
+- [x] **Rechenkern (ADR-016):** Sonderabschreibung und Kürzung nach § 7g EStG, Restwert nach
+      Begünstigungszeitraum; noch ohne Anbindung an die Anlagen *(2026-12-29)*.
 - [ ] **Steuerbuch (ADR-016):** Unterschiede zur Handelsbilanz, Ausgleichsposten, Überleitungsrechnung,
       Sperre der Steuermeldungen; UI/API/MCP.
 - [ ] **Steuerliche Werte je Anlagegut (ADR-016):** eigener Plan, Verzeichnis nach § 5 Abs. 1 Satz 2 EStG;

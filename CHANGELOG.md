@@ -21,6 +21,10 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Behoben:** Die einjährige Nutzungsdauer digitaler Wirtschaftsgüter ist als steuerliche Annahme beschrieben, nicht als
   Wahlrecht und nicht als Regel für die Handelsbilanz. Bei Smartphones zählt der tatsächliche Einsatz.
 
+### Vorbereitung getrennter Handels- und Steuerbilanz
+- **Hinweis:** Der Rechenkern für steuerliche Abschreibung ist da (Sonderabschreibung und Kürzung nach § 7g EStG,
+  degressive AfA mit gesetzlichen Grenzen, Abgang). Er ist noch nicht angebunden; Anlagen rechnen wie bisher (ADR-016).
+
 ### ELSTER: Nachrichten ans Finanzamt
 - **Neu:** Unter Steuern & Berichte → „Finanzamt schreiben“ stellen Sie Anträge auf Fristverlängerung, Anpassung der
   Vorauszahlungen und Verrechnungsstundung, legen Einspruch ein (auch mit Aussetzung der Vollziehung), nehmen ihn
