@@ -2206,6 +2206,13 @@ Basis-Endpunkte:
   `get_dashboard`. Geldkonten sind Konten mit Kontoauszugsimport oder Bankverbindung
   sowie – bei erkennbarem Kontenrahmen – bebuchte Kassen- und Bankkonten (SKR03
   1000–1299, SKR04 1600–1899), etwa Tages- oder Festgeld ohne Import
+- `GET /api/v1/liquidity-forecast` — voraussichtlicher Kontostand je Woche (`weeks` 1–26, Standard 8; optional `as_of`)
+  aus Buchsaldo, noch nicht gebuchten Umsätzen, offenen Posten, Löhnen samt Abgaben, Umsatzsteuer und monatlich
+  wiederkehrenden Zahlungen. Überfällige Forderungen und andere unsichere Eingänge stehen getrennt in `uncertain`; UI
+  **Liquidität**, MCP `get_liquidity_forecast`
+- `GET /api/v1/tax-deadlines` — Fristen der letzten zwölf Monate und des laufenden Zeitraums für UStVA, ZM und
+  Lohnsteuer-Anmeldung mit Zahllast und Stand (optional `as_of`). Zeiträume und Dauerfristverlängerung stehen in den
+  Firmendaten, bundesweite Feiertage sind berücksichtigt; UI **Fristen**, MCP `list_tax_deadlines`
 
 Bank & FinTS:
 
@@ -2748,6 +2755,10 @@ Freigebenden ausgeführt. Details: [ADR-017](docs/adr/ADR-017-agenten.md).
 - **Zeitplan:** täglich, wöchentlich oder monatlich, Uhrzeit in Europe/Berlin. Geplante Läufe startet
   `flask agents --loop` (Compose-Dienst `agents`), mit dem KI-Zugang des Benutzers, der den Zeitplan eingestellt hat.
 - **Vorschläge:** Ein neuer fertiger Lauf ersetzt die offenen Vorschläge des vorigen. Abgelehnte wiederholt der Agent nicht.
+- **Prüfung:** OpenBuchhaltung prüft jeden Vorschlag (abweichender Betrag, deutsche Vorsteuer bei ausländischen Lieferanten,
+  doppelte Vorschläge und mehr). Der Agent kann nachbessern; bleibt er dabei, steht der Hinweis an der Freigabe.
+- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen
+  und Liquidität rechnet das Programm, nicht das Sprachmodell.
 - **Grenzen:** Es gilt die Sperrliste des KI-Chats, an ELSTER sendet nur der Mensch. Werkzeuge externer MCP-Server bekommen
   Agenten nicht. Obi kann Agenten weder starten noch freigeben.
 

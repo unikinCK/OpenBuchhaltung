@@ -31,6 +31,19 @@ Verweist ein Aufruf auf etwas, das es in der Gesellschaft nicht gibt, wird er sc
 Vorschlag trägt eine Begründung. Ein neuer fertiger Lauf ersetzt offene Vorschläge des vorigen; abgelehnte wiederholt der
 Agent nicht.
 
+**Das Programm liefert und prüft die Fakten, das Modell urteilt und erklärt** (Ergänzung vom 2026-12-30). Läufe mit echten
+Modellen zeigten Rechenfehler, erfundene oder interne Nummern in Berichten und plausibel klingende, aber falsche Vorschläge.
+Genauere Anweisungen halfen nur teilweise. Deshalb:
+- **Bericht mit Verweisen.** Der Agent gibt den Bericht über das Werkzeug `submit_report` ab und nennt Datensätze nur als Art
+  und ID. Nummer, Datum, Partner, Betrag und Link setzt das Programm ein. Unbekannte Verweise gehen zweimal zurück, danach
+  steht im Bericht, dass sie sich nicht auflösen ließen. Gespeichert wird Markdown.
+- **Prüfung beim Vorschlag** (`app/services/proposal_checks.py`). Fällt dem Programm etwas auf, wird der Vorschlag zuerst mit
+  Hinweis zurückgegeben. Reicht der Agent ihn unverändert noch einmal ein, wird er vorgemerkt und der Freigebende sieht den
+  Hinweis. Die Prüfungen sperren nichts, denn sie sind Anhaltspunkte. Sie rechnen beim Anzeigen neu und zeigen so auch
+  überholte Vorschläge.
+- **Rechnen im Programm.** Fristen (`tax_deadlines`) und Liquidität (`liquidity`) sind normale Funktionen mit Seite, REST und
+  MCP. Agenten rufen sie auf und setzen die fertige Übersicht in den Bericht ein.
+
 **Zeitplan im eigenen Dienst.** `flask agents --loop` (Compose-Dienst `agents`) prüft jede Minute, was fällig ist. Ein
 geplanter Lauf nutzt den KI-Zugang des Benutzers, der den Zeitplan eingestellt hat. Verliert dieser Benutzer das
 Schreibrecht, den Mandanten oder sein Konto, endet der Lauf mit Fehler und der Zeitplan wird ausgeschaltet. Verpasste Termine
@@ -42,6 +55,7 @@ werden einmal nachgeholt, nicht einzeln.
 - Negativ: Qualität und Dauer hängen vom Modell ab. Grenzen je Lauf: `AGENT_MAX_TOOL_CALLS` Werkzeugaufrufe (Standard 40),
   50 Vorschläge und 240.000 Zeichen Werkzeugergebnisse.
 - Negativ: ein Lauf endet mit dem Prozess. Bleibt das Lebenszeichen aus, gilt er als fehlgeschlagen.
+- Negativ: die Prüfungen erkennen nur, wofür es eine Regel gibt. Freigeben bleibt eine Entscheidung mit Blick auf den Beleg.
 - Offen: Push-Nachricht nach einem geplanten Lauf.
 - Offen: Vorschläge bestimmter Art ohne Freigabe ausführen. Das bräuchte eine eigene Entscheidung.
 

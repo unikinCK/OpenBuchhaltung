@@ -76,6 +76,7 @@ Schlagworte: Anlagenbuchhaltung, create_fixed_asset, list_fixed_assets, post_dep
 Schlagworte: Vorgehen, Checkliste, Monatsabschluss, Wie buche ich, Was ist offen, Beleg zuordnen, Fehler finden, Differenz, Saldo falsch, Umsatzsteuer prüfen, Steuerberater, Jahreswechsel, Rückfrage
 
 - „Was ist zu tun?“: get_dashboard → offene Bankumsätze verbuchen (Regeln, Partner), Belege ohne Buchung zuordnen (Belegabgleich/OCR), überfällige OPOS prüfen (Mahnung), fällige Vorlagen buchen.
+- Fristen der Anmeldungen (UStVA, ZM, Lohnsteuer) nennt list_tax_deadlines, den voraussichtlichen Kontostand je Woche get_liquidity_forecast. Beides nicht selbst rechnen. Voranmeldungszeitraum und Dauerfristverlängerung stehen in den Firmendaten (update_company_master_data).
 - Monatsabschluss: alle Bankumsätze des Monats verbucht, Saldenabgleich stimmt, Belege verknüpft, UStVA mit get_vat_return prüfen (Warnungen, unassigned), Buchungen bis Monatsende festschreiben, UStVA-Snapshot anlegen, Zahlung terminieren.
 - „Wie buche ich …?“: zuerst Sachverhalt klären (Bilanz oder EÜR, Vorsteuerabzug ja/nein, Kontenrahmen), dann Buchungsmuster aus dem Wissen heranziehen, Konten und Steuercode der Gesellschaft nachschlagen, Buchung vorschlagen, erst nach eindeutiger Aufforderung buchen.
 - Saldo stimmt nicht: Kontoblatt (get_account_ledger) im Zeitraum prüfen, Geldtransit/Verrechnungskonten auf Restsalden, Doppelbuchungen (gleicher Betrag, gleiches Datum), fehlende Importe (get_bank_reconciliation), Buchungen direkt auf dem Bankkonto ohne Umsatz, Storno-Paare.

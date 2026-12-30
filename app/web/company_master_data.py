@@ -37,7 +37,10 @@ _FORM_FIELDS = (
     "tax_office_number",
     "email",
     "invoice_prefix",
+    "vat_filing_period",
+    "wage_tax_filing_period",
 )
+_CHECKBOXES = ("is_small_business", "vat_deadline_extension")
 
 
 def _form_values(company: Company, submitted: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -45,7 +48,7 @@ def _form_values(company: Company, submitted: Mapping[str, Any] | None = None) -
     submitted = submitted or {}
     return {
         field: submitted.get(field, getattr(company, field))
-        for field in (*_FORM_FIELDS, "is_small_business")
+        for field in (*_FORM_FIELDS, *_CHECKBOXES)
     }
 
 
@@ -80,7 +83,7 @@ def update_company_master_data_action():
     if not company_id:
         abort(404)
     fields = {field: request.form[field] for field in _FORM_FIELDS if field in request.form}
-    fields["is_small_business"] = request.form.get("is_small_business") == "1"
+    fields.update({field: request.form.get(field) == "1" for field in _CHECKBOXES})
     session_factory = get_session_factory()
     with session_factory() as session:
         company = require_company_access(session, company_id)

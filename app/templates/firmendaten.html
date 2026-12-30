@@ -66,6 +66,29 @@
         </div>
       </section>
 
+      <section class="card" id="anmeldungen">
+        <h2>Steueranmeldungen</h2>
+        <p class="muted">Daraus rechnet OpenBuchhaltung die <a href="{{ url_for('main.tax_deadlines_page', company_id=selected_company_id) }}">Fristen</a>.</p>
+        <div class="form-grid">
+          {% for field, label, yearly in [
+            ('vat_filing_period', 'Umsatzsteuer-Voranmeldung', 'keine (nur Jahreserklärung)'),
+            ('wage_tax_filing_period', 'Lohnsteuer-Anmeldung', 'jährlich'),
+          ] %}
+            <div class="field">
+              <label for="{{ field }}">{{ label }}</label>
+              <select id="{{ field }}" name="{{ field }}">
+                {% for value, text in [('', 'nicht angegeben'), ('monthly', 'monatlich'), ('quarterly', 'vierteljährlich'), ('yearly', yearly)] %}
+                  <option value="{{ value }}"{% if (values[field] or '') == value %} selected{% endif %}>{{ text }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endfor %}
+          <div class="field field-wide">
+            <label class="check"><input type="checkbox" name="vat_deadline_extension" value="1"{% if values.vat_deadline_extension %} checked{% endif %} /> Dauerfristverlängerung (Voranmeldung einen Monat später)</label>
+          </div>
+        </div>
+      </section>
+
       <section class="card">
         <h2>Kontakt und Register</h2>
         <div class="form-grid">

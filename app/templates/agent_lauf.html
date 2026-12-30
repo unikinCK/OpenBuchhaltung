@@ -14,6 +14,7 @@
     {% set kinds = {'done': 'badge-success', 'failed': 'badge-danger', 'executing': 'badge-info'} %}
     {% if proposal.status != 'open' %}<span class="badge {{ kinds.get(proposal.status, '') }}">{{ proposal.status_label }}</span>{% endif %}
   </div>
+  {% for warning in proposal.warnings %}<p class="callout callout-warning small"><strong>Prüfen:</strong> {{ warning }}</p>{% endfor %}
   {% if proposal.reason %}<p class="agent-proposal-reason">{{ proposal.reason }}</p>{% endif %}
   {% if proposal.summary.fields %}
     <dl class="chat-action-fields">

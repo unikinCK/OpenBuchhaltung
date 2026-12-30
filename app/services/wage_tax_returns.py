@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.services.audit_log import log_audit_event
 from app.services.payroll_pap import CHURCH_DENOMINATIONS
 from app.services.vat_returns import VatReturnError, period_bounds
+from app.services.workdays import next_working_day
 from domain.models import (
     Company,
     JournalEntryLine,
@@ -110,13 +111,10 @@ def elster_period_code(period_label: str) -> str:
 def wage_tax_due_date(date_to: date) -> date:
     """Abgabe und Zahlung bis zum 10. Tag nach Ablauf des Zeitraums (§ 41a Abs. 1 EStG).
 
-    Fällt der Tag auf ein Wochenende, gilt der nächste Montag (§ 108 Abs. 3 AO); landesweite
-    Feiertage sind nicht berücksichtigt.
+    Fällt der Tag auf ein Wochenende oder einen bundesweiten Feiertag, gilt der nächste Werktag
+    (§ 108 Abs. 3 AO).
     """
-    due = date_to + timedelta(days=10)
-    while due.weekday() >= 5:
-        due += timedelta(days=1)
-    return due
+    return next_working_day(date_to + timedelta(days=10))
 
 
 def compute_wage_tax_return(
