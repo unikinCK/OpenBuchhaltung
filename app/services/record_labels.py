@@ -31,6 +31,7 @@ from domain.models import (
     PayrollEmployee,
     PayrollRun,
     ReceiptMatchSuggestion,
+    SalesInvoice,
     TaxCode,
 )
 
@@ -84,8 +85,16 @@ _LABELS: dict[type, Callable[[Any], str]] = {
     PayrollEmployee: lambda row: f"{row.first_name} {row.last_name}",
     PayrollRun: lambda row: _join(row.period_label, f"netto {_money(row.net_total, None)}"),
     ReceiptMatchSuggestion: _suggestion,
+    SalesInvoice: lambda row: f"Rechnung {row.invoice_number or 'Entwurf'}",
     TaxCode: lambda row: _join(row.code, row.description),
 }
+
+
+
+def record_label(row: Any) -> str:
+    """Datensatz in Worten, z. B. Datum, Betrag, Gegenseite und Zweck eines Bankumsatzes."""
+    return _LABELS[type(row)](row) or str(row.id)
+
 
 _MODELS: dict[str, type] = {
     "account_id": Account,
@@ -150,7 +159,7 @@ def _resolve(session: Session, company_id: int, value: Any, missing: list[str], 
     if row is None or row.company_id != company_id:
         missing.append(f"{key}={record_id}")
         return f"{record_id} (nicht vorhanden)"
-    return _LABELS[model](row) or str(record_id)
+    return record_label(row)
 
 
 def unknown_references(

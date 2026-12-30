@@ -45,6 +45,7 @@ from app.web import (  # noqa: F401
     payment_run,
     payroll,
     periods,
+    planning,
     receipt_matching,
     receipt_ocr,
     reports,

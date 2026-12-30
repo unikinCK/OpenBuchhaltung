@@ -18,6 +18,26 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Behoben:** Der Vorschlag zur E-Bilanz hielt eine Umbuchung von einem Eigenkapitalkonto, das der Kontenrahmen nicht kennt,
   für eine Einlage oder Ausschüttung und setzte das Eigenkapital des Vorjahres falsch an.
 
+### Agenten: geprüfte Fakten, Fristen und Liquidität (ADR-017)
+- **Neu:** Seite „Liquidität“ mit dem voraussichtlichen Kontostand je Woche aus Buchsaldo, noch nicht gebuchten Umsätzen,
+  offenen Posten, Löhnen samt Abgaben, Umsatzsteuer und monatlich wiederkehrenden Zahlungen. REST
+  `GET /liquidity-forecast`, MCP `get_liquidity_forecast`.
+- **Neu:** Seite „Fristen“ mit den laufenden Anmeldungen (UStVA, ZM, Lohnsteuer), Zahllast und Stand. REST
+  `GET /tax-deadlines`, MCP `list_tax_deadlines`.
+- **Neu:** Firmendaten nennen den Voranmeldungszeitraum, die Dauerfristverlängerung und den Zeitraum der
+  Lohnsteuer-Anmeldung. Fehlt die Angabe, gilt der Zeitraum der letzten festgehaltenen Meldung, sonst monatlich.
+- **Neu:** OpenBuchhaltung prüft Vorschläge der Agenten: abweichender Betrag, geratenes Konto, deutsche Vorsteuer bei
+  ausländischen Lieferanten, Vorsteuer auf Versicherungsbeiträge, Anweisungen an die KI im Verwendungszweck, Zuordnung zu
+  einer unpassenden Buchung, überflüssige ZM, doppelte oder überholte Vorschläge. Der Agent kann nachbessern; bleibt er
+  dabei, steht der Hinweis an der Freigabe und nach der Entscheidung im Audit-Protokoll. „Alle anhaken“ lässt Vorschläge
+  mit Hinweis aus.
+- **Geändert:** Agenten verweisen im Bericht auf Datensätze. Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung
+  ein; Verweise auf nicht vorhandene Datensätze gehen an den Agenten zurück, interne Nummern und Feldnamen im Text auch.
+- **Geändert:** Die Frist der Lohnsteuer-Anmeldung berücksichtigt bundesweite Feiertage.
+- **Behoben:** Antwortet das Sprachmodell leer, wird nachgefragt, statt den Zug mit leerem Text zu beenden. Scheitert ein
+  Agentenlauf, bleiben seine Arbeitsschritte sichtbar.
+- **Migration 0088:** drei Spalten an `company`.
+
 ### Steuerbuch festschreiben und Checkliste zum Jahresabschluss (ADR-016)
 - **Neu:** Ein Administrator schreibt das Steuerbuch eines abgeschlossenen Wirtschaftsjahres fest. Jeder Satz und das ganze
   Jahr bekommen ein Siegel; Überleitungsrechnung, Steuerbilanz und Verzeichnis landen als PDF bei den Belegen. Danach lassen

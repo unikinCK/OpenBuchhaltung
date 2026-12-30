@@ -107,6 +107,8 @@ TOOL_TITLES: dict[str, str] = {
     # Auswertungen, Exporte
     "get_trial_balance": "Summen- und Saldenliste abrufen",
     "get_dashboard": "Übersicht abrufen",
+    "get_liquidity_forecast": "Liquidität vorausrechnen",
+    "list_tax_deadlines": "Steuerfristen abrufen",
     "get_income_statement": "GuV abrufen",
     "get_balance_sheet": "Bilanz abrufen",
     "export_trial_balance_csv": "Summen- und Saldenliste exportieren",

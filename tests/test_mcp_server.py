@@ -171,6 +171,8 @@ EXPECTED_TOOL_NAMES = {
     "preflight_e_balance_sheet_elster",
     "get_trial_balance",
     "get_dashboard",
+    "get_liquidity_forecast",
+    "list_tax_deadlines",
     "get_income_statement",
     "get_balance_sheet",
     "export_trial_balance_csv",
