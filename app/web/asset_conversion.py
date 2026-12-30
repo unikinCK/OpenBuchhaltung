@@ -17,7 +17,7 @@ from app.web.helpers import (
 from app.web.tax_ledger import can_write
 from domain.formatting import plain_number
 
-TEXTS = ("method", "life", "rate", "acquisition_date", "account", "reason")
+TEXTS = ("method", "life", "rate", "acquisition_date", "depreciation", "account", "reason")
 FLAGS = ("selected", "special", "profit_limit", "business_use")
 
 
@@ -45,6 +45,7 @@ def _items(values: dict[int, dict[str, object]]) -> list[dict[str, object]]:
             "business_use_confirmed": row["business_use"],
             "acquisition_date": row["acquisition_date"],
             # Aus der Vorschlagsliste kann „Nummer Name“ kommen.
+            "depreciation_account_code": (row["depreciation"].split() or [""])[0],
             "special_account_code": (row["account"].split() or [""])[0],
             "reason": row["reason"],
         }

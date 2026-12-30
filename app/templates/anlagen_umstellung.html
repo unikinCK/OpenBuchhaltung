@@ -51,6 +51,7 @@
                 Handelsbilanz: {{ plan(item.commercial) }} (bisher {{ plan(item.before) }})<br />
                 Steuerbilanz: {{ plan(item.tax) }} · {{ item.tax.legal_basis }}<br />
                 Begründung: {{ item.tax.reason }}
+                {% if item.depreciation_account != item.depreciation_account_before %}<br />Abschreibungskonto: {{ item.depreciation_account }} (bisher {{ item.depreciation_account_before }}){% endif %}
               </p>
               {% if item.years %}
                 <div class="table-scroll">
@@ -97,6 +98,7 @@
               <input type="hidden" name="asset_id" value="{{ id }}" />
               <legend><label class="check"><input type="checkbox" name="selected-{{ id }}" value="1"{% if row.selected %} checked{% endif %} /> {{ item.asset_number }} {{ item.name }}</label></legend>
               <p class="muted">Bisher in beiden Bilanzen: {{ plan(item.current) }} · angeschafft {{ item.acquisition_date | datum }} · Kosten {{ item.acquisition_cost | betrag }} € · Buchwert {{ item.book_value | betrag }} €</p>
+              {% if item.needs_depreciation_account %}<p>Das bisherige Abschreibungskonto {{ item.depreciation_account }} ist inaktiv. Bitte ein neues angeben.</p>{% endif %}
               <div class="form-grid">
                 <div class="field">
                   <label for="method-{{ id }}">Verfahren in der Handelsbilanz</label>
@@ -117,6 +119,12 @@
                   <div class="field">
                     <label for="acquisition_date-{{ id }}">Tag der Anschaffung</label>
                     <input id="acquisition_date-{{ id }}" name="acquisition_date-{{ id }}" type="date" value="{{ row.acquisition_date }}" title="Betriebsbereite Lieferung (§ 9a EStDV)" />
+                  </div>
+                {% endif %}
+                {% if item.needs_depreciation_account or row.depreciation %}
+                  <div class="field">
+                    <label for="depreciation-{{ id }}">Neues Abschreibungskonto</label>
+                    <input id="depreciation-{{ id }}" name="depreciation-{{ id }}" value="{{ row.depreciation }}" autocomplete="off" title="Das bisherige Konto {{ item.depreciation_account }} ist inaktiv." />
                   </div>
                 {% endif %}
                 <div class="field field-wide">

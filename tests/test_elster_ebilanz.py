@@ -359,6 +359,30 @@ def test_proposal_recognises_chart_and_fills_inputs(db, chart: str) -> None:
     _compute(books, inputs | {"special_cases": []})
 
 
+@pytest.mark.parametrize("chart", list(CHARTS))
+def test_equity_moved_from_a_foreign_account_is_no_contribution(db, chart: str) -> None:
+    """Der Gewinnvortrag stand auf einem Konto des anderen Kontenrahmens."""
+    books = Books(db, chart=chart)
+    CASES["appropriation"](books)
+    expected = _propose(books, legal_form="gmbh")["inputs"]
+    foreign, known = ("2970", "0860") if chart == "skr03" else ("0860", "2970")
+    books.accounts["foreign"] = books.account(foreign, "Gewinnvortrag alt", "equity")
+    if known not in {account.code for account in books.accounts.values()}:
+        books.accounts["known"] = books.account(known, "Gewinnvortrag", "equity")
+    else:
+        books.accounts["known"] = next(a for a in books.accounts.values() if a.code == known)
+    books.book(books.on(1, 1), ("bank", "1300"), ("foreign", "-1300"))
+    assert _propose(books, legal_form="gmbh")["problems"]
+    books.book(books.on(10, 9), ("foreign", "1300"), ("known", "-1300"))
+    proposal = _propose(books, legal_form="gmbh")
+    assert proposal["problems"] == []
+    inputs = proposal["inputs"]
+    assert Decimal(inputs["previous_equity"]) == Decimal(expected["previous_equity"]) + 1300
+    for key in ("contributions", "distributions"):
+        assert inputs[key] == expected[key]
+    _compute(books, inputs | {"special_cases": []})
+
+
 def test_account_type_against_the_number_is_not_guessed(db) -> None:
     """Eine Nummer mit fremder Kontoart gehört nicht zum Kontenrahmen."""
     books = Books(db)

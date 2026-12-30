@@ -290,18 +290,19 @@ def optional_form_amount(raw: str | None) -> Decimal | None:
     return parse_form_amount(raw) if raw else None
 
 
-def optional_decimal(raw: str, *, places: int | None = 2) -> Decimal | None:
-    """Optionaler Dezimalwert; ``places=None`` für Sätze/Mengen ohne Cent-Prüfung."""
+def optional_form_rate(raw: str | None) -> Decimal | None:
+    """Prozentsatz mit Komma oder Punkt (``23,0769``, ``23.0769``); leer ergibt ``None``.
+
+    Anders als bei Beträgen ist ein Punkt hier nie ein Tausenderpunkt: ``14.600`` sind 14,6.
+    """
     raw = (raw or "").strip()
-    return parse_decimal(raw, places=places) if raw else None
+    return parse_decimal(raw.replace(",", "."), places=None) if raw else None
 
 
-def safe_optional_decimal(raw: str, *, places: int | None = 2) -> Decimal | None:
-    """Wie ``optional_decimal``, liefert bei ungültiger Eingabe aber ``None``."""
-    try:
-        return optional_decimal(raw, places=places)
-    except ValueError:
-        return None
+def optional_form_quantity(raw: str | None) -> Decimal | None:
+    """Menge in deutscher Schreibweise wie ein Betrag, aber ohne Cent-Prüfung."""
+    raw = (raw or "").strip()
+    return parse_decimal(plain_number(raw), places=None) if raw else None
 
 
 def form_tax_splits(form) -> list[InvoiceTaxSplit] | None:

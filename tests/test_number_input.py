@@ -11,7 +11,12 @@ from pathlib import Path
 import pytest
 
 from app import create_app
-from app.web.helpers import optional_form_amount, parse_form_amount
+from app.web.helpers import (
+    optional_form_amount,
+    optional_form_quantity,
+    optional_form_rate,
+    parse_form_amount,
+)
 from app.web.payroll import _form_amount, _form_decimal
 from app.web.sales_invoices import _shown_number
 from domain.formatting import plain_number
@@ -46,6 +51,32 @@ def test_empty_amount_and_small_decimals() -> None:
     assert optional_form_amount(" ") is None
     assert optional_form_amount(None) is None
     assert plain_number("0.125") == "0.125"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    {"23,0769": "23.0769", " 23.0769 ": "23.0769", "14.600": "14.6", "20": "20"}.items(),
+)
+def test_form_rates_accept_comma_and_point(raw: str, expected: str) -> None:
+    """Ein Punkt ist bei Sätzen nie ein Tausenderpunkt."""
+    assert optional_form_rate(raw) == Decimal(expected)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    {"100.000": "100000", "100000.00": "100000", "1.234,5": "1234.5", "0,125": "0.125"}.items(),
+)
+def test_form_quantities_read_like_amounts(raw: str, expected: str) -> None:
+    assert optional_form_quantity(raw) == Decimal(expected)
+
+
+@pytest.mark.parametrize("parse", [optional_form_rate, optional_form_quantity])
+def test_unreadable_rates_and_quantities_are_refused(parse) -> None:
+    assert parse("") is None
+    assert parse(None) is None
+    for raw in ("viel", "1,2,3", "NaN"):
+        with pytest.raises(ValueError):
+            parse(raw)
 
 
 @pytest.mark.parametrize("value", ["1.125", "1250", "0.09", "33.3333", "1000.5"])

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
@@ -15,6 +16,7 @@ from sqlalchemy import select
 from app import create_app
 from app.auth import hash_password
 from app.services.journal_entries import JournalEntryCreationError
+from app.services.periods import lock_period
 from app.web.formatting import (
     format_amount,
     format_date,
@@ -23,7 +25,14 @@ from app.web.formatting import (
     format_rate,
 )
 from app.web.helpers import parse_form_amount
-from domain.models import AuditLog, BankTransaction, JournalEntry, JournalEntryLine, User
+from domain.models import (
+    AuditLog,
+    BankTransaction,
+    FiscalYear,
+    JournalEntry,
+    JournalEntryLine,
+    User,
+)
 
 BANK_CSV = """Buchungstag;Verwendungszweck;Auftraggeber/Empfänger;Betrag
 05.07.2026;OPENAI *API;OpenAI OpCo LLC;-119,00
@@ -264,6 +273,84 @@ def test_quick_partner_assignment_and_safe_return(tmp_path: Path) -> None:
     assert 'name="line_partner_2"' not in detail and "Steuerzeile" in detail
     assert "Festschreiben" in detail and "Stornieren" in detail
     assert "119,00" in detail
+
+
+def test_reversal_date_is_visible_and_selectable(tmp_path: Path) -> None:
+    app, client = _app(tmp_path)
+    company_id = _setup(client)["company_id"]
+    today = date.today()
+
+    def book(day: date) -> dict:
+        lines = [
+            {"account_code": "4900", "debit_amount": "10.00"},
+            {"account_code": "1200", "credit_amount": "10.00"},
+        ]
+        return _book(client, company_id, "Zu stornieren", lines, entry_date=day.isoformat())
+
+    def field(entry: dict) -> tuple[str, str]:
+        """Vorbelegung und frühestes Datum im sichtbaren Feld."""
+        page = client.get(f"/buchungen/{entry['id']}").get_data(as_text=True)
+        found = re.search(
+            r'name="reversal_date" type="date" value="([^"]*)" min="([^"]*)" required', page
+        )
+        assert found
+        assert ("Als Stornodatum ist deshalb heute vorgeschlagen" in page) == (
+            found[1] != found[2]
+        )
+        return found[1], found[2]
+
+    def reverse(entry: dict, **values: str) -> str:
+        return client.post(
+            f"/journal-entries/{entry['id']}/stornieren",
+            data={"next": f"/buchungen/{entry['id']}", **values},
+            follow_redirects=True,
+        ).get_data(as_text=True)
+
+    def reversal_dates(entry: dict) -> list[date]:
+        with app.extensions["db_session_factory"]() as session:
+            return list(
+                session.execute(
+                    select(JournalEntry.entry_date).where(
+                        JournalEntry.reversal_of_id == entry["id"]
+                    )
+                ).scalars()
+            )
+
+    # Offene Periode: Buchungsdatum vorgeschlagen, auch im Vorjahr und in der Zukunft.
+    last_year = date(today.year - 1, 11, 20)
+    past, later = book(last_year), book(today + timedelta(days=3))
+    for entry, day in ((past, last_year), (later, today + timedelta(days=3))):
+        assert field(entry) == (day.isoformat(), day.isoformat())
+
+    # Ohne lesbares Datum wird nicht mehr still zum heutigen Tag storniert.
+    for values in ({}, {"reversal_date": ""}, {"reversal_date": "morgen"}):
+        assert "Bitte ein gültiges Stornodatum angeben." in reverse(past, **values)
+    too_early = (last_year - timedelta(days=1)).isoformat()
+    assert "darf nicht vor dem" in reverse(past, reversal_date=too_early)
+    assert reversal_dates(past) == []
+
+    chosen = date(today.year - 1, 12, 5)
+    assert f"vom {format_date(chosen)}" in reverse(past, reversal_date=chosen.isoformat())
+    assert reversal_dates(past) == [chosen]
+    reverse(later, reversal_date=field(later)[0])
+    assert reversal_dates(later) == [today + timedelta(days=3)]
+
+    # Gesperrte Periode oder abgeschlossenes Jahr: heute, bei späterem Buchungsdatum dieses.
+    locked, closed = book(last_year), book(date(today.year - 2, 6, 15))
+    locked_later = book(today + timedelta(days=40))
+    with app.extensions["db_session_factory"]() as session:
+        for entry in (locked, locked_later):
+            lock_period(
+                session=session,
+                period_id=session.get(JournalEntry, entry["id"]).period_id,
+                locked_by="test",
+            )
+        fiscal_year_id = session.get(JournalEntry, closed["id"]).fiscal_year_id
+        session.get(FiscalYear, fiscal_year_id).is_closed = True
+        session.commit()
+    assert field(locked) == (today.isoformat(), last_year.isoformat())
+    assert field(closed)[0] == today.isoformat()
+    assert field(locked_later)[0] == (today + timedelta(days=40)).isoformat()
 
 
 def test_journal_form_accepts_german_amounts_and_entry_partner(tmp_path: Path) -> None:

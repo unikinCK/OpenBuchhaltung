@@ -1263,7 +1263,9 @@ derselben Transaktion mit: ein aus der Buchung verbuchter Bankumsatz wird wieder
 „open“, ein AfA-/Abgangssatz wird zurückgenommen (Buchwert und Anlagenstatus
 folgen dem Hauptbuch), ein gebuchter Lohnlauf wird wieder Entwurf und ein mit
 der Buchung ausgeglichener offener Posten lebt um den Ausgleichsbetrag wieder
-auf. Das Stornodatum darf nicht vor dem Buchungsdatum des Originals liegen. Die Buchung eines
+auf. Das Stornodatum darf nicht vor dem Buchungsdatum des Originals liegen. In der Oberfläche ist es
+neben dem Knopf „Stornieren“ wählbar; vorgeschlagen ist das Buchungsdatum, bei gesperrter Periode oder
+abgeschlossenem Geschäftsjahr das heutige. REST und MCP nehmen ohne `reversal_date` das heutige Datum. Die Buchung eines
 Kassenbuch-Eintrags wird nur im [Kassenbuch](#kassenbuch) storniert.
 
 ## E-Rechnung importieren (XRechnung / ZUGFeRD)
@@ -1891,7 +1893,12 @@ Steuerrecht in beiden Bilanzen steht.
 
 1. Güter auswählen und für jedes Verfahren und Nutzungsdauer der **Handelsbilanz** angeben. Das Programm schlägt keine vor.
    Die Notiz am Anlagegut wird als Begründung übernommen. Ist eine Sonderabschreibung nach § 7g Abs. 5 EStG als
-   außerplanmäßig gebucht, bestätigen Sie das; sie steht danach nur noch in der Steuerbilanz.
+   außerplanmäßig gebucht, bestätigen Sie das; sie steht danach nur noch in der Steuerbilanz. Ist das bisherige
+   Abschreibungskonto inaktiv, etwa nach einer Bereinigung des Kontenrahmens, geben Sie ein neues Aufwandskonto an
+   (`depreciation_account_code`). Wurde die gebuchte Abschreibung schon von Hand auf ein anderes Konto umgebucht, nennt das
+   Programm die Umbuchung. Stornieren Sie diese zuerst, das geht auch bei inaktivem Konto. Das Stornodatum muss im selben
+   Wirtschaftsjahr liegen. Es ist neben dem Knopf „Stornieren“ auf der Buchungsseite wählbar; REST
+   `POST /api/v1/journal-entries/<id>/reverse` und MCP `reverse_journal_entry` nehmen `reversal_date`.
 2. **Vorschau rechnen** (REST `POST /api/v1/fixed-assets/conversion/preview`, MCP `preview_fixed_asset_conversion`): Stornos,
    neue Abschreibungen, Buchwerte vorher und nachher und eine Prüfsumme. Gespeichert wird nichts.
 3. **Umstellen** (REST `POST /api/v1/fixed-assets/conversion`, MCP `convert_fixed_assets`) mit denselben Angaben und der
@@ -3650,9 +3657,10 @@ PDFs und sind bei einem neuen Kontenrahmen neu zu erzeugen.
 
 - Deaktivierte Konten ohne Saldo gelten als erledigt und verschwinden aus der
   Prüfung.
-- Inaktive Konten lassen sich nicht bebuchen: Konten, die Anlagen (Anlage- oder
-  AfA-Konto), Bankregeln oder Buchungsvorlagen noch verwenden, erst deaktivieren,
-  wenn sie dort nicht mehr gebraucht werden.
+- Inaktive Konten lassen sich nicht bebuchen; nur vorhandene Buchungen darauf
+  lassen sich noch stornieren. Konten, die Anlagen (Anlage- oder AfA-Konto),
+  Bankregeln oder Buchungsvorlagen noch verwenden, erst deaktivieren, wenn sie
+  dort nicht mehr gebraucht werden.
 - **Konto 4240 „Gas“ mit Kontoart „Strom“** zuerst unter **Konten** auf die
   Kontoart `expense` (und die Bezeichnung „Gas, Strom, Wasser“) korrigieren. Dann
   zählen die bisherigen Buchungen in der GuV ihrer jeweiligen Periode. Im SKR04
