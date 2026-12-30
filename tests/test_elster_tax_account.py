@@ -405,6 +405,19 @@ def test_rejection_is_recorded_and_explained(tmp_path: Path, monkeypatch) -> Non
     assert "Stand laut Finanzamt" in page and "999,00 €" in page
 
 
+def test_refused_certificate_file_is_not_a_reason_to_retry(tmp_path: Path, monkeypatch) -> None:
+    app, client, company_id = _app(tmp_path)
+    text = "Die verwendete Signatur ist fuer das von Ihnen gewuenschte Verfahren nicht zugelassen."
+    refused = _xml(_part("O", code="130025001", text=text), header="130025001")
+    _server(monkeypatch, refused, status="failed")
+    query = _fetch(app, company_id)
+    assert (query.status, query.error_code) == ("rejected", "130025001")
+    assert service.error_help(query) == service.SIGNATURE_HELP
+    page = _text(client.get("/steuerkonto"))
+    assert text in page and "ElsterSecure, Sicherheitsstick oder Signaturkarte" in page
+    assert "später erneut abrufen" not in page
+
+
 def test_partial_failure_is_not_shown_as_zero(tmp_path: Path, monkeypatch) -> None:
     app, client, company_id = _app(tmp_path)
     _server(monkeypatch, _xml(_part("O", code="111", text="Störung"), _part("I")), "failed")

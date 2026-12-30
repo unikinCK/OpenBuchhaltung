@@ -1918,8 +1918,15 @@ außerdem das Festschreiben des Steuerbuchs.
 „Steuerkonto“ (Steuern & Berichte) fragt das Steuerkonto der Gesellschaft über ELSTER ab. Der Abruf liest nur: Er
 meldet, zahlt und bucht nichts, und er startet nur auf Klick oder Aufruf.
 
-**Voraussetzung:** Die Steuernummer muss für das ELSTER-Zertifikat der Gesellschaft freigeschaltet sein. In Mein ELSTER,
-angemeldet mit diesem Zertifikat:
+**Login-Option:** Im Echtbetrieb lehnt ELSTER die Zertifikatsdatei (.pfx) eines Organisationskontos für diese Abfrage ab
+(Code 130025001, „Signatur für das Verfahren nicht zugelassen“). Zugelassen sind dort ElsterSecure, Sicherheitsstick und
+Signaturkarte; OpenBuchhaltung kann nur Zertifikatsdateien verwenden. Für solche Konten funktioniert der Abruf deshalb
+nur im Testbetrieb. Das echte Steuerkonto lässt sich in Mein ELSTER einsehen: angemeldet mit einer zugelassenen
+Login-Option steht es nach der Freischaltung unter „Formulare und Leistungen“ → „Steuerkontoabfrage“. Für Konten von
+Privatpersonen nennt die ELSTER-Hilfe die Zertifikatsdatei als zugelassen; mit OpenBuchhaltung ist das nicht erprobt.
+
+**Freischaltung:** Die Steuernummer muss für das ELSTER-Benutzerkonto der Gesellschaft freigeschaltet sein, für den
+Abruf hier wie für die Ansicht in Mein ELSTER:
 
 1. „Formulare und Leistungen“ → „Vollmachten verwalten“ → „Registrierung als Vollmachtnehmer“ (laut ELSTER in der Regel
    sieben Tage).
@@ -1927,9 +1934,6 @@ angemeldet mit diesem Zertifikat:
    binnen 14 Tagen.
 3. Den Code unter „Vollmachtnehmersicht“ mit „Vollmacht freischalten“ eingeben und warten, bis die Steuernummer als
    „aktiv“ steht (in der Regel weitere 14 Tage).
-
-Das ERiC-Handbuch nennt für diese Abfrage nur die Anmeldung mit Signaturkarte. OpenBuchhaltung verwendet eine
-Zertifikatsdatei (.pfx). Der Testserver nimmt sie an, für den Echtbetrieb ist das nicht bestätigt.
 
 **Übersicht:** offene Beträge (überfällig, fällig in 30 Tagen, später fällig, Guthaben), Zahlungen und Erstattungen
 sowie Sollstellungen zu Körperschaft-, Umsatz-, Lohn-, Kapitalertrag- und Gewerbesteuer, ab dem Vorjahr oder einem

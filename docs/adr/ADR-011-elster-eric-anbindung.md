@@ -204,7 +204,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
-- Offene Punkte:
+- Offene Punkte (Abgleich mit dem Angebot von Mein ELSTER und Reihenfolge:
+  `docs/review/elster-portal-bestandsaufnahme-2026-12-30.md`):
   - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden, sobald freigegeben.
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
@@ -218,8 +219,14 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - Körperschaftsteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`KStZ`), Beteiligungserträge (§ 8b KStG),
     mehrere Ausschüttungen mit Einlagenrückgewähr, Anteilseigner ohne deutsche Steuernummer.
   - Steuerkontoabfrage:
-    - Das Handbuch (Kap. 9.4) nennt nur die Anmeldung mit Signaturkarte. Ob der Echtbetrieb eine Zertifikatsdatei
-      annimmt, zeigt erst ein echter Abruf.
+    - Das Handbuch (Kap. 9.4) nennt nur die Anmeldung mit Signaturkarte. Der erste echte Abruf am 30.12.2026 mit der
+      Zertifikatsdatei eines Organisationskontos wurde abgelehnt (`130025001`, Signatur für das Verfahren nicht
+      zugelassen). Die ELSTER-Hilfe zur Registrierung lässt die Steuerkontoabfrage für Organisationen mit ElsterSecure,
+      Sicherheitsstick und Signaturkarte zu, nicht mit Zertifikatsdatei; für Privatpersonen nennt sie auch die
+      Zertifikatsdatei. ElsterSecure steht über ERiC nicht zur Verfügung. Im Echtbetrieb ist die Abfrage für
+      Organisationskonten damit nicht nutzbar; OpenBuchhaltung erklärt die Ablehnung und verweist auf Mein ELSTER.
+      Offen: Anbindung von Sicherheitsstick oder Signaturkarte (PKCS#11-Treiber am Rechner, auf dem ERiC läuft) und ob
+      der Server den Stick über ERiC annimmt.
     - Das Schnittstellenpaket mit der Fehlerliste (`ElsterKontoabfrage_v*.zip`) lag nicht vor. Offen sind dadurch die
       Bedeutung der Option `J`, der zweite Antwortaufbau und die Schreibweise monatlicher Zeiträume.
     - Eine Vorgabe zur Aufbewahrung abgerufener Daten fand sich in Handbuch und Lizenz nicht. Löschen lassen sich

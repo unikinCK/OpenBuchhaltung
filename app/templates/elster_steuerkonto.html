@@ -58,14 +58,16 @@
         </form>
       {% endif %}
       <details>
-        <summary>Voraussetzung: Freischaltung in Mein ELSTER</summary>
+        <summary>Voraussetzungen: Login-Option und Freischaltung in Mein ELSTER</summary>
+        <p><strong>Login-Option:</strong> Im Echtbetrieb lehnt ELSTER die Zertifikatsdatei eines Organisationskontos für diese Abfrage ab (Code 130025001). Zugelassen sind dort ElsterSecure, Sicherheitsstick und Signaturkarte; OpenBuchhaltung kann nur Zertifikatsdateien verwenden. Für solche Konten bleibt der Weg über Mein ELSTER: angemeldet mit einer zugelassenen Login-Option steht das Steuerkonto nach der Freischaltung unter „Formulare und Leistungen“ → „Steuerkontoabfrage“. Für Konten von Privatpersonen nennt die ELSTER-Hilfe die Zertifikatsdatei als zugelassen; mit OpenBuchhaltung ist das nicht erprobt.</p>
+        <p><strong>Freischaltung</strong>, für den Abruf hier wie für die Ansicht in Mein ELSTER:</p>
         <ol>
-          <li>Mit dem Zertifikat der Gesellschaft in Mein ELSTER anmelden und unter „Formulare und Leistungen“ → „Vollmachten verwalten“ die „Registrierung als Vollmachtnehmer“ ausfüllen.</li>
+          <li>In Mein ELSTER mit dem Benutzerkonto der Gesellschaft anmelden und unter „Formulare und Leistungen“ → „Vollmachten verwalten“ die „Registrierung als Vollmachtnehmer“ ausfüllen.</li>
           <li>Danach dort „Anlegen einer Abrufvollmacht“ mit der Steuernummer der Gesellschaft wählen.</li>
           <li>Den Vollmachtcode aus dem Brief in der „Vollmachtnehmersicht“ mit „Vollmacht freischalten“ eingeben.</li>
           <li>Warten, bis die Steuernummer dort als „aktiv“ steht. Registrierung, Brief und Aktivierung dauern laut ELSTER in der Regel je ein bis zwei Wochen.</li>
         </ol>
-        <p class="muted">Das ERiC-Handbuch nennt für diese Abfrage nur die Anmeldung mit Signaturkarte. OpenBuchhaltung verwendet eine Zertifikatsdatei; der Testserver nimmt sie an, für den Echtbetrieb ist das nicht bestätigt.</p>
+        <p class="muted">Der Testserver nimmt die Zertifikatsdatei an; der Abruf lässt sich deshalb im Testbetrieb mit Teststeuernummern ausprobieren.</p>
       </details>
     {% else %}
       <p class="muted">Es ist noch keine Gesellschaft angelegt.</p>

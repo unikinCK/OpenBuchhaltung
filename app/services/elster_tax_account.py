@@ -48,6 +48,16 @@ ACTIVATION_HELP = (
     "unter „Vollmachtnehmersicht“ mit „Vollmacht freischalten“ eingeben. 4. Warten, bis die "
     "Steuernummer dort als „aktiv“ steht."
 )
+# Der Echtbetrieb lehnt die Zertifikatsdatei eines Organisationskontos ab (Stand 30.12.2026).
+RC_SIGNATURE_NOT_ALLOWED = "130025001"
+SIGNATURE_HELP = (
+    "ELSTER lässt die hinterlegte Zertifikatsdatei für die Steuerkontoabfrage nicht zu. Ein "
+    "späterer Abruf oder eine Abrufvollmacht ändert daran nichts. Für Organisationen erlaubt "
+    "ELSTER diese Abfrage nur mit ElsterSecure, Sicherheitsstick oder Signaturkarte; "
+    "OpenBuchhaltung kann nur Zertifikatsdateien verwenden. Einsehen lässt sich das Steuerkonto "
+    "in Mein ELSTER, angemeldet mit einer dieser Login-Optionen: nach der Freischaltung der "
+    "Abrufvollmacht unter „Formulare und Leistungen“ → „Steuerkontoabfrage“."
+)
 
 
 def fetch_tax_account(
@@ -135,6 +145,8 @@ def fetch_tax_account(
 
 def error_help(query: ElsterTaxAccountQuery) -> str:
     """Was der Benutzer nach einer Ablehnung tun kann."""
+    if query.error_code == RC_SIGNATURE_NOT_ALLOWED:
+        return SIGNATURE_HELP
     if query.error_code == RC_NOT_AUTHORIZED or "berechtigung" in (query.error or "").lower():
         return ACTIVATION_HELP
     return (
