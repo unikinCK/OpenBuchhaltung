@@ -32,11 +32,11 @@ from app.web.helpers import (
     changed_by,
     company_context,
     get_session_factory,
-    optional_decimal,
     optional_form_amount,
+    optional_form_quantity,
+    optional_form_rate,
     parse_form_amount,
     require_company_access,
-    safe_optional_decimal,
 )
 from domain.models import Account, ControllingUnit, FixedAsset
 from domain.services import depreciation as afa
@@ -143,11 +143,14 @@ def create_fixed_asset_action():
         acquisition_cost = parse_form_amount(request.form.get("acquisition_cost", ""))
         useful_life_raw = request.form.get("useful_life_months", "").strip()
         useful_life_months = int(useful_life_raw) if useful_life_raw else None
-        degressive_rate = optional_decimal(request.form.get("degressive_rate", ""), places=None)
-        total_units = optional_decimal(request.form.get("total_units", ""), places=None)
+        degressive_rate = optional_form_rate(request.form.get("degressive_rate"))
+        total_units = optional_form_quantity(request.form.get("total_units"))
         residual_value = optional_form_amount(request.form.get("residual_value")) or Decimal("0.00")
     except ValueError:
-        flash("Datum, Betrag oder Nutzungsdauer ist ungültig.", "error")
+        flash(
+            "Datum, Betrag, Nutzungsdauer, degressiver Satz oder Gesamtleistung ist ungültig.",
+            "error",
+        )
         return redirect(url_for("main.fixed_assets_page", company_id=company_id))
 
     session_factory = get_session_factory()
@@ -193,7 +196,11 @@ def create_fixed_asset_action():
 def depreciate_fixed_asset_action(asset_id: int):
     company_id = request.form.get("company_id", type=int)
     fiscal_year = request.form.get("fiscal_year", type=int)
-    units = safe_optional_decimal(request.form.get("units", ""), places=None)
+    try:
+        units = optional_form_quantity(request.form.get("units"))
+    except ValueError:
+        flash("Die Jahresleistung ist keine gültige Zahl.", "error")
+        return redirect(url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id))
     raw_date = request.form.get("depreciation_date", "").strip()
     try:
         depreciation_date = date.fromisoformat(raw_date) if raw_date else None
@@ -380,10 +387,14 @@ def update_fixed_asset_action(asset_id: int):
             return redirect(
                 url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id)
             )
-        degressive_rate = safe_optional_decimal(
-            request.form.get("degressive_rate", ""), places=None
-        )
-        total_units = safe_optional_decimal(request.form.get("total_units", ""), places=None)
+        try:
+            degressive_rate = optional_form_rate(request.form.get("degressive_rate"))
+            total_units = optional_form_quantity(request.form.get("total_units"))
+        except ValueError:
+            flash("Degressiver Satz oder Gesamtleistung ist keine gültige Zahl.", "error")
+            return redirect(
+                url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id)
+            )
         try:
             update_fixed_asset(
                 session=session,

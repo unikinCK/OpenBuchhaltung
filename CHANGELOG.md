@@ -8,6 +8,15 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Stornodatum und Zahlen mit Komma in der Oberfläche
+- **Geändert:** Neben „Stornieren“ steht auf der Buchungsseite jetzt das Stornodatum und lässt sich ändern. Vorgeschlagen ist
+  das Buchungsdatum, bei gesperrter Periode oder abgeschlossenem Geschäftsjahr das heutige. Bisher galt unsichtbar immer
+  heute: Buchungen mit späterem Datum ließen sich nicht stornieren, Buchungen des Vorjahres landeten im neuen Jahr.
+- **Behoben:** Degressiver Satz, Gesamtleistung und Jahresleistung unter Anlagen nehmen Komma und Punkt an. Beim Bearbeiten
+  ging ein Satz wie `23,0769` verloren, obwohl die Seite das Speichern bestätigte. Unlesbare Zahlen ergeben jetzt eine
+  Fehlermeldung.
+- **Geändert:** `100.000` als Gesamt- oder Jahresleistung sind hunderttausend Einheiten wie in der Anzeige, nicht mehr hundert.
+
 ### Steuerbuch festschreiben und Checkliste zum Jahresabschluss (ADR-016)
 - **Neu:** Ein Administrator schreibt das Steuerbuch eines abgeschlossenen Wirtschaftsjahres fest. Jeder Satz und das ganze
   Jahr bekommen ein Siegel; Überleitungsrechnung, Steuerbilanz und Verzeichnis landen als PDF bei den Belegen. Danach lassen

@@ -1263,7 +1263,9 @@ derselben Transaktion mit: ein aus der Buchung verbuchter Bankumsatz wird wieder
 „open“, ein AfA-/Abgangssatz wird zurückgenommen (Buchwert und Anlagenstatus
 folgen dem Hauptbuch), ein gebuchter Lohnlauf wird wieder Entwurf und ein mit
 der Buchung ausgeglichener offener Posten lebt um den Ausgleichsbetrag wieder
-auf. Das Stornodatum darf nicht vor dem Buchungsdatum des Originals liegen. Die Buchung eines
+auf. Das Stornodatum darf nicht vor dem Buchungsdatum des Originals liegen. In der Oberfläche ist es
+neben dem Knopf „Stornieren“ wählbar; vorgeschlagen ist das Buchungsdatum, bei gesperrter Periode oder
+abgeschlossenem Geschäftsjahr das heutige. REST und MCP nehmen ohne `reversal_date` das heutige Datum. Die Buchung eines
 Kassenbuch-Eintrags wird nur im [Kassenbuch](#kassenbuch) storniert.
 
 ## E-Rechnung importieren (XRechnung / ZUGFeRD)
