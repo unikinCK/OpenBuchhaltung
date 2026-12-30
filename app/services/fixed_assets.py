@@ -463,6 +463,30 @@ def set_commercial_plan(
     session.flush()
 
 
+def set_depreciation_account(
+    session: Session, asset: FixedAsset, account: Account, *, changed_by: str
+) -> None:
+    """Setzt das Abschreibungskonto für künftige Buchungen ohne Commit (Umstellung, ADR-016)."""
+    old = asset.depreciation_account
+    if old.id == account.id:
+        return
+    asset.depreciation_account = account
+    log_audit_event(
+        session=session,
+        tenant_id=asset.tenant_id,
+        company_id=asset.company_id,
+        entity_type="fixed_asset",
+        entity_id=str(asset.id),
+        action="updated",
+        changed_by=changed_by,
+        payload={
+            "asset_number": asset.asset_number,
+            "changes": {"depreciation_account_code": {"old": old.code, "new": account.code}},
+        },
+    )
+    session.flush()
+
+
 def cancel_fixed_asset(
     *,
     session: Session,

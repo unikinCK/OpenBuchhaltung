@@ -8,6 +8,16 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Umstellung und E-Bilanz nach einer Bereinigung des Kontenrahmens (ADR-016)
+- **Behoben:** „Auf zwei Bilanzen umstellen“ scheiterte bei Gütern, deren Abschreibungskonto inzwischen inaktiv ist, zeigte
+  sie aber als umstellbar. Der Assistent fragt jetzt nach einem neuen Aufwandskonto (REST und MCP:
+  `depreciation_account_code`, dazu `needs_depreciation_account` in der Liste). Wurde die Abschreibung schon von Hand
+  umgebucht, nennt er die Umbuchung, die vorher zu stornieren ist.
+- **Geändert:** Buchungen lassen sich auch dann stornieren, wenn eines ihrer Konten inzwischen inaktiv ist. Neue Buchungen
+  auf inaktive Konten bleiben gesperrt.
+- **Behoben:** Der Vorschlag zur E-Bilanz hielt eine Umbuchung von einem Eigenkapitalkonto, das der Kontenrahmen nicht kennt,
+  für eine Einlage oder Ausschüttung und setzte das Eigenkapital des Vorjahres falsch an.
+
 ### Agenten: geprüfte Fakten, Fristen und Liquidität (ADR-017)
 - **Neu:** Seite „Liquidität“ mit dem voraussichtlichen Kontostand je Woche aus Buchsaldo, noch nicht gebuchten Umsätzen,
   offenen Posten, Löhnen samt Abgaben, Umsatzsteuer und monatlich wiederkehrenden Zahlungen. REST
