@@ -1,0 +1,15 @@
+{# Jahresergebnis und Herkunft in den Ertragsteuererklärungen; ``proposal`` aus ``proposal_header``. #}
+{% set basis = proposal.tax_basis %}
+{% if basis %}
+  <p>Diese Gesellschaft führt ein Steuerbuch. Es gilt das <a href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=proposal.fiscal_year_id) }}">Ergebnis der Steuerbilanz</a>. {{ purpose }}</p>
+  <table data-no-sort>
+    <tbody>
+      <tr><td>Jahresergebnis laut Handelsbilanz</td><td class="num">{{ basis.commercial_net_income | betrag }}</td></tr>
+      <tr><td>Unterschied laut Steuerbuch</td><td class="num">{{ basis.difference | betrag }}</td></tr>
+      <tr style="font-weight:bold;"><td>Jahresergebnis laut Steuerbilanz</td><td class="num">{{ basis.net_income | betrag }}</td></tr>
+    </tbody>
+  </table>
+  {% if basis.cost_reductions | float %}<p>Im Steuerbuch sind Anschaffungskosten nach § 7g Abs. 2 EStG um {{ basis.cost_reductions | betrag }} € gekürzt. Bitte rechnen Sie den Investitionsabzugsbetrag mindestens in dieser Höhe hinzu.</p>{% endif %}
+{% else %}
+  <p>Laut GuV mit Abschlussbuchungen beträgt das Jahresergebnis {{ proposal.booked_net_income | betrag }} €. Prüfen Sie den Vorschlag, etwa bei einer abweichenden Steuerbilanz. {{ purpose }}</p>
+{% endif %}

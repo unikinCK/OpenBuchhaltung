@@ -8,7 +8,8 @@ from decimal import Decimal
 from flask import abort, flash, redirect, render_template, request, url_for
 from sqlalchemy.exc import IntegrityError
 
-from app.services.asset_tax_rules import has_tax_valuation
+from app.services.asset_tax import disposal_summary
+from app.services.asset_tax_rules import asset_tax_valuations, seven_g_hold_until
 from app.services.fixed_assets import (
     FixedAssetError,
     FixedAssetInput,
@@ -20,6 +21,7 @@ from app.services.fixed_assets import (
     list_fixed_assets,
     post_depreciation,
     record_impairment,
+    reverse_disposal,
     update_fixed_asset,
 )
 from app.services.scoping import scoped_select
@@ -55,6 +57,7 @@ def fixed_assets_page():
         profit_centers = []
         total_book_value = Decimal("0.00")
         tax_ledger_enabled = selected_has_tax_values = False
+        hold_until = None
         if selected_company_id:
             accounts = (
                 session.execute(
@@ -66,6 +69,7 @@ def fixed_assets_page():
                 .all()
             )
             assets = list_fixed_assets(session=session, company_id=selected_company_id)
+            tax_ledger_enabled = bool(ledger_spans(session, selected_company_id))
             controlling_units = (
                 session.execute(
                     scoped_select(ControllingUnit, company_id=selected_company_id)
@@ -89,8 +93,11 @@ def fixed_assets_page():
                     (a for a in assets if a.id == selected_asset_id), None
                 )
                 if selected_asset is not None:
-                    tax_ledger_enabled = bool(ledger_spans(session, selected_company_id))
-                    selected_has_tax_values = has_tax_valuation(session, selected_asset_id)
+                    valuations = asset_tax_valuations(
+                        session, selected_company_id, asset_id=selected_asset_id
+                    )
+                    selected_has_tax_values = bool(valuations)
+                    hold_until = seven_g_hold_until(valuations[0]) if valuations else None
                     try:
                         schedule = depreciation_schedule(selected_asset)
                     except afa.DepreciationError:
@@ -110,6 +117,7 @@ def fixed_assets_page():
         total_book_value=total_book_value,
         tax_ledger_enabled=tax_ledger_enabled,
         selected_has_tax_values=selected_has_tax_values,
+        hold_until=hold_until,
         current_year=date.today().year,
         today=date.today().isoformat(),
     )
@@ -186,6 +194,12 @@ def depreciate_fixed_asset_action(asset_id: int):
     company_id = request.form.get("company_id", type=int)
     fiscal_year = request.form.get("fiscal_year", type=int)
     units = safe_optional_decimal(request.form.get("units", ""), places=None)
+    raw_date = request.form.get("depreciation_date", "").strip()
+    try:
+        depreciation_date = date.fromisoformat(raw_date) if raw_date else None
+    except ValueError:
+        flash("Buchungsdatum ist ungültig.", "error")
+        return redirect(url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id))
 
     if not fiscal_year:
         flash("Bitte ein Wirtschaftsjahr angeben.", "error")
@@ -204,6 +218,7 @@ def depreciate_fixed_asset_action(asset_id: int):
                 fixed_asset_id=asset_id,
                 fiscal_year=fiscal_year,
                 units=units,
+                depreciation_date=depreciation_date,
                 changed_by=changed_by(),
             )
         except FixedAssetError as exc:
@@ -293,7 +308,46 @@ def dispose_fixed_asset_action(asset_id: int):
                 url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id)
             )
 
-    flash("Anlagenabgang wurde gebucht.", "success")
+        tax_disposal = disposal_summary(session, asset)
+
+    text = "Anlagenabgang wurde gebucht."
+    if tax_disposal:
+        commercial = format_amount(tax_disposal["commercial_residual_value"])
+        text += f" Restbuchwert in der Handelsbilanz {commercial} €"
+        if tax_disposal["tax_residual_value"] is not None:
+            text += f", in der Steuerbilanz {format_amount(tax_disposal['tax_residual_value'])} €"
+        text += "."
+    flash(text, "success")
+    for warning in tax_disposal["warnings"] if tax_disposal else ():
+        flash(warning, "warning")
+    return redirect(url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id))
+
+
+@main_bp.post("/anlagen/<int:asset_id>/abgang/zuruecknehmen")
+def reverse_disposal_action(asset_id: int):
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        asset = session.get(FixedAsset, asset_id)
+        if asset is None:
+            abort(404)
+        require_company_access(session, asset.company_id)
+        company_id = asset.company_id
+        try:
+            reverse_disposal(
+                session=session,
+                fixed_asset_id=asset_id,
+                reversal_date=date.fromisoformat(request.form.get("reversal_date", "").strip()),
+                changed_by=changed_by(),
+            )
+        except FixedAssetError as exc:
+            flash(str(exc), "error")
+        except ValueError:
+            flash("Stornodatum ist ungültig.", "error")
+        else:
+            flash(
+                "Der Abgang ist zurückgenommen. Bitte die Abschreibung des Jahres neu buchen.",
+                "success",
+            )
     return redirect(url_for("main.fixed_assets_page", company_id=company_id, asset_id=asset_id))
 
 

@@ -25,6 +25,7 @@ from app.services.annual_declaration import (
     parse_legal_form,
 )
 from app.services.audit_log import log_audit_event
+from app.services.company_lock import lock_company_for_snapshot
 from app.services.ebilanz_books import (
     ASSET_FIELDS,
     RETAINED_EARNINGS,
@@ -62,11 +63,7 @@ from app.services.ebilanz_taxonomy import (
     positions,
     taxonomy_for,
 )
-from app.services.income_taxes import (
-    IncomeTaxConflict,
-    IncomeTaxError,
-    lock_company_for_snapshot,
-)
+from app.services.income_taxes import IncomeTaxConflict, IncomeTaxError
 from app.services.reports import balance_sheet_for_company, income_statement_for_company
 from app.services.tax_ledger_rules import ledger_block
 from app.services.tax_profit import ZERO, euro_amount

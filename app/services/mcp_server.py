@@ -27,7 +27,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.services.annual_declaration import LEGAL_FORMS
-from app.services.asset_tax_rules import METHOD_LABELS
+from app.services.asset_tax_rules import (
+    COMMERCIAL_METHODS,
+    METHOD_LABELS,
+    VALUE_CHANGE_LEGAL_BASIS,
+)
 from app.services.corporate_tax import CONTRIBUTION_KINDS, EXPENSE_ITEMS
 from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
 from app.services.ebilanz import ASSET_FIELD_LABELS
@@ -285,6 +289,60 @@ def _tax_valuation_schema() -> dict[str, Any]:
     )
 
 
+def _asset_conversion_schema(*, execute: bool) -> dict[str, Any]:
+    flag = {"type": "boolean"}
+    item = {
+        "type": "object",
+        "properties": {
+            "asset_id": {"type": "integer"},
+            "commercial_method": {"type": "string", "enum": list(COMMERCIAL_METHODS)},
+            "commercial_useful_life_months": {
+                "type": "integer",
+                "description": "Betriebliche Nutzungsdauer; nur vom Benutzer, nie selbst wählen.",
+            },
+            "commercial_degressive_rate": {"type": "string", "description": "Nur degressive."},
+            "impairment_is_special_7g": {
+                **flag,
+                "description": (
+                    "Die außerplanmäßig gebuchte Abschreibung ist die Sonderabschreibung § 7g "
+                    "Abs. 5 EStG."
+                ),
+            },
+            "profit_limit_confirmed": {**flag, "description": "Vorjahresgewinn bis 200.000 €."},
+            "business_use_confirmed": {
+                **flag,
+                "description": "Beweglich, bis Ende des Folgejahres fast nur betrieblich genutzt.",
+            },
+            "independently_usable": flag,
+            "acquisition_date": {
+                "type": "string",
+                "description": "JJJJ-MM-TT, wenn needs_acquisition_date.",
+            },
+            "special_account_code": {"type": "string"},
+            "reason": {
+                "type": "string",
+                "description": "Begründung; leer = Notiz am Anlagegut wörtlich übernehmen.",
+            },
+        },
+        "required": ["asset_id", "commercial_method", "commercial_useful_life_months"],
+        "additionalProperties": False,
+    }
+    execution = {
+        "checksum": {"type": "string", "description": "Prüfsumme aus der Vorschau."},
+        "create_accounts": {**flag, "description": "Fehlende Konten aus der Vorschau anlegen."},
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "company_id": {"type": "integer"},
+            "assets": {"type": "array", "items": item, "minItems": 1},
+            **(execution if execute else {}),
+        },
+        "required": ["company_id", "assets", *(["checksum"] if execute else [])],
+        "additionalProperties": False,
+    }
+
+
 _DOWNLOAD_URL_HINT = (
     "download_url unverändert als Link an den Benutzer weitergeben (ohne Anmeldung "
     "abrufbar, gültig expires_in_seconds Sekunden); keine eigenen Download-URLs bauen."
@@ -522,6 +580,12 @@ def _declaration_schema(
     }
 
 
+DECLARED_NET_INCOME = (
+    "Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern; mit Steuerbuch laut Steuerbilanz "
+    "(tax_basis im Vorschlag), anderes wird abgelehnt"
+)
+
+
 def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
     """Angaben des Vordrucks GewSt 1 A (``app.services.trade_tax.TradeTaxInputs``)."""
 
@@ -541,13 +605,15 @@ def _trade_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
             "type": "string",
             "description": "Hebesatz in Prozent, nur für die Probeberechnung.",
         },
-        "net_income": _euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
+        "net_income": _euro(DECLARED_NET_INCOME),
         "income_tax_expense": _euro(
             "Körperschaftsteuer und Solidaritätszuschlag im Aufwand, Erstattung negativ"
         ),
         "trade_tax_expense": _euro("Gewerbesteuer im Aufwand, Erstattung negativ"),
         "other_non_deductible": _euro("Weitere nicht abziehbare Aufwendungen ohne Spenden"),
         "tax_free_income": _euro("Steuerfreie Erträge und andere Abzüge"),
+        "investment_deduction": _euro("Investitionsabzugsbetrag dieses Jahres (§ 7g EStG)"),
+        "investment_deduction_reversal": _euro("Hinzugerechnete frühere Investitionsabzugsbeträge"),
         **{key: _euro(f"{label}, voller Betrag") for key, label, _ in FINANCING_ITEMS},
         "licence_fees_50a": _euro("In licence_fees enthaltene Vergütungen nach § 50a EStG"),
         "property_tax": _euro("Als Betriebsausgabe erfasste Grundsteuer, erst ab 2025"),
@@ -664,7 +730,7 @@ def _corporate_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
             "type": "boolean",
             "description": "Gesellschaft in diesem Wirtschaftsjahr neu gegründet.",
         },
-        "net_income": _euro("Jahresüberschuss (+) oder Jahresfehlbetrag (−) nach Steuern"),
+        "net_income": _euro(DECLARED_NET_INCOME),
         **{
             key: _euro(f"{label}, Erstattung negativ")
             for key, label in EXPENSE_ITEMS
@@ -752,7 +818,8 @@ def _corporate_tax_declaration_schema(*, confirm: bool) -> dict[str, Any]:
         ),
         "special_statement": _euro("Sonderausweis (§ 28 KStG) zum Vorjahresende laut Bescheid"),
         "equity_previous_year": _euro(
-            "Nur bei Ausschüttungen: Eigenkapital laut Steuerbilanz zum Vorjahresende"
+            "Nur bei Ausschüttungen: Eigenkapital laut Steuerbilanz zum Vorjahresende; mit "
+            "Steuerbuch berechnet"
         ),
         "nominal_capital_previous_year": _euro(
             "Nur bei Ausschüttungen: Nennkapital zum Vorjahresende"
@@ -6629,7 +6696,9 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Berechnet Körperschaftsteuer oder Gewerbesteuer für ein Wirtschaftsjahr "
             "inklusive manueller Hinzurechnungen, Kürzungen, Verlustvortrag und "
-            "Vorauszahlungen, ohne einen Snapshot zu speichern."
+            "Vorauszahlungen, ohne einen Snapshot zu speichern. Mit Steuerbuch gilt das Ergebnis "
+            "laut Steuerbilanz (tax_basis); payable ist dann der Betrag der Steuerrückstellung, "
+            "wenn schon gebuchte Ertragsteuern bei additions stehen."
         ),
         input_schema={
             "type": "object",
@@ -6757,8 +6826,8 @@ TOOLS: list[ToolSpec] = [
         name="get_trade_tax_declaration_proposal",
         description=(
             "Bereitet die Gewerbesteuererklärung eines Wirtschaftsjahres vor: Jahresergebnis laut "
-            "GuV, Anschrift oder die zuletzt festgehaltenen Angaben. Nur ein Vorschlag; Steuern im "
-            "Aufwand, Zinsen, Mieten usw. nennt der Benutzer."
+            "GuV oder Steuerbilanz, Anschrift oder die zuletzt festgehaltenen Angaben. Nur ein "
+            "Vorschlag; Steuern im Aufwand, Zinsen, Mieten usw. nennt der Benutzer."
         ),
         input_schema={
             "type": "object",
@@ -6990,9 +7059,9 @@ TOOLS: list[ToolSpec] = [
         name="set_tax_ledger_year",
         description=(
             "Schaltet das Steuerbuch (getrennte Handels- und Steuerbilanz) ab einem "
-            "Wirtschaftsjahr samt allen Folgejahren ein oder aus. Eingeschaltet sind E-Bilanz, "
-            "KSt, GewSt und Steuerschätzung dann gesperrt; vorher den Benutzer bestätigen "
-            "lassen. "
+            "Wirtschaftsjahr samt allen Folgejahren ein oder aus. KSt, GewSt und Schätzung "
+            "rechnen dann mit der Steuerbilanz; ihr Versand und die E-Bilanz sind gesperrt. "
+            "Vorher den Benutzer bestätigen lassen. "
             "Ausschalten geht nur ohne offene Unterschiede."
         ),
         input_schema={
@@ -7102,6 +7171,81 @@ TOOLS: list[ToolSpec] = [
         input_schema=_asset_id_schema(reason={"type": "string"}),
         http_method="POST",
         path="/fixed-assets/{asset_id}/tax-valuation/delete",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="set_fixed_asset_tax_value_change",
+        description=(
+            "Erfasst für die Steuerbilanz eine Abwertung oder Zuschreibung eines Anlageguts mit "
+            "eigenen steuerlichen Werten; amount '0' entfernt sie. Das Hauptbuch bleibt "
+            "unverändert. Erst preview=true. permanent_confirmed nur nach Angabe des Benutzers."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "asset_id": {"type": "integer"},
+                "fiscal_year_id": {"type": "integer"},
+                "kind": {
+                    "type": "string",
+                    "enum": list(VALUE_CHANGE_LEGAL_BASIS),
+                    "description": (
+                        "extraordinary = außergewöhnliche Abnutzung, lower_value = niedrigerer "
+                        "Teilwert, write_up = Zuschreibung."
+                    ),
+                },
+                "amount": {"type": "string"},
+                "reason": {"type": "string", "description": "Begründung; Pflicht."},
+                "permanent_confirmed": {
+                    "type": "boolean",
+                    "description": "Wertminderung voraussichtlich dauernd; Pflicht beim Teilwert.",
+                },
+                "account_code": {"type": "string", "description": "Ertragskonto Zuschreibung."},
+                "create_accounts": {"type": "boolean"},
+                "preview": {"type": "boolean"},
+            },
+            "required": ["asset_id", "fiscal_year_id", "kind", "amount"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/fixed-assets/{asset_id}/tax-value-change",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="list_fixed_asset_conversions",
+        description=(
+            "Vorhandene Anlagegüter mit bisherigem Verfahren und ob sie sich auf getrennte "
+            "Handels- und Steuerbilanz umstellen lassen (state ready, separate_values, blocked)."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="GET",
+        path="/fixed-assets/conversion",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="preview_fixed_asset_conversion",
+        description=(
+            "Rechnet die Umstellung vorhandener Anlagegüter durch, ohne etwas zu ändern: Stornos, "
+            "neue Abschreibungen, Buchwerte in beiden Bilanzen, fehlende Konten und Prüfsumme. "
+            "Verfahren und Nutzungsdauer der Handelsbilanz und alle Bestätigungen gibt der "
+            "Benutzer an; danach fragen, nichts vorschlagen."
+        ),
+        input_schema=_asset_conversion_schema(execute=False),
+        http_method="POST",
+        path="/fixed-assets/conversion/preview",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="convert_fixed_assets",
+        description=(
+            "Stellt vorhandene Anlagegüter genau wie in der Vorschau um: bisherige Werte werden "
+            "steuerliche Werte, die Abschreibungen offener Jahre werden storniert und "
+            "handelsrechtlich neu gebucht. Alles oder nichts. Braucht dieselben Angaben und die "
+            "Prüfsumme aus preview_fixed_asset_conversion; vorher dem Benutzer die Vorschau "
+            "zeigen."
+        ),
+        input_schema=_asset_conversion_schema(execute=True),
+        http_method="POST",
+        path="/fixed-assets/conversion",
         arg_location="json",
     ),
     ToolSpec(
@@ -8494,6 +8638,13 @@ TOOLS: list[ToolSpec] = [
                     "type": "string",
                     "description": "Jahresleistung (nur Leistungs-AfA), z. B. '25000'.",
                 },
+                "depreciation_date": {
+                    "type": "string",
+                    "description": (
+                        "Buchungsdatum JJJJ-MM-TT, sonst 31.12.; nötig, wenn das Jahr schon "
+                        "abgeschlossen ist."
+                    ),
+                },
             },
             "required": ["asset_id", "fiscal_year"],
             "additionalProperties": False,
@@ -8526,7 +8677,11 @@ TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         name="dispose_fixed_asset",
-        description="Bucht den Restbuchwert aus und markiert ein Anlagegut als abgegangen.",
+        description=(
+            "Bucht den Restbuchwert aus und markiert ein Anlagegut als abgegangen. Bei eigenen "
+            "steuerlichen Werten auch im Steuerbuch; tax_disposal nennt dann beide "
+            "Restbuchwerte und Hinweise (warnings), die dem Benutzer zu nennen sind."
+        ),
         input_schema={
             "type": "object",
             "properties": {
@@ -8540,6 +8695,25 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/fixed-assets/{asset_id}/disposal",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="reverse_fixed_asset_disposal",
+        description=(
+            "Macht einen Anlagenabgang rückgängig: storniert die Abgangsbuchung samt AfA bis zum "
+            "Abgang und den Satz im Steuerbuch. Danach die AfA neu buchen."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "asset_id": {"type": "integer"},
+                "reversal_date": {"type": "string", "description": "Stornodatum JJJJ-MM-TT."},
+            },
+            "required": ["asset_id", "reversal_date"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/fixed-assets/{asset_id}/reverse-disposal",
         arg_location="json",
     ),
     ToolSpec(

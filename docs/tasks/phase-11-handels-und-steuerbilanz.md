@@ -62,8 +62,8 @@ Aufwand Handelsbilanz / Steuerbilanz und Wirkung auf das Ergebnis (Minus = Steue
 
 Der Ausgleichsposten endet bei null: Es wird nur anders verteilt, insgesamt aber gleich viel Aufwand gebucht.
 
-Vom Ergebnis zur Steuer (Hebesatz 400 %, KSt 15 %, 2028 14 %, § 23 Abs. 1 KStG). Der Gewerbesteuer-Messbetrag ist wie
-im heutigen Code nicht auf volle Euro gerundet; ob das Finanzamt rundet, ist in PR 7 an den Richtlinien zu prüfen:
+Vom Ergebnis zur Steuer (Hebesatz 400 %, KSt 15 %, 2028 14 %, § 23 Abs. 1 KStG). Der Gewerbesteuer-Messbetrag ist
+auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009), 2027 also 1.172 statt 1.172,50 € und 2028 1.662 statt 1.662,50 €:
 
 | | 2026 | 2027 | 2028 |
 | --- | ---: | ---: | ---: |
@@ -73,9 +73,9 @@ im heutigen Code nicht auf volle Euro gerundet; ob das Finanzamt rundet, ist in 
 | + nicht abziehbare Ausgaben (außerbilanziell) | 300,00 | 250,00 | 400,00 |
 | ± Investitionsabzugsbetrag (außerbilanziell) | −2.000,00 | 2.000,00 | 0,00 |
 | = zu versteuern | 34.683,33 | 33.590,00 | 47.583,00 |
-| Gewerbesteuer / KSt / SolZ | 4.844,00 / 5.202,00 / 286,11 | 4.690,00 / 5.038,00 / 277,09 | 6.650,00 / 6.661,00 / 366,35 |
-| Jahresüberschuss Handelsbilanz | 29.667,89 | 24.994,91 | 31.322,65 |
-| **Jahresüberschuss Steuerbilanz** (E-Bilanz, KSt, GewSt) | **26.051,22** | **21.334,91** | **33.505,65** |
+| Gewerbesteuer / KSt / SolZ | 4.844,00 / 5.202,00 / 286,11 | 4.688,00 / 5.038,00 / 277,09 | 6.648,00 / 6.661,00 / 366,35 |
+| Jahresüberschuss Handelsbilanz | 29.667,89 | 24.996,91 | 31.324,65 |
+| **Jahresüberschuss Steuerbilanz** (E-Bilanz, KSt, GewSt) | **26.051,22** | **21.336,91** | **33.507,65** |
 
 Satz im Steuerbuch für A in 2026 (SKR03, Anlagekonto als Beispiel 0490):
 
@@ -134,7 +134,7 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
   Abs. 6 EStG (Gewinngrenze im Vorjahr, fast ausschließlich betriebliche Nutzung); GWG und Sammelposten steuerlich
   einheitlich je Jahr; Konten für Sonderabschreibung finden oder nach Vorschau anlegen; Verzeichnis nach § 5 Abs. 1 Satz 2
   und § 7a Abs. 8 EStG.
-- **Bis PR 5 gesperrt:** Abgang und Storno bei Gütern mit steuerlicher Bewertung.
+- **Bis PR 5 gesperrt:** Abgang und Storno bei Gütern mit steuerlicher Bewertung (seit PR 5 möglich).
 - **Doppelzählung:** Handerfasste Sätze auf Konten der Anlagenbuchhaltung nennen das Anlagegut oder bestätigen, dass keines
   betroffen ist; bei Gütern mit steuerlicher Bewertung sind sie gesperrt.
 - **Migration 0084:** `asset_tax_valuation`, `asset_tax_movement`, `tax_adjustment_asset`.
@@ -148,10 +148,27 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Umfang:** Abgang mit zwei Restbuchwerten; Storno im Hauptbuch nimmt den offenen Satz im Steuerbuch zurück oder verlangt
   bei festgeschriebenem Steuerbuch einen Gegensatz; Warnung beim Abgang im Jahr nach der Anschaffung, wenn § 7g genutzt
   wurde; außergewöhnliche Abnutzung, Teilwert und Zuschreibung als erfasste Bewegung.
-- **Migration:** voraussichtlich keine.
+- **Migration 0085:** `asset_tax_value_change` (erfasste Wertänderungen), `depreciation_reversal` (stornierte
+  Abschreibungen und Abgänge); Bewegungsart `disposal_reversal`.
+- **Schnittstellen:** Anlagen → Abgang, „Zurücknehmen“ und „Steuerrecht“; `/api/v1/fixed-assets/<id>/disposal`,
+  `/reverse-disposal`, `/tax-value-change`; MCP `dispose_fixed_asset`, `reverse_fixed_asset_disposal`,
+  `set_fixed_asset_tax_value_change`.
 - **Tests:** Verschrottung von B 2028 (1.000,00 € Restbuchwert nur handelsrechtlich); Verkauf von A in jedem Jahr; Storno
   der AfA und des Abgangs in offenen und geschlossenen Jahren; Sperrreihenfolge auf PostgreSQL.
 - **Fertig, wenn:** nach jedem Abgang der Unterschied des Guts null ist.
+- **Umgesetzt mit diesen Festlegungen:**
+  - Der Abgang bucht bei Gütern mit steuerlichen Werten in beiden Bilanzen die AfA bis einschließlich des Abgangsmonats,
+    sofern die Jahres-AfA noch nicht gebucht ist, und den Restbuchwert; im Hauptbuch steht beides in einer Buchung.
+    Andere Güter verhalten sich wie bisher.
+  - Ein Storno wirkt in dem Jahr, in dem er gebucht wird. Liegt es nach dem Jahr der Buchung, bleibt der alte Satz stehen
+    und die Umkehr entsteht im Stornojahr. Das ist der Gegensatz, der auch für ein festgeschriebenes Steuerbuch (PR 9)
+    genügt.
+  - Ausnahme von „Unterschied null“: Der steuerliche Sammelposten läuft nach dem Abgang bis zum fünften Jahr weiter
+    (§ 6 Abs. 2a Satz 3 EStG).
+  - Nach Abwertung oder Zuschreibung verteilt der Plan ab dem Folgejahr den Restwert auf die Restnutzungsdauer; degressiv
+    gilt der Satz auf den neuen Buchwert. Für bewegliche Güter regelt das Gesetz das nicht ausdrücklich (Frage 9).
+  - § 7g EStG: Das Programm warnt beim Abgang bis zum Ende des Folgejahres und hält die steuerlichen Werte änderbar. Die
+    Folgen für das Anschaffungsjahr zieht es nicht selbst.
 
 ### PR 6 – Bestehende Anlagen geführt umstellen
 - **Umfang:** Vorschau je Anlagegut, dann in **einer** Transaktion:
@@ -168,6 +185,20 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Tests:** Gut A mit Behelfsbuchung: vorher 2.700,00 € in der gemeinsamen Bilanz, nachher 5.700,00 € Handels- und
   2.700,00 € Steuerbilanz; B, C; Abbruch mitten im Ablauf hinterlässt nichts; zweiter Aufruf ändert nichts.
 - **Fertig, wenn:** der Ablauf auf einer Kopie echter Daten geprobt ist und die steuerlichen Summen gleich bleiben.
+- **Offen:** Die Probe auf einer Kopie echter Daten steht noch aus; geprüft ist bisher nur mit erfundenen Daten. Sie muss
+  vor der ersten echten Umstellung stattfinden.
+- **Umgesetzt mit diesen Festlegungen:**
+  - Schnittstellen: Anlagen → „Auf zwei Bilanzen umstellen“; `/api/v1/fixed-assets/conversion` und `/preview`; MCP
+    `list_fixed_asset_conversions`, `preview_fixed_asset_conversion`, `convert_fixed_assets`.
+  - Die Vorschau führt den ganzen Ablauf aus und nimmt ihn zurück. Die Prüfsumme umfasst Angaben, bisherige Buchungen und
+    Ergebnis, aber keine neuen Buchungsnummern: Andere Buchungen dazwischen stören nicht.
+  - Mehrere Güter stehen in einer Transaktion. Der Buchwert wird am Ende jedes gebuchten Jahres verglichen.
+  - Verfahren (linear oder degressiv) und Nutzungsdauer der Handelsbilanz gibt immer der Benutzer an.
+  - Storniert wird am Tag der Buchung, auch wenn sie noch nicht festgeschrieben ist. Ist die Periode gesperrt, bricht der
+    Ablauf ab.
+  - Eine außerplanmäßige Abschreibung wird nur nach Bestätigung zur Sonderabschreibung. Echte Wertminderungen, Leistungs-AfA
+    und Abschreibung von Hand stellt der Assistent nicht um.
+  - Ein vorhandenes Konto für § 7g EStG oder Zuschreibung wird nur bei passender Bezeichnung automatisch verwendet.
 
 ### PR 7 – KSt, GewSt und Steuerrückstellung
 - **Umfang:** eine Quelle für das steuerliche Ergebnis; Vorschlag, Berechnung und Schätzung lesen sie; abweichende Eingabe
@@ -177,6 +208,16 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Tests:** Steuertabelle oben; Änderung im Steuerbuch nach dem Festhalten sperrt; 2025 ohne Steuerbuch bytegleich; ERiC
   mit Testfall 2025, für 2026 nach Einbau von ERiC 45.
 - **Fertig, wenn:** der Wert in KSt, GewSt und Überleitungsrechnung derselbe ist. Senden bleibt bis PR 9 gesperrt.
+- **Festlegungen beim Umsetzen:**
+  - Die Quelle ist `app/services/tax_result.py`. Fehlen steuerliche Abschreibungen oder geht die Steuerbilanz nicht auf,
+    gibt es keine Berechnung.
+  - Der Messbetrag wird auch ohne Steuerbuch auf volle Euro abgerundet (entschieden am 29.12.2026). Sonst bleibt ohne
+    Steuerbuch bis 2027 jede Berechnung unverändert. Ab 2028 gilt überall der neue KSt-Satz.
+  - Die Prüfsumme umfasst Salden der Bilanz- und Erfolgskonten, die Summe des Eigenkapitals und die Sätze im Steuerbuch.
+    Einzelne Eigenkapitalkonten zählen nicht, weil der Jahresabschluss das Ergebnis zwischen ihnen verschiebt.
+  - Das Eigenkapital des Vorjahres enthält einen Eröffnungsunterschied des ersten Jahres mit Steuerbuch.
+  - Die Steuerrückstellung ist die Zahllast der Schätzung. Gebucht wird sie von Hand.
+  - Die Körperschaftsteuererklärung gibt es weiter nur bis 2027; für 2028 rechnet die Schätzung.
 
 ### PR 8 – E-Bilanz mit errechneter Steuerbilanz
 - **Umfang:** Standard „deutsches Steuerrecht“ bei Unterschieden, sonst Einheitsbilanz; steuerliche Salden in Bilanz, GuV,
@@ -193,7 +234,7 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Umfang:** Steuerbuch festschreiben (Hash je Satz, danach nur Storno); Integritätsprüfung; Checkliste in der
   Reihenfolge oben; Wiederöffnen eines Jahres nur ohne verbindliche Abgabe; Aufhebung der Sendesperre für vollständig
   abgestimmte Jahre; Verfahrensdokumentation und ADR-015 anpassen.
-- **Migration 0085:** Siegel, Zeitpunkt und Benutzer am Steuerbuch.
+- **Migration:** Siegel, Zeitpunkt und Benutzer am Steuerbuch.
 - **Tests:** verfälschte Zeile wird erkannt; kompletter Ablauf 2026 bis 2028 als Ende-zu-Ende-Test einschließlich Abschluss,
   E-Bilanz, KSt, GewSt und Prüferexport.
 - **Fertig, wenn:** die Generalprobe auf einer lokalen Kopie der Daten ohne Senden vollständig aufgeht.
@@ -212,8 +253,7 @@ Diese Fälle sind bis dahin entweder als manueller Posten mit Rechtsgrundlage er
 | 16 | Berichtigte E-Bilanz, abweichendes Wirtschaftsjahr, § 6b EStG, § 7 Abs. 2a EStG | bei Bedarf |
 
 ## Nebenbefunde (nicht Teil dieser Phase)
-- **KSt-Satz:** Der Code rechnet fest mit 15 %. Ab 2028 sinkt er jährlich um einen Punkt bis auf 10 % ab 2032
-  (§ 23 Abs. 1 KStG). Vor Schätzungen für 2028 zu beheben.
+- **KSt-Satz:** Ab 2028 sinkt er jährlich um einen Punkt bis auf 10 % ab 2032 (§ 23 Abs. 1 KStG). In PR 7 behoben.
 - **ERiC 45** für KSt und GewSt 2026, siehe Termine.
 
 ## Entscheidungen des Auftraggebers
@@ -245,3 +285,5 @@ neu aufgerollt.
 
 7. Darstellung des Abgangs, wenn die Restbuchwerte abweichen.
 8. Abzinsung und Ansatz der Rückstellungen, falls solche Fälle auftreten.
+9. AfA beweglicher Güter nach Teilwertabschreibung, außergewöhnlicher Abnutzung oder Zuschreibung: Gilt „Restwert durch
+   Restnutzungsdauer“ ab dem Folgejahr? § 11c Abs. 2 EStDV regelt nur Gebäude.

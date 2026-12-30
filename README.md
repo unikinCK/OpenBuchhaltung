@@ -1689,8 +1689,8 @@ Festhalten lässt sich auch 2026; senden geht dafür erst mit ERiC 45.
 1. **Ausfüllen** (Ertragsteuern → „Gewerbesteuererklärung ausfüllen“, REST
    `GET /api/v1/income-tax-returns/trade-tax-declaration`, MCP `get_trade_tax_declaration_proposal`).
    Vorgeschlagen werden das Jahresergebnis laut GuV mit Abschlussbuchungen und die Anschrift, beim nächsten
-   Mal die zuletzt festgehaltenen Angaben. Steuern im Aufwand, Zinsen, Mieten, Spenden und festgestellte
-   Vorträge tragen Sie selbst ein; aus Kontennamen leitet OpenBuchhaltung nichts ab.
+   Mal die zuletzt festgehaltenen Angaben. Steuern im Aufwand, Zinsen, Mieten, Spenden, Investitionsabzugsbeträge
+   und festgestellte Vorträge tragen Sie selbst ein; aus Kontennamen leitet OpenBuchhaltung nichts ab.
 2. **Berechnen** (`POST …/trade-tax-declaration/preview`, MCP `preview_trade_tax_declaration`). Die
    Probeberechnung berücksichtigt den Freibetrag von 200.000 € (§ 8 Nr. 1 GewStG), den Spendenhöchstbetrag
    (§ 9 Nr. 5), die Mindestbesteuerung beim Verlustabzug (§ 10a) und den Hebesatz. ELSTER erhält nur die
@@ -1761,7 +1761,8 @@ und keine neuere Fassung vorliegt; danach ist die E-Bilanz gesperrt. Ein Test ge
 Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren, Ergebnisverwendung (falls gebucht), Betriebsvermögensvergleich,
 Anlagenspiegel und der Kontennachweis mit den Salden aller Konten.
 
-Führt die Gesellschaft ein [Steuerbuch](#steuerbilanz-und-überleitungsrechnung), ist die E-Bilanz ab diesem Jahr gesperrt.
+Führt die Gesellschaft ein [Steuerbuch](#steuerbilanz-und-überleitungsrechnung), ist die E-Bilanz ab diesem Jahr gesperrt,
+weil sie die Unterschiede noch nicht berücksichtigt.
 Nicht abgebildet sind außerdem Umsatzkostenverfahren, Branchentaxonomien,
 Personengesellschaften, Einzelunternehmen, Konzern, Organschaft, Liquidation, Berichtigungen und die Eröffnungsbilanz als
 eigene Meldung. Diese Fälle übermitteln Sie mit einem anderen Programm oder über Ihre Steuerberatung.
@@ -1772,8 +1773,8 @@ Weicht das Steuerrecht vom Handelsrecht ab, etwa weil eine Rückstellung für dr
 führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschiede; das Hauptbuch bleibt die Handelsbilanz.
 
 1. **Einschalten** (Steuern & Berichte → „Steuerbilanz“, REST `POST /api/v1/tax-ledger/years`, MCP `set_tax_ledger_year`).
-   Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. E-Bilanz, Körperschaftsteuer, Gewerbesteuer und die
-   Schätzung der Ertragsteuern sind für diese Jahre gesperrt, weil sie die Unterschiede noch nicht berücksichtigen.
+   Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. Körperschaftsteuer, Gewerbesteuer
+   und Schätzung rechnen dann mit der Steuerbilanz; ihr Versand und die E-Bilanz sind für diese Jahre noch gesperrt.
    Voraussetzung sind Euro und ein Wirtschaftsjahr bis zum 31.12.; ab dem Jahr darf noch keine Erklärung übermittelt sein.
 2. **Unterschiede erfassen** (`POST /api/v1/tax-ledger/adjustments`, MCP `create_tax_adjustment`) mit Sachverhalt,
    Rechtsgrundlage und Begründung. Entweder nennen Sie den Wert laut Steuerbilanz (`tax_value`) und OpenBuchhaltung rechnet
@@ -1786,6 +1787,24 @@ führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschi
 Den **steuerlichen Ausgleichsposten** rechnet OpenBuchhaltung aus den Sätzen; er wird nicht gebucht. Was keinen Bilanzwert
 ändert (Investitionsabzugsbetrag, nicht abziehbare Ausgaben, Ertragsteuern, steuerfreie Erträge, Verlustabzug), lehnt das
 Steuerbuch ab; das gehört in die Steuererklärung. Ausschalten geht erst, wenn alle Unterschiede null sind.
+
+### Körperschaftsteuer, Gewerbesteuer und Steuerrückstellung aus der Steuerbilanz
+
+In Jahren mit Steuerbuch lesen beide Erklärungen und die Schätzung das Jahresergebnis laut Steuerbilanz, immer mit
+Abschlussbuchungen. Antworten und Fassungen enthalten es mit Herkunft und Prüfsumme als `tax_basis`.
+
+- **Eine Zahl:** Ein abweichendes Jahresergebnis wird abgelehnt, ebenso bei Ausschüttungen ein abweichendes Eigenkapital
+  laut Steuerbilanz zum Vorjahresende. Beide Felder dürfen leer bleiben. Gibt es vor dem Jahr keine Buchungen, geben Sie
+  das Eigenkapital selbst an.
+- **§ 7g EStG:** Kürzt das Steuerbuch Anschaffungskosten, muss die Erklärung mindestens denselben Betrag als früheren
+  Investitionsabzugsbetrag hinzurechnen. Die Schätzung warnt nur, weil sie nur Summen kennt.
+- **Prüfsumme:** Ändern sich danach Hauptbuch oder Steuerbuch, gilt die Fassung als veraltet und muss neu festgehalten
+  werden. Eine Fassung aus der Zeit vor dem Einschalten ebenso.
+- **Steuerrückstellung:** Die Zahllast der Schätzung (`payable`) ist die Höhe der Rückstellung. Schon als Aufwand gebuchte
+  Ertragsteuern gehören zu den Hinzurechnungen; deshalb ändert die gebuchte Rückstellung das Ergebnis nicht.
+- **Rundung:** Der Gewerbesteuer-Messbetrag wird auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009), auch ohne
+  Steuerbuch. Verbindlich ist der Messbescheid.
+- **Senden:** Prüfen mit ERiC und Senden bleiben für diese Jahre gesperrt, bis sich das Steuerbuch festschreiben lässt.
 
 ### Steuerliche Werte je Anlagegut
 
@@ -1809,9 +1828,41 @@ gesperrt, bis Sie die steuerliche Abschreibung neu buchen. Damit nichts doppelt 
 auf Konten der Anlagenbuchhaltung das betroffene Anlagegut (`fixed_asset_id`) oder die Bestätigung, dass keines betroffen
 ist (`no_fixed_asset`); bei Gütern mit eigenen steuerlichen Werten sind sie gesperrt.
 
-Noch nicht möglich: Abgang und Storno von Gütern mit eigenen steuerlichen Werten sowie eigene Werte für Güter, die vor dem
-ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen außerdem das Festschreiben des Steuerbuchs und die Übernahme in
-E-Bilanz und Steuererklärungen.
+**Abgang:** Hat das Gut eigene steuerliche Werte, bucht der Abgang in beiden Bilanzen die Abschreibung bis einschließlich
+des Abgangsmonats und danach den jeweiligen Restbuchwert aus; danach ist der Unterschied null. Vorher müssen beide
+Abschreibungen der Vorjahre gebucht sein. Den Erlös buchen Sie wie bisher getrennt. Ist § 7g EStG genutzt und geht das Gut
+vor dem Ende des Folgejahres ab, warnt das Programm; die steuerlichen Werte lassen sich dann noch ändern. Einen
+Sammelposten mindert der Abgang steuerlich nicht, er ist bis zum fünften Jahr weiter zu buchen.
+
+**Storno:** Der Storno einer Abschreibung nimmt den Satz im Steuerbuch für das Jahr zurück, in dem er wirkt; danach beide
+Abschreibungen neu buchen. Frühere Jahre bleiben in beiden Bilanzen stehen. Für ein abgeschlossenes Jahr geben Sie bei der
+neuen Abschreibung ein Buchungsdatum im offenen Jahr an (`depreciation_date`). Ein Abgang lässt sich am Anlagegut
+zurücknehmen (REST `POST /api/v1/fixed-assets/<id>/reverse-disposal`, MCP `reverse_fixed_asset_disposal`).
+
+**Abwertung und Zuschreibung:** Außergewöhnliche Abnutzung, niedrigeren Teilwert und Zuschreibung erfassen Sie je Jahr mit
+Begründung unter „Steuerrecht“ (REST `POST /api/v1/fixed-assets/<id>/tax-value-change`, MCP
+`set_fixed_asset_tax_value_change`). Sie gelten nur für die Steuerbilanz. Ab dem Folgejahr verteilt das Programm den Rest
+auf die verbleibende Nutzungsdauer.
+
+**Vorhandene Güter umstellen** (Anlagen → „Auf zwei Bilanzen umstellen“): Für Güter, deren Abschreibung bisher nach
+Steuerrecht in beiden Bilanzen steht.
+
+1. Güter auswählen und für jedes Verfahren und Nutzungsdauer der **Handelsbilanz** angeben. Das Programm schlägt keine vor.
+   Die Notiz am Anlagegut wird als Begründung übernommen. Ist eine Sonderabschreibung nach § 7g Abs. 5 EStG als
+   außerplanmäßig gebucht, bestätigen Sie das; sie steht danach nur noch in der Steuerbilanz.
+2. **Vorschau rechnen** (REST `POST /api/v1/fixed-assets/conversion/preview`, MCP `preview_fixed_asset_conversion`): Stornos,
+   neue Abschreibungen, Buchwerte vorher und nachher und eine Prüfsumme. Gespeichert wird nichts.
+3. **Umstellen** (REST `POST /api/v1/fixed-assets/conversion`, MCP `convert_fixed_assets`) mit denselben Angaben und der
+   Prüfsumme. Alle ausgewählten Güter werden gemeinsam umgestellt oder keines. Haben sich Angaben oder Buchungen seit der
+   Vorschau geändert, bricht das Programm ab.
+
+Der steuerliche Buchwert bleibt auf den Cent gleich, sonst wird nichts umgestellt. Abschreibungen offener Jahre werden am
+Tag ihrer Buchung storniert und neu gebucht; abgeschlossene Jahre bleiben unberührt. Nicht umstellen lassen sich Güter mit
+Abschreibung nach Leistung oder von Hand und solche mit einer echten außerplanmäßigen Abschreibung. Welche Güter in Frage
+kommen, zeigt auch `GET /api/v1/fixed-assets/conversion?company_id=…` (MCP `list_fixed_asset_conversions`).
+
+Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen
+außerdem das Festschreiben des Steuerbuchs und die Übernahme in die E-Bilanz.
 
 ## Steuerkonto beim Finanzamt
 

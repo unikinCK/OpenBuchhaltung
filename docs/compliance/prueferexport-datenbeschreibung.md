@@ -33,7 +33,9 @@ einen reproduzierbaren Gesamtnachweis über den exportierten Datenbestand.
 | `data/tax_adjustment_lines.json` | Zeilen dieser Sätze; Steuerbilanzwert = Saldo der Buchungen + Summe der Zeilen |
 | `data/tax_adjustment_assets.json` | Zuordnung von Hand erfasster Sätze zu Anlagegütern oder Bestätigung, dass keines betroffen ist |
 | `data/asset_tax_valuations.json` | Eigene steuerliche Werte je Anlagegut mit Begründung |
-| `data/asset_tax_movements.json` | Gebuchte steuerliche Abschreibungen je Anlagegut und Wirtschaftsjahr mit Verweis auf den Satz im Steuerbuch |
+| `data/asset_tax_movements.json` | Gebuchte steuerliche Abschreibungen, Abgänge und Wertänderungen je Anlagegut und Wirtschaftsjahr mit Verweis auf den Satz im Steuerbuch |
+| `data/asset_tax_value_changes.json` | Erfasste steuerliche Abwertungen und Zuschreibungen je Anlagegut mit Begründung |
+| `data/depreciation_reversals.json` | Stornierte Abschreibungen und Abgänge mit Tag der Buchung, Tag des Stornos und beiden Buchungen |
 | `data/tax_adjustment_history.json` | Verkettete Vorher-/Nachher-Historie des Steuerbuchs und der steuerlichen Werte je Anlagegut einschließlich gelöschter Sätze |
 | `data/open_item_settlements.json` | Ausgleiche offener Posten mit Zahlungsdatum, Geldeingang, Buchung, Kursdifferenz, gemeldetem Monatskurs und Storno |
 | `data/exchange_rates.json` | Wechselkurse des Mandanten (Fremdwährung je 1 Euro, Quelle, Datum) |

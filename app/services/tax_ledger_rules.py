@@ -39,7 +39,7 @@ TOPICS: dict[str, TaxTopic] = {
     ASSET_KIND: TaxTopic(
         "Abschreibung von Anlagegütern",
         "§ 5 Abs. 1 Satz 1, §§ 6, 7 und 7g EStG; § 253 Abs. 3 HGB",
-        frozenset({"asset", "expense"}),
+        RESULT_TYPES | {"asset"},
         "Kehrt sich über die Nutzungsdauer oder beim Abgang um.",
     ),
     "impending_losses": TaxTopic(

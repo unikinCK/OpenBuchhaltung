@@ -9,22 +9,35 @@ Abschreibungszeilen (planmäßig, außerplanmäßig, Abgang).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
+from types import ModuleType
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
-from app.services.asset_tax_rules import disposal_block, reversal_block
+from app.services.asset_tax_rules import has_tax_valuation, lock_asset
 from app.services.audit_log import log_audit_event
 from app.services.controlling import ControllingError, validate_controlling_assignment
 from app.services.journal_entries import (
+    JournalEntryCreationError,
     JournalEntryInput,
     JournalLineInput,
     create_journal_entry,
+    reverse_journal_entry,
 )
-from domain.models import Account, Company, DepreciationEntry, FixedAsset
+from app.services.tax_ledger import TaxLedgerError
+from domain.models import (
+    Account,
+    Company,
+    DepreciationEntry,
+    DepreciationReversal,
+    FiscalYear,
+    FixedAsset,
+)
 from domain.services import depreciation as afa
 
 CENT = Decimal("0.01")
@@ -274,10 +287,7 @@ def update_fixed_asset(
     Sofort-AfA); die zugehörige Hauptbuch-Korrektur erfolgt separat als
     reguläre Buchung.
     """
-    asset = session.get(FixedAsset, fixed_asset_id)
-    if asset is None:
-        raise FixedAssetError("Anlagegut nicht gefunden.")
-    _guard_active(asset)
+    asset = _locked_active(session, fixed_asset_id)
 
     changes: dict[str, dict[str, str | None]] = {}
 
@@ -402,6 +412,54 @@ def update_fixed_asset(
     return asset
 
 
+def set_commercial_plan(
+    session: Session,
+    asset: FixedAsset,
+    *,
+    method: str,
+    useful_life_months: int,
+    degressive_rate: Decimal | None,
+    changed_by: str,
+) -> None:
+    """Setzt Verfahren und Nutzungsdauer der Handelsbilanz ohne Commit.
+
+    Nur für ein gesperrtes Gut, dessen Abschreibungen storniert sind (Umstellung, ADR-016).
+    """
+    if _has_depreciation_entries(session, asset.id):
+        raise FixedAssetError("Es sind noch Abschreibungen gebucht.")
+    wanted = {
+        "method": method,
+        "useful_life_months": useful_life_months,
+        "degressive_rate": degressive_rate,
+    }
+    changes = {}
+    for key, value in wanted.items():
+        old = getattr(asset, key)
+        if old != value:
+            changes[key] = {
+                "old": None if old is None else str(old),
+                "new": None if value is None else str(value),
+            }
+            setattr(asset, key, value)
+    try:
+        afa.compute_schedule(_asset_params(asset))
+    except afa.DepreciationError as exc:
+        raise FixedAssetError(str(exc)) from exc
+    if not changes:
+        return
+    log_audit_event(
+        session=session,
+        tenant_id=asset.tenant_id,
+        company_id=asset.company_id,
+        entity_type="fixed_asset",
+        entity_id=str(asset.id),
+        action="updated",
+        changed_by=changed_by,
+        payload={"asset_number": asset.asset_number, "changes": changes},
+    )
+    session.flush()
+
+
 def cancel_fixed_asset(
     *,
     session: Session,
@@ -415,19 +473,17 @@ def cancel_fixed_asset(
     Restbuchwert ausgebucht – der Storno ist für Güter gedacht, die nie ins
     Anlagevermögen gehörten (z. B. retournierte oder weiterverkaufte Käufe).
     Die zugehörige Hauptbuch-Korrektur erfolgt separat als reguläre Buchung.
-    Nur möglich, solange keine Abschreibungen gebucht wurden.
+    Nur möglich, solange keine Abschreibungen gebucht wurden. Eigene steuerliche Werte
+    samt ihren Sätzen im Steuerbuch fallen mit weg.
     """
-    asset = session.get(FixedAsset, fixed_asset_id)
-    if asset is None:
-        raise FixedAssetError("Anlagegut nicht gefunden.")
-    _guard_active(asset)
+    asset = _locked_active(session, fixed_asset_id)
     if _has_depreciation_entries(session, asset.id):
         raise FixedAssetError(
             "Für das Anlagegut wurden bereits Abschreibungen gebucht – "
             "bitte einen Anlagenabgang buchen statt zu stornieren."
         )
-    if blocked := reversal_block(session, asset):
-        raise FixedAssetError(blocked)
+    with _tax_ledger(session) as tax:
+        tax.remove_for_cancellation(session, asset, changed_by)
 
     asset.status = "cancelled"
     if reason and reason.strip():
@@ -502,41 +558,51 @@ def commercial_floor(asset: FixedAsset) -> Decimal:
     return afa.floor_value(_asset_params(asset))
 
 
+@dataclass(frozen=True, slots=True)
+class _Part:
+    """Teil einer Abschreibungsbuchung: Art, Betrag und Notiz."""
+
+    kind: str
+    amount: Decimal
+    note: str | None
+
+
 def _book_depreciation(
     *,
     session: Session,
     asset: FixedAsset,
     fiscal_year: int,
-    amount: Decimal,
-    kind: str,
+    parts: list[_Part],
     depreciation_date: date,
-    note: str | None,
     changed_by: str,
     commit: bool = True,
 ) -> DepreciationEntry:
-    """Bucht eine AfA-Zeile samt Journalbuchung.
+    """Bucht eine Abschreibung samt Journalbuchung und gibt die letzte AfA-Zeile zurück.
+
+    Beim Abgang können das zwei Teile sein: die AfA bis zum Abgang und der Restbuchwert. Sie
+    stehen in einer Buchung, damit ein Storno beide zurücknimmt.
 
     Journalbuchung, ``DepreciationEntry`` und Statuswechsel werden in einer
     Transaktion persistiert (``commit=False`` in ``create_journal_entry``),
     damit ein Fehler nach der Buchung keine Waisenbuchung hinterlässt, die ein
     erneuter Versuch doppelt buchen würde.
     """
-    book_value_before = current_book_value(session=session, asset=asset)
-    book_value_after = (book_value_before - amount).quantize(CENT)
+    book_value = current_book_value(session=session, asset=asset)
+    total = sum((part.amount for part in parts), Decimal("0.00"))
 
     entry = create_journal_entry(
         session=session,
         payload=JournalEntryInput(
             company_id=asset.company_id,
             entry_date=depreciation_date,
-            description=f"AfA {asset.asset_number} {asset.name} ({kind}) {fiscal_year}",
+            description=f"AfA {asset.asset_number} {asset.name} ({parts[-1].kind}) {fiscal_year}",
             status="posted",
             changed_by=changed_by,
             post_to_closing_period=True,
             lines=[
                 JournalLineInput(
                     account_id=asset.depreciation_account_id,
-                    debit_amount=amount,
+                    debit_amount=total,
                     credit_amount=Decimal("0.00"),
                     description=f"Abschreibung {asset.asset_number}",
                     cost_center_id=asset.cost_center_id,
@@ -545,7 +611,7 @@ def _book_depreciation(
                 JournalLineInput(
                     account_id=asset.asset_account_id,
                     debit_amount=Decimal("0.00"),
-                    credit_amount=amount,
+                    credit_amount=total,
                     description=f"Wertminderung {asset.asset_number}",
                 ),
             ],
@@ -553,47 +619,77 @@ def _book_depreciation(
         commit=False,
     )
 
-    depreciation_entry = DepreciationEntry(
-        tenant_id=asset.tenant_id,
-        company_id=asset.company_id,
-        fixed_asset_id=asset.id,
-        journal_entry_id=entry.id,
-        fiscal_year=fiscal_year,
-        depreciation_date=depreciation_date,
-        kind=kind,
-        amount=amount,
-        book_value_before=book_value_before,
-        book_value_after=book_value_after,
-        note=note,
-    )
-    session.add(depreciation_entry)
+    for part in parts:
+        book_value_before = book_value
+        book_value = (book_value - part.amount).quantize(CENT)
+        depreciation_entry = DepreciationEntry(
+            tenant_id=asset.tenant_id,
+            company_id=asset.company_id,
+            fixed_asset_id=asset.id,
+            journal_entry_id=entry.id,
+            fiscal_year=fiscal_year,
+            depreciation_date=depreciation_date,
+            kind=part.kind,
+            amount=part.amount,
+            book_value_before=book_value_before,
+            book_value_after=book_value,
+            note=part.note,
+        )
+        session.add(depreciation_entry)
 
-    if book_value_after <= commercial_floor(asset) and asset.status == "active":
-        asset.status = "fully_depreciated"
+        if book_value <= commercial_floor(asset) and asset.status == "active":
+            asset.status = "fully_depreciated"
 
-    log_audit_event(
-        session=session,
-        tenant_id=asset.tenant_id,
-        company_id=asset.company_id,
-        entity_type="fixed_asset",
-        entity_id=str(asset.id),
-        action=f"depreciation_{kind}",
-        changed_by=changed_by,
-        payload={
-            "fiscal_year": fiscal_year,
-            "amount": str(amount),
-            "book_value_after": str(book_value_after),
-            "journal_entry_id": entry.id,
-            "cost_center_id": asset.cost_center_id,
-            "profit_center_id": asset.profit_center_id,
-        },
-    )
+        log_audit_event(
+            session=session,
+            tenant_id=asset.tenant_id,
+            company_id=asset.company_id,
+            entity_type="fixed_asset",
+            entity_id=str(asset.id),
+            action=f"depreciation_{part.kind}",
+            changed_by=changed_by,
+            payload={
+                "fiscal_year": fiscal_year,
+                "amount": str(part.amount),
+                "book_value_after": str(book_value),
+                "journal_entry_id": entry.id,
+                "cost_center_id": asset.cost_center_id,
+                "profit_center_id": asset.profit_center_id,
+            },
+        )
     if commit:
         session.commit()
         session.refresh(depreciation_entry)
     else:
         session.flush()
     return depreciation_entry
+
+
+def _locked_active(session: Session, fixed_asset_id: int) -> FixedAsset:
+    """Liest das Gut unter der Sperre der Gesellschaft.
+
+    AfA, Abgang und Storno laufen so nacheinander; sonst bliebe nach einem gleichzeitigen Abgang
+    eine Abschreibung auf einem ausgebuchten Gut stehen.
+    """
+    asset = session.get(FixedAsset, fixed_asset_id)
+    if asset is None:
+        raise FixedAssetError("Anlagegut nicht gefunden.")
+    lock_asset(session, asset)
+    _guard_active(asset)
+    return asset
+
+
+@contextmanager
+def _tax_ledger(session: Session) -> Iterator[ModuleType]:
+    """Steuerliche Werte im selben Vorgang mitziehen; lehnen sie ab, bleibt alles beim Alten."""
+    # Erst hier importiert: Die steuerlichen Werte nutzen dieses Modul.
+    from app.services import asset_tax
+
+    try:
+        yield asset_tax
+    except TaxLedgerError as exc:
+        session.rollback()
+        raise FixedAssetError(str(exc)) from exc
 
 
 def _guard_active(asset: FixedAsset) -> None:
@@ -625,15 +721,39 @@ def post_depreciation(
     units: Decimal | None = None,
     depreciation_date: date | None = None,
 ) -> DepreciationEntry:
-    """Verbucht die planmäßige AfA eines Wirtschaftsjahres."""
-    asset = session.get(FixedAsset, fixed_asset_id)
-    if asset is None:
-        raise FixedAssetError("Anlagegut nicht gefunden.")
-    _guard_active(asset)
+    """Verbucht die planmäßige AfA eines Wirtschaftsjahres, sonst zum 31.12. dieses Jahres.
+
+    Ein späteres ``depreciation_date`` holt die AfA nach, wenn das Jahr schon abgeschlossen ist,
+    etwa nach einem Storno.
+    """
+    return post_planned_depreciation(
+        session,
+        _locked_active(session, fixed_asset_id),
+        fiscal_year,
+        changed_by,
+        units=units,
+        depreciation_date=depreciation_date,
+    )
+
+
+def post_planned_depreciation(
+    session: Session,
+    asset: FixedAsset,
+    fiscal_year: int,
+    changed_by: str,
+    *,
+    units: Decimal | None = None,
+    depreciation_date: date | None = None,
+    commit: bool = True,
+) -> DepreciationEntry:
+    """Wie :func:`post_depreciation` für ein schon gesperrtes Gut."""
     if _existing_kind(session, asset.id, fiscal_year, "planmaessig"):
         raise FixedAssetError(
             f"Für {fiscal_year} wurde bereits eine planmäßige Abschreibung gebucht."
         )
+
+    if depreciation_date is not None and depreciation_date < date(fiscal_year, 1, 1):
+        raise FixedAssetError(f"Das Buchungsdatum darf nicht vor {fiscal_year} liegen.")
 
     amount, note = _planned_amount_for_year(asset, fiscal_year, units)
     amount = amount.quantize(CENT)
@@ -652,11 +772,10 @@ def post_depreciation(
         session=session,
         asset=asset,
         fiscal_year=fiscal_year,
-        amount=amount,
-        kind="planmaessig",
+        parts=[_Part("planmaessig", amount, note or None)],
         depreciation_date=depreciation_date or date(fiscal_year, 12, 31),
-        note=note or None,
         changed_by=changed_by,
+        commit=commit,
     )
 
 
@@ -671,10 +790,7 @@ def record_impairment(
     note: str | None = None,
 ) -> DepreciationEntry:
     """Außerplanmäßige Abschreibung / AfaA (§ 253 Abs. 3 HGB, § 7 Abs. 1 S. 7 EStG)."""
-    asset = session.get(FixedAsset, fixed_asset_id)
-    if asset is None:
-        raise FixedAssetError("Anlagegut nicht gefunden.")
-    _guard_active(asset)
+    asset = _locked_active(session, fixed_asset_id)
     if _existing_kind(session, asset.id, fiscal_year, "ausserplanmaessig"):
         raise FixedAssetError(
             f"Für {fiscal_year} wurde bereits eine außerplanmäßige Abschreibung gebucht."
@@ -691,10 +807,8 @@ def record_impairment(
         session=session,
         asset=asset,
         fiscal_year=fiscal_year,
-        amount=amount,
-        kind="ausserplanmaessig",
+        parts=[_Part("ausserplanmaessig", amount, note or "außerplanmäßige Abschreibung")],
         depreciation_date=depreciation_date or date(fiscal_year, 12, 31),
-        note=note or "außerplanmäßige Abschreibung",
         changed_by=changed_by,
     )
 
@@ -713,26 +827,34 @@ def dispose_fixed_asset(
     Der etwaige Veräußerungserlös wird am Anlagegut vermerkt; die Ertragsbuchung
     (Erlöse aus Anlagenabgang / Buchgewinn oder -verlust) erfolgt separat als
     reguläre Buchung.
-    """
-    asset = session.get(FixedAsset, fixed_asset_id)
-    if asset is None:
-        raise FixedAssetError("Anlagegut nicht gefunden.")
-    _guard_active(asset)
-    if blocked := disposal_block(session, asset):
-        raise FixedAssetError(blocked)
 
+    Hat das Gut eigene steuerliche Werte, geht derselbe Vorgang auch durch das Steuerbuch: Beide
+    Bilanzen schreiben bis zum Abgangsmonat ab und buchen dann ihren eigenen Restbuchwert aus.
+    """
+    asset = _locked_active(session, fixed_asset_id)
     year = fiscal_year or disposal_date.year
+    with _tax_ledger(session) as tax:
+        tax.check_disposal(session, asset, disposal_date)
+    parts: list[_Part] = []
+    if has_tax_valuation(session, asset.id):
+        if year != disposal_date.year:
+            raise FixedAssetError(
+                "Das Anlagegut hat eigene steuerliche Werte. Das Wirtschaftsjahr muss dann das "
+                f"Jahr des Abgangs sein ({disposal_date.year})."
+            )
+        parts = _depreciation_until(session, asset, disposal_date)
     book_value = current_book_value(session=session, asset=asset)
+    residual = book_value - sum((part.amount for part in parts), Decimal("0.00"))
+    if residual > Decimal("0.00"):
+        parts.append(_Part("abgang", residual, "Restbuchwert Anlagenabgang"))
     if book_value > Decimal("0.00") and not _existing_kind(session, asset.id, year, "abgang"):
         # Restbuchwert-Buchung und Abgangsstatus in einer Transaktion.
         _book_depreciation(
             session=session,
             asset=asset,
             fiscal_year=year,
-            amount=book_value,
-            kind="abgang",
+            parts=parts,
             depreciation_date=disposal_date,
-            note="Restbuchwert Anlagenabgang",
             changed_by=changed_by,
             commit=False,
         )
@@ -752,9 +874,129 @@ def dispose_fixed_asset(
         payload={
             "disposal_date": disposal_date.isoformat(),
             "proceeds": str(asset.disposal_proceeds) if asset.disposal_proceeds else None,
-            "residual_book_value": str(book_value),
+            "residual_book_value": str(residual),
         },
     )
+    with _tax_ledger(session) as tax:
+        tax.settle_disposal(session, asset, changed_by)
+    session.commit()
+    session.refresh(asset)
+    return asset
+
+
+def _depreciation_until(session: Session, asset: FixedAsset, day: date) -> list[_Part]:
+    """Planmäßige AfA des Abgangsjahres bis einschließlich des Abgangsmonats.
+
+    Nur bei linearer und degressiver AfA: Die anderen Verfahren kennen keine Monate.
+    """
+    if asset.method not in {afa.LINEAR, afa.DEGRESSIVE} or _existing_kind(
+        session, asset.id, day.year, "planmaessig"
+    ):
+        return []
+    row = next((row for row in depreciation_schedule(asset) if row.year == day.year), None)
+    if row is None or not row.months:
+        return []
+    first_month = asset.in_service_date.month if day.year == asset.in_service_date.year else 1
+    months = max(min(row.months, day.month - first_month + 1), 0)
+    amount = (row.depreciation * months / row.months).quantize(CENT, rounding=ROUND_HALF_UP)
+    available = current_book_value(session=session, asset=asset) - commercial_floor(asset)
+    amount = min(amount, available)
+    if amount <= Decimal("0.00"):
+        return []
+    return [_Part("planmaessig", amount, f"bis zum Abgang, {months} Monate")]
+
+
+def reverse_disposal(
+    *,
+    session: Session,
+    fixed_asset_id: int,
+    reversal_date: date,
+    changed_by: str,
+) -> FixedAsset:
+    """Nimmt einen Abgang zurück: Das Gut steht danach wieder in beiden Bilanzen.
+
+    Storniert die Abgangsbuchung. War das Gut voll abgeschrieben, gab es keine; dann ändern sich
+    nur Status und Abgangsdatum. Den Satz im Steuerbuch nimmt in beiden Fällen derselbe Vorgang
+    zurück.
+    """
+    asset = session.get(FixedAsset, fixed_asset_id)
+    if asset is None:
+        raise FixedAssetError("Anlagegut nicht gefunden.")
+    lock_asset(session, asset)
+    if asset.status != "disposed" or asset.disposal_date is None:
+        raise FixedAssetError("Das Anlagegut ist nicht abgegangen.")
+    disposed_on = asset.disposal_date
+    if reversal_date < disposed_on:
+        raise FixedAssetError(
+            f"Das Stornodatum darf nicht vor dem Abgang ({disposed_on:%d.%m.%Y}) liegen."
+        )
+    journal_entry_id = session.scalar(
+        select(DepreciationEntry.journal_entry_id)
+        .where(
+            DepreciationEntry.fixed_asset_id == asset.id,
+            DepreciationEntry.kind == "abgang",
+            DepreciationEntry.journal_entry_id.is_not(None),
+        )
+        .order_by(DepreciationEntry.id.desc())
+        .limit(1)
+    )
+    if journal_entry_id is not None:
+        try:
+            reverse_journal_entry(
+                session=session,
+                journal_entry_id=journal_entry_id,
+                reversal_date=reversal_date,
+                changed_by=changed_by,
+            )
+        except (JournalEntryCreationError, TaxLedgerError) as exc:
+            session.rollback()
+            raise FixedAssetError(str(exc)) from exc
+        session.refresh(asset)
+        return asset
+
+    year = session.scalar(
+        select(FiscalYear).where(
+            FiscalYear.company_id == asset.company_id,
+            FiscalYear.start_date <= reversal_date,
+            FiscalYear.end_date >= reversal_date,
+        )
+    )
+    if year is not None and year.is_closed:
+        raise FixedAssetError(f"Das Wirtschaftsjahr {year.label} ist abgeschlossen.")
+    open_value = current_book_value(session=session, asset=asset) > commercial_floor(asset)
+    asset.status = "active" if open_value else "fully_depreciated"
+    asset.disposal_date = None
+    asset.disposal_proceeds = None
+    session.add(
+        DepreciationReversal(
+            tenant_id=asset.tenant_id,
+            company_id=asset.company_id,
+            fixed_asset_id=asset.id,
+            kind="abgang",
+            amount=Decimal("0.00"),
+            booked_on=disposed_on,
+            reversed_on=reversal_date,
+            created_by=changed_by,
+        )
+    )
+    log_audit_event(
+        session=session,
+        tenant_id=asset.tenant_id,
+        company_id=asset.company_id,
+        entity_type="fixed_asset",
+        entity_id=str(asset.id),
+        action="disposal_reversed",
+        changed_by=changed_by,
+        payload={
+            "disposal_date": disposed_on.isoformat(),
+            "reversal_date": reversal_date.isoformat(),
+            "status": asset.status,
+        },
+    )
+    session.flush()
+    session.expire(asset, ["depreciation_reversals"])
+    with _tax_ledger(session) as tax:
+        tax.release_tax_year(session, asset, reversal_date, changed_by)
     session.commit()
     session.refresh(asset)
     return asset

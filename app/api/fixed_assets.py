@@ -17,6 +17,7 @@ from app.api.helpers import (
     validation_error,
 )
 from app.auth import current_api_user
+from app.services.asset_tax import disposal_summary
 from app.services.fixed_assets import (
     FixedAssetError,
     FixedAssetInput,
@@ -28,9 +29,11 @@ from app.services.fixed_assets import (
     list_fixed_assets,
     post_depreciation,
     record_impairment,
+    reverse_disposal,
     update_fixed_asset,
 )
 from app.services.journal_entries import JournalEntryCreationError, parse_decimal
+from app.services.tax_ledger import json_ready
 from domain.models import FixedAsset
 
 
@@ -49,6 +52,10 @@ def _fixed_asset_dict(session, asset) -> dict[str, object]:
         "degressive_rate": str(asset.degressive_rate) if asset.degressive_rate else None,
         "total_units": str(asset.total_units) if asset.total_units else None,
         "status": asset.status,
+        "disposal_date": asset.disposal_date.isoformat() if asset.disposal_date else None,
+        "disposal_proceeds": (
+            str(asset.disposal_proceeds) if asset.disposal_proceeds is not None else None
+        ),
         "book_value": str(current_book_value(session=session, asset=asset)),
         "asset_account_id": asset.asset_account_id,
         "depreciation_account_id": asset.depreciation_account_id,
@@ -191,6 +198,11 @@ def post_fixed_asset_depreciation_via_api(asset_id: int):
         return jsonify({"error": "fiscal_year is required."}), 400
 
     units = payload.get("units")
+    raw_date = payload.get("depreciation_date")
+    try:
+        depreciation_date = date.fromisoformat(raw_date) if raw_date else None
+    except (TypeError, ValueError):
+        return jsonify({"error": "depreciation_date must be a valid date."}), 400
     session_factory = get_session_factory()
     with session_factory() as session:
         asset = session.get(FixedAsset, asset_id)
@@ -202,6 +214,7 @@ def post_fixed_asset_depreciation_via_api(asset_id: int):
                 fixed_asset_id=asset_id,
                 fiscal_year=int(fiscal_year),
                 units=parse_decimal(str(units), places=None) if units is not None else None,
+                depreciation_date=depreciation_date,
                 changed_by=(current_api_user() or {}).get("username", "api"),
             )
         except FixedAssetError as exc:
@@ -307,6 +320,36 @@ def dispose_fixed_asset_via_api(asset_id: int):
                 disposal_date=disposal_date,
                 proceeds=proceeds,
                 fiscal_year=fiscal_year,
+                changed_by=(current_api_user() or {}).get("username", "api"),
+            )
+        except FixedAssetError as exc:
+            return validation_error(str(exc))
+        # Nur bei eigenen steuerlichen Werten: beide Restbuchwerte und Hinweise.
+        tax_disposal = json_ready(disposal_summary(session, asset))
+        return jsonify({**_fixed_asset_dict(session, asset), "tax_disposal": tax_disposal}), 200
+
+
+@api_bp.post("/fixed-assets/<int:asset_id>/reverse-disposal")
+def reverse_fixed_asset_disposal_via_api(asset_id: int):
+    if not api_can_write():
+        return forbidden()
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        reversal_date = date.fromisoformat(payload.get("reversal_date"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "valid reversal_date is required."}), 400
+
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        asset = session.get(FixedAsset, asset_id)
+        if asset is None or api_scoped_company(session, asset.company_id) is None:
+            return jsonify({"error": "Fixed asset not found."}), 404
+        try:
+            asset = reverse_disposal(
+                session=session,
+                fixed_asset_id=asset_id,
+                reversal_date=reversal_date,
                 changed_by=(current_api_user() or {}).get("username", "api"),
             )
         except FixedAssetError as exc:

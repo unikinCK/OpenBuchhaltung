@@ -9,6 +9,7 @@ from app.web import (  # noqa: F401
     accounts,
     admin,
     agents,
+    asset_conversion,
     asset_tax,
     audit_log,
     bank,
