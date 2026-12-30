@@ -114,6 +114,9 @@ class TaxProfit:
     other_non_deductible: Decimal = ZERO
     # Steuerfreie Erträge und andere Abzüge.
     tax_free_income: Decimal = ZERO
+    # Investitionsabzugsbetrag und seine Hinzurechnung (§ 7g Abs. 1 und 2 Satz 1 EStG).
+    investment_deduction: Decimal = ZERO
+    investment_deduction_reversal: Decimal = ZERO
 
     @classmethod
     def parse(cls, values: Mapping[str, object]) -> TaxProfit:
@@ -139,6 +142,14 @@ class TaxProfit:
                 values, "other_non_deductible", "Weitere nicht abziehbare Aufwendungen"
             ),
             tax_free_income=euro_amount(values, "tax_free_income", "Steuerfreie Erträge"),
+            investment_deduction=euro_amount(
+                values, "investment_deduction", "Investitionsabzugsbetrag dieses Jahres"
+            ),
+            investment_deduction_reversal=euro_amount(
+                values,
+                "investment_deduction_reversal",
+                "Hinzurechnung von Investitionsabzugsbeträgen",
+            ),
         )
 
     def as_json(self) -> dict[str, str]:
@@ -148,6 +159,12 @@ class TaxProfit:
             "trade_tax_expense": str(self.trade_tax_expense),
             "other_non_deductible": str(self.other_non_deductible),
             "tax_free_income": str(self.tax_free_income),
+            # Erst seit ADR-016 eigene Angaben; ohne sie bleibt der Stand wie zuvor.
+            **{
+                key: str(amount)
+                for key in ("investment_deduction", "investment_deduction_reversal")
+                if (amount := getattr(self, key))
+            },
         }
 
     def before_donations(self, donations: Decimal) -> Decimal:
@@ -156,8 +173,10 @@ class TaxProfit:
             + self.income_tax_expense
             + self.trade_tax_expense
             + self.other_non_deductible
+            + self.investment_deduction_reversal
             + donations
             - self.tax_free_income
+            - self.investment_deduction
         )
 
 

@@ -891,7 +891,7 @@ Für Abschluss und E-Bilanz 2026 nötig (Abgabe ohne Steuerberatung bis 02.08.20
 - [x] **Bestehende Anlagen umstellen (ADR-016):** Assistent mit Vorschau und Prüfsumme, steuerliche Werte
       unverändert; UI/API/MCP *(2026-12-29, ohne Migration)*.
 - [ ] **Umstellung auf einer Kopie echter Daten proben (ADR-016)**, vor der ersten echten Umstellung.
-- [ ] **KSt, GewSt und Steuerrückstellung (ADR-016)** aus dem steuerlichen Ergebnis.
+- [x] **KSt, GewSt und Steuerrückstellung (ADR-016)** aus dem steuerlichen Ergebnis.
 - [ ] **E-Bilanz mit errechneter Steuerbilanz (ADR-016)**, Prüfung gegen ERiC.
 - [ ] **Festschreiben und Abschluss-Checkliste (ADR-016)**, danach Freigabe zum Senden.
 

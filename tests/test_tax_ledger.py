@@ -558,27 +558,17 @@ def test_every_tax_filing_names_the_reason(app, db) -> None:
     _switch(books, 2025)
     company_id = books.company.id
 
-    calls = [
-        lambda year, year_id: trade_tax_declaration_proposal(
-            session=db, company_id=company_id, year=year
-        ),
-        lambda year, year_id: corporate_tax_declaration_proposal(
-            session=db, company_id=company_id, year=year
-        ),
-        lambda year, year_id: compute_e_balance_sheet(
-            session=db, company_id=company_id, fiscal_year_id=year_id, values=books.values()
-        ),
-        *(
-            lambda year, year_id, kind=kind: compute_income_tax_return(
-                session=db, company_id=company_id, tax_type=kind, year=year
+    # Die E-Bilanz kennt das Steuerbuch noch nicht, die Ertragsteuern rechnen damit.
+    for year in (2025, 2026):
+        scope = {"session": db, "company_id": company_id}
+        with pytest.raises(IncomeTaxError, match="Gesperrt: .* ab 2025 ein Steuerbuch"):
+            compute_e_balance_sheet(
+                **scope, fiscal_year_id=_year(books, year).id, values=books.values()
             )
-            for kind in ("corporate_income", "trade_tax")
-        ),
-    ]
-    for call in calls:
-        for year in (2025, 2026):
-            with pytest.raises(IncomeTaxError, match="Gesperrt: .* ab 2025 ein Steuerbuch"):
-                call(year, _year(books, year).id)
+        for proposal in (trade_tax_declaration_proposal, corporate_tax_declaration_proposal):
+            assert proposal(**scope, year=year)["tax_basis"]
+        for kind in ("corporate_income", "trade_tax"):
+            assert compute_income_tax_return(**scope, tax_type=kind, year=year)["tax_basis"]
 
     for errors in (
         preflight_trade_tax_return(
@@ -589,7 +579,7 @@ def test_every_tax_filing_names_the_reason(app, db) -> None:
         )["errors"],
     ):
         assert any("Gesperrt: " in error for error in errors)
-    with pytest.raises(ElsterError, match="Gesperrt: .* Die Gewerbesteuererklärung"):
+    with pytest.raises(ElsterError, match="Gesperrt: .*vor dem Einschalten"):
         submit_trade_tax_return(
             session=db, income_tax_return_id=trade_tax.id, config=app.config, **SEND
         )
@@ -617,7 +607,7 @@ def test_corporate_tax_return_cannot_be_checked_or_sent(app, db) -> None:
         changed_by="pytest",
     )
     assert "Gesperrt: " in preflight_corporate_tax_return(**scope, **CHECK)["errors"][0]
-    with pytest.raises(ElsterError, match="Gesperrt: .* Die Körperschaftsteuererklärung"):
+    with pytest.raises(ElsterError, match="Gesperrt: .*vor dem Einschalten"):
         submit_corporate_tax_return(**scope, **SEND)
 
 
@@ -626,12 +616,11 @@ def test_years_before_the_tax_ledger_stay_open(db) -> None:
     values = profit(books)
     _switch(books, 2026)
     scope = {"session": db, "company_id": books.company.id}
-    assert trade_tax_declaration_proposal(year=2025, **scope)
+    assert "tax_basis" not in trade_tax_declaration_proposal(year=2025, **scope)
     assert compute_e_balance_sheet(
         fiscal_year_id=books.fiscal_year.id, values=values, **scope
     )
-    with pytest.raises(IncomeTaxError, match="ab 2026 ein Steuerbuch"):
-        trade_tax_declaration_proposal(year=2026, **scope)
+    assert trade_tax_declaration_proposal(year=2026, **scope)["tax_basis"]
 
 
 # --- Hauptbuch bleibt unberührt -----------------------------------------------------------------

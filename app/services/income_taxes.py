@@ -1,9 +1,10 @@
 """Körperschaftsteuer und Gewerbesteuer: Berechnung und Snapshots.
 
 Die Berechnung nutzt das handelsrechtliche Jahresergebnis aus der GuV als
-Startpunkt. Steuerliche Korrekturen werden bewusst strukturiert als Eingabe
-geführt; OpenBuchhaltung versucht nicht, komplexe Hinzurechnungen/Kürzungen aus
-Kontennamen zu erraten.
+Startpunkt, in Jahren mit Steuerbuch das Ergebnis laut Steuerbilanz (ADR-016).
+Steuerliche Korrekturen werden bewusst strukturiert als Eingabe geführt;
+OpenBuchhaltung versucht nicht, komplexe Hinzurechnungen/Kürzungen aus Kontennamen
+zu erraten.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 import calendar
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_DOWN, Decimal, InvalidOperation
+from decimal import ROUND_DOWN, ROUND_FLOOR, Decimal, InvalidOperation
 from typing import Iterable
 
 from sqlalchemy import select
@@ -20,7 +21,9 @@ from sqlalchemy.orm import Session
 
 from app.services.audit_log import log_audit_event
 from app.services.reports import income_statement_for_company
-from app.services.tax_ledger_rules import ledger_block
+from app.services.tax_ledger import TaxLedgerError
+from app.services.tax_result import TaxResult, tax_result
+from domain.formatting import format_amount
 from domain.models import Company, FiscalYear, IncomeTaxReturn
 
 ZERO = Decimal("0.00")
@@ -36,7 +39,15 @@ DECLARATION_TYPES = {
     DECLARATION_TYPE_PREPAYMENT_ADJUSTMENT,
 }
 
-CORPORATE_TAX_RATE = Decimal("15.00")
+# § 23 Abs. 1 KStG: Satz ab dem Veranlagungszeitraum, der neueste zuerst.
+CORPORATE_TAX_RATES = (
+    (2032, Decimal("10.00")),
+    (2031, Decimal("11.00")),
+    (2030, Decimal("12.00")),
+    (2029, Decimal("13.00")),
+    (2028, Decimal("14.00")),
+    (0, Decimal("15.00")),
+)
 SOLIDARITY_SURCHARGE_RATE = Decimal("5.50")
 TRADE_TAX_BASE_RATE = Decimal("3.50")
 
@@ -62,6 +73,11 @@ class IncomeTaxPeriod:
     label: str
     date_from: date
     date_to: date
+
+
+def corporate_tax_rate(year: int) -> Decimal:
+    """Körperschaftsteuersatz in Prozent für den Veranlagungszeitraum."""
+    return next(rate for first_year, rate in CORPORATE_TAX_RATES if year >= first_year)
 
 
 def year_bounds(year: int | str) -> tuple[date, date, str]:
@@ -143,6 +159,22 @@ def resolve_income_tax_period(
     )
 
 
+def period_tax_result(
+    session: Session, company_id: int, period: IncomeTaxPeriod
+) -> TaxResult | None:
+    """Ergebnis laut Steuerbilanz; ``None`` in Jahren ohne Steuerbuch, dort gilt die GuV."""
+    try:
+        return tax_result(
+            session,
+            company_id,
+            fiscal_year_id=period.fiscal_year_id,
+            date_from=period.date_from,
+            date_to=period.date_to,
+        )
+    except TaxLedgerError as exc:
+        raise IncomeTaxError(f"Steuerliches Ergebnis {period.label}: {exc}") from exc
+
+
 def normalize_adjustments(items: Iterable[dict[str, object]] | None) -> list[TaxAdjustment]:
     result: list[TaxAdjustment] = []
     for index, item in enumerate(items or [], start=1):
@@ -177,6 +209,9 @@ def compute_income_tax_return(
 
     ``include_closing_entries`` zieht die Abschlussbuchungen (Periode 13,
     z. B. AfA) in die GuV; der Ergebnisvortrag bleibt in jedem Fall außen vor.
+    Mit Steuerbuch gilt das Ergebnis laut Steuerbilanz, immer mit Abschlussbuchungen. Die
+    Zahllast ist dann der Betrag der Steuerrückstellung; ist sie schon gebucht, gehört der
+    Steueraufwand wie jeder andere zu den Hinzurechnungen und ändert das Ergebnis nicht.
     """
     tax_type = _normalize_tax_type(tax_type)
     declaration_type = _normalize_declaration_type(declaration_type)
@@ -189,23 +224,19 @@ def compute_income_tax_return(
         year=year,
         fiscal_year_id=fiscal_year_id,
     )
-    if problem := ledger_block(
-        session,
-        company_id,
-        period.date_from,
-        period.date_to,
-        subject=f"Die Schätzung der {display_tax_type(tax_type)}",
-    ):
-        raise IncomeTaxError(problem)
-
-    income_statement = income_statement_for_company(
-        session=session,
-        company_id=company_id,
-        date_from=period.date_from,
-        date_to=period.date_to,
-        include_closing_entries=include_closing_entries,
-    )
-    net_income = _money(income_statement["totals"]["net_income"])
+    tax_basis = period_tax_result(session, company_id, period)
+    if tax_basis is not None:
+        include_closing_entries = True
+        net_income = _money(tax_basis.net_income)
+    else:
+        income_statement = income_statement_for_company(
+            session=session,
+            company_id=company_id,
+            date_from=period.date_from,
+            date_to=period.date_to,
+            include_closing_entries=include_closing_entries,
+        )
+        net_income = _money(income_statement["totals"]["net_income"])
     normalized_additions = normalize_adjustments(additions)
     normalized_reductions = normalize_adjustments(reductions)
     additions_total = _sum_adjustments(normalized_additions)
@@ -220,7 +251,10 @@ def compute_income_tax_return(
 
     if tax_type == TAX_TYPE_CORPORATE_INCOME:
         result = _compute_corporate_income_tax(
-            taxable_income=taxable_income, prepayments=paid
+            taxable_income=taxable_income,
+            prepayments=paid,
+            rate=corporate_tax_rate(period.date_to.year),
+            round_down=tax_basis is not None,
         )
     else:
         result = trade_tax_from_income(
@@ -230,6 +264,9 @@ def compute_income_tax_return(
             trade_tax_allowance=trade_tax_allowance,
         )
 
+    warnings = _warnings(tax_type, municipality_multiplier)
+    if tax_basis is not None and additions_total < tax_basis.cost_reductions:
+        warnings.append(cost_reduction_problem(tax_basis.cost_reductions, additions_total))
     return {
         "company_id": company_id,
         "fiscal_year_id": period.fiscal_year_id,
@@ -250,9 +287,20 @@ def compute_income_tax_return(
             "taxable_income": str(taxable_income),
         },
         "calculation": result,
-        "legal_basis": _legal_basis(tax_type),
-        "warnings": _warnings(tax_type, municipality_multiplier),
+        "legal_basis": _legal_basis(tax_type, period.date_to.year),
+        "warnings": warnings,
+        **({"tax_basis": tax_basis.as_json()} if tax_basis is not None else {}),
     }
+
+
+def cost_reduction_problem(cost_reductions: Decimal, declared: Decimal) -> str:
+    """Kürzung im Steuerbuch ohne ausreichende Hinzurechnung in der Erklärung."""
+    return (
+        f"Im Steuerbuch sind Anschaffungskosten nach § 7g Abs. 2 Satz 3 EStG um "
+        f"{format_amount(cost_reductions)} € gekürzt, hinzugerechnet sind nur "
+        f"{format_amount(declared)} €. Die Kürzung setzt eine Hinzurechnung des "
+        "Investitionsabzugsbetrags in mindestens gleicher Höhe voraus."
+    )
 
 
 def save_income_tax_return(
@@ -321,13 +369,6 @@ def save_income_tax_return(
         declaration_type=declaration_type,
         calculation=calculation,
         changed_by=changed_by,
-    )
-
-
-def lock_company_for_snapshot(session: Session, company_id: int) -> None:
-    """Festhalten läuft je Gesellschaft nacheinander, sonst gäbe es Fassungen doppelt."""
-    session.execute(
-        select(Company.id).where(Company.id == company_id).with_for_update(key_share=True)
     )
 
 
@@ -454,14 +495,20 @@ def display_declaration_type(declaration_type: str) -> str:
 
 
 def _compute_corporate_income_tax(
-    *, taxable_income: Decimal, prepayments: Decimal
+    *, taxable_income: Decimal, prepayments: Decimal, rate: Decimal, round_down: bool
 ) -> dict[str, object]:
-    corporate_tax = _money(taxable_income * CORPORATE_TAX_RATE / Decimal("100"))
-    solidarity = _money(corporate_tax * SOLIDARITY_SURCHARGE_RATE / Decimal("100"))
+    """``round_down`` rundet wie die Erklärung: KSt auf volle Euro, SolZ auf volle Cent."""
+    corporate_tax = taxable_income * rate / Decimal("100")
+    corporate_tax = whole_euros(corporate_tax) if round_down else _money(corporate_tax)
+    solidarity = corporate_tax * SOLIDARITY_SURCHARGE_RATE / Decimal("100")
+    # Bruchteile eines Cents bleiben außer Ansatz (§ 4 Satz 3 SolZG).
+    solidarity = (
+        solidarity.quantize(ZERO, rounding=ROUND_DOWN) if round_down else _money(solidarity)
+    )
     total = _money(corporate_tax + solidarity)
     return {
         "rates": {
-            "corporate_tax_percent": str(CORPORATE_TAX_RATE),
+            "corporate_tax_percent": str(rate),
             "solidarity_surcharge_percent": str(SOLIDARITY_SURCHARGE_RATE),
         },
         "rows": [
@@ -484,7 +531,10 @@ def trade_tax_from_income(
     municipality_multiplier: Decimal | str | int | None,
     trade_tax_allowance: Decimal | str | int = ZERO,
 ) -> dict[str, object]:
-    """Messbetrag und Gewerbesteuer zum Gewerbeertrag nach Verlustabzug (§§ 11, 16 GewStG)."""
+    """Messbetrag und Gewerbesteuer zum Gewerbeertrag nach Verlustabzug (§§ 11, 16 GewStG).
+
+    Der Messbetrag wird auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009).
+    """
     multiplier = _decimal(municipality_multiplier if municipality_multiplier is not None else 400)
     allowance = _money(_decimal(trade_tax_allowance))
     if multiplier < ZERO:
@@ -493,7 +543,7 @@ def trade_tax_from_income(
         raise IncomeTaxError("trade_tax_allowance must be non-negative.")
     rounded_trade_income = _round_down_hundred(taxable_income)
     taxable_trade_income = max(rounded_trade_income - allowance, ZERO)
-    tax_base_amount = _money(taxable_trade_income * TRADE_TAX_BASE_RATE / Decimal("100"))
+    tax_base_amount = whole_euros(taxable_trade_income * TRADE_TAX_BASE_RATE / Decimal("100"))
     trade_tax = _money(tax_base_amount * multiplier / Decimal("100"))
     return {
         "rates": {
@@ -553,10 +603,12 @@ def _normalize_declaration_type(declaration_type: str) -> str:
     return normalized
 
 
-def _legal_basis(tax_type: str) -> dict[str, object]:
+def _legal_basis(tax_type: str, year: int) -> dict[str, object]:
     if tax_type == TAX_TYPE_CORPORATE_INCOME:
         return {
-            "summary": "KSt-Schaetzung mit 15 % KSt und 5,5 % SolZ auf KSt.",
+            "summary": (
+                f"KSt-Schaetzung mit {corporate_tax_rate(year):.0f} % KSt und 5,5 % SolZ auf KSt."
+            ),
             "references": ["KStG § 23", "SolZG § 4"],
         }
     return {
@@ -604,6 +656,11 @@ def _decimal(value: Decimal | str | int | float | object) -> Decimal:
 
 def _money(value: Decimal) -> Decimal:
     return value.quantize(ZERO)
+
+
+def whole_euros(value: Decimal) -> Decimal:
+    """Volle Euro, abgerundet, mit zwei Nachkommastellen."""
+    return value.quantize(Decimal("1"), rounding=ROUND_FLOOR).quantize(ZERO)
 
 
 def _round_down_hundred(value: Decimal) -> Decimal:

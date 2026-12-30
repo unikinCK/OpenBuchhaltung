@@ -49,8 +49,8 @@ from app.services.asset_tax_rules import (
     year_reason,
 )
 from app.services.audit_log import log_audit_event
+from app.services.company_lock import lock_company_for_snapshot
 from app.services.fixed_assets import commercial_floor, depreciation_schedule
-from app.services.income_taxes import lock_company_for_snapshot
 from app.services.tax_ledger import (
     REASON_LIMIT,
     TEXT_LIMIT,

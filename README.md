@@ -1688,8 +1688,8 @@ Festhalten lässt sich auch 2026; senden geht dafür erst mit ERiC 45.
 1. **Ausfüllen** (Ertragsteuern → „Gewerbesteuererklärung ausfüllen“, REST
    `GET /api/v1/income-tax-returns/trade-tax-declaration`, MCP `get_trade_tax_declaration_proposal`).
    Vorgeschlagen werden das Jahresergebnis laut GuV mit Abschlussbuchungen und die Anschrift, beim nächsten
-   Mal die zuletzt festgehaltenen Angaben. Steuern im Aufwand, Zinsen, Mieten, Spenden und festgestellte
-   Vorträge tragen Sie selbst ein; aus Kontennamen leitet OpenBuchhaltung nichts ab.
+   Mal die zuletzt festgehaltenen Angaben. Steuern im Aufwand, Zinsen, Mieten, Spenden, Investitionsabzugsbeträge
+   und festgestellte Vorträge tragen Sie selbst ein; aus Kontennamen leitet OpenBuchhaltung nichts ab.
 2. **Berechnen** (`POST …/trade-tax-declaration/preview`, MCP `preview_trade_tax_declaration`). Die
    Probeberechnung berücksichtigt den Freibetrag von 200.000 € (§ 8 Nr. 1 GewStG), den Spendenhöchstbetrag
    (§ 9 Nr. 5), die Mindestbesteuerung beim Verlustabzug (§ 10a) und den Hebesatz. ELSTER erhält nur die
@@ -1760,7 +1760,8 @@ und keine neuere Fassung vorliegt; danach ist die E-Bilanz gesperrt. Ein Test ge
 Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren, Ergebnisverwendung (falls gebucht), Betriebsvermögensvergleich,
 Anlagenspiegel und der Kontennachweis mit den Salden aller Konten.
 
-Führt die Gesellschaft ein [Steuerbuch](#steuerbilanz-und-überleitungsrechnung), ist die E-Bilanz ab diesem Jahr gesperrt.
+Führt die Gesellschaft ein [Steuerbuch](#steuerbilanz-und-überleitungsrechnung), ist die E-Bilanz ab diesem Jahr gesperrt,
+weil sie die Unterschiede noch nicht berücksichtigt.
 Nicht abgebildet sind außerdem Umsatzkostenverfahren, Branchentaxonomien,
 Personengesellschaften, Einzelunternehmen, Konzern, Organschaft, Liquidation, Berichtigungen und die Eröffnungsbilanz als
 eigene Meldung. Diese Fälle übermitteln Sie mit einem anderen Programm oder über Ihre Steuerberatung.
@@ -1771,8 +1772,8 @@ Weicht das Steuerrecht vom Handelsrecht ab, etwa weil eine Rückstellung für dr
 führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschiede; das Hauptbuch bleibt die Handelsbilanz.
 
 1. **Einschalten** (Steuern & Berichte → „Steuerbilanz“, REST `POST /api/v1/tax-ledger/years`, MCP `set_tax_ledger_year`).
-   Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. E-Bilanz, Körperschaftsteuer, Gewerbesteuer und die
-   Schätzung der Ertragsteuern sind für diese Jahre gesperrt, weil sie die Unterschiede noch nicht berücksichtigen.
+   Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. Körperschaftsteuer, Gewerbesteuer
+   und Schätzung rechnen dann mit der Steuerbilanz; ihr Versand und die E-Bilanz sind für diese Jahre noch gesperrt.
    Voraussetzung sind Euro und ein Wirtschaftsjahr bis zum 31.12.; ab dem Jahr darf noch keine Erklärung übermittelt sein.
 2. **Unterschiede erfassen** (`POST /api/v1/tax-ledger/adjustments`, MCP `create_tax_adjustment`) mit Sachverhalt,
    Rechtsgrundlage und Begründung. Entweder nennen Sie den Wert laut Steuerbilanz (`tax_value`) und OpenBuchhaltung rechnet
@@ -1785,6 +1786,24 @@ führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschi
 Den **steuerlichen Ausgleichsposten** rechnet OpenBuchhaltung aus den Sätzen; er wird nicht gebucht. Was keinen Bilanzwert
 ändert (Investitionsabzugsbetrag, nicht abziehbare Ausgaben, Ertragsteuern, steuerfreie Erträge, Verlustabzug), lehnt das
 Steuerbuch ab; das gehört in die Steuererklärung. Ausschalten geht erst, wenn alle Unterschiede null sind.
+
+### Körperschaftsteuer, Gewerbesteuer und Steuerrückstellung aus der Steuerbilanz
+
+In Jahren mit Steuerbuch lesen beide Erklärungen und die Schätzung das Jahresergebnis laut Steuerbilanz, immer mit
+Abschlussbuchungen. Antworten und Fassungen enthalten es mit Herkunft und Prüfsumme als `tax_basis`.
+
+- **Eine Zahl:** Ein abweichendes Jahresergebnis wird abgelehnt, ebenso bei Ausschüttungen ein abweichendes Eigenkapital
+  laut Steuerbilanz zum Vorjahresende. Beide Felder dürfen leer bleiben. Gibt es vor dem Jahr keine Buchungen, geben Sie
+  das Eigenkapital selbst an.
+- **§ 7g EStG:** Kürzt das Steuerbuch Anschaffungskosten, muss die Erklärung mindestens denselben Betrag als früheren
+  Investitionsabzugsbetrag hinzurechnen. Die Schätzung warnt nur, weil sie nur Summen kennt.
+- **Prüfsumme:** Ändern sich danach Hauptbuch oder Steuerbuch, gilt die Fassung als veraltet und muss neu festgehalten
+  werden. Eine Fassung aus der Zeit vor dem Einschalten ebenso.
+- **Steuerrückstellung:** Die Zahllast der Schätzung (`payable`) ist die Höhe der Rückstellung. Schon als Aufwand gebuchte
+  Ertragsteuern gehören zu den Hinzurechnungen; deshalb ändert die gebuchte Rückstellung das Ergebnis nicht.
+- **Rundung:** Der Gewerbesteuer-Messbetrag wird auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009), auch ohne
+  Steuerbuch. Verbindlich ist der Messbescheid.
+- **Senden:** Prüfen mit ERiC und Senden bleiben für diese Jahre gesperrt, bis sich das Steuerbuch festschreiben lässt.
 
 ### Steuerliche Werte je Anlagegut
 
@@ -1842,7 +1861,7 @@ Abschreibung nach Leistung oder von Hand und solche mit einer echten außerplanm
 kommen, zeigt auch `GET /api/v1/fixed-assets/conversion?company_id=…` (MCP `list_fixed_asset_conversions`).
 
 Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen
-außerdem das Festschreiben des Steuerbuchs und die Übernahme in E-Bilanz und Steuererklärungen.
+außerdem das Festschreiben des Steuerbuchs und die Übernahme in die E-Bilanz.
 
 ## Steuerkonto beim Finanzamt
 
