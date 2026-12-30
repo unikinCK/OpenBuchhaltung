@@ -67,6 +67,21 @@ def tax_result(
     ``TaxLedgerError``, wenn es sich nicht verlässlich angeben lässt, etwa weil steuerliche
     Abschreibungen fehlen.
     """
+    found = tax_result_with_report(
+        session, company_id, fiscal_year_id=fiscal_year_id, date_from=date_from, date_to=date_to
+    )
+    return found[0] if found else None
+
+
+def tax_result_with_report(
+    session: Session,
+    company_id: int,
+    *,
+    fiscal_year_id: int | None,
+    date_from: date,
+    date_to: date,
+) -> tuple[TaxResult, dict[str, Any]] | None:
+    """Wie ``tax_result``, dazu die Überleitung, aus der das Ergebnis stammt."""
     span = span_for(session, company_id, date_from, date_to)
     if span is None:
         return None
@@ -93,7 +108,7 @@ def tax_result(
         "previous_equity": previous_equity,
         "cost_reductions": (cost_reductions or ZERO).quantize(ZERO),
     }
-    return TaxResult(**values, fingerprint=_fingerprint(report, values))
+    return TaxResult(**values, fingerprint=_fingerprint(report, values)), report
 
 
 def _previous_equity(

@@ -25,7 +25,11 @@ from app.services.chat import chat_tool_blocked, chat_tool_requires_confirmation
 from app.services.compliance_integrity import verify_compliance_integrity
 from app.services.corporate_tax import corporate_tax_declaration_proposal
 from app.services.datev_export import build_datev_export
-from app.services.ebilanz import compute_e_balance_sheet, save_e_balance_sheet
+from app.services.ebilanz import (
+    compute_e_balance_sheet,
+    propose_e_balance_sheet,
+    save_e_balance_sheet,
+)
 from app.services.elster import (
     ElsterError,
     preflight_corporate_tax_return,
@@ -37,7 +41,7 @@ from app.services.elster import (
 )
 from app.services.elster_ebilanz_xml import build_ebilanz_elster_xml
 from app.services.elster_xml import ElsterXmlOptions
-from app.services.income_taxes import IncomeTaxError, compute_income_tax_return
+from app.services.income_taxes import compute_income_tax_return
 from app.services.internal_api import InProcessApiClient
 from app.services.journal_entries import finalize_journal_entries_until
 from app.services.mcp_server import MCPServer
@@ -558,13 +562,10 @@ def test_every_tax_filing_names_the_reason(app, db) -> None:
     _switch(books, 2025)
     company_id = books.company.id
 
-    # Die E-Bilanz kennt das Steuerbuch noch nicht, die Ertragsteuern rechnen damit.
+    # E-Bilanz und Ertragsteuern rechnen mit dem Steuerbuch.
     for year in (2025, 2026):
         scope = {"session": db, "company_id": company_id}
-        with pytest.raises(IncomeTaxError, match="Gesperrt: .* ab 2025 ein Steuerbuch"):
-            compute_e_balance_sheet(
-                **scope, fiscal_year_id=_year(books, year).id, values=books.values()
-            )
+        assert propose_e_balance_sheet(**scope, fiscal_year_id=_year(books, year).id)["tax_basis"]
         for proposal in (trade_tax_declaration_proposal, corporate_tax_declaration_proposal):
             assert proposal(**scope, year=year)["tax_basis"]
         for kind in ("corporate_income", "trade_tax"):
@@ -583,7 +584,7 @@ def test_every_tax_filing_names_the_reason(app, db) -> None:
         submit_trade_tax_return(
             session=db, income_tax_return_id=trade_tax.id, config=app.config, **SEND
         )
-    with pytest.raises(ElsterError, match="Gesperrt: .* Die E-Bilanz"):
+    with pytest.raises(ElsterError, match="Gesperrt: .*vor dem Einschalten"):
         submit_e_balance_sheet(
             session=db, e_balance_sheet_id=sheet.id, config=app.config, **SEND
         )
@@ -976,8 +977,8 @@ def test_page_flow(tmp_path: Path) -> None:
     assert anna.get("/steuerbilanz", query_string={**scope, "edit": 999}).status_code == 404
     with app.extensions["db_session_factory"]() as db:
         assert db.scalars(select(TaxAdjustment.id)).one() == item_id
-    # Die gesperrte E-Bilanz nennt den Grund.
-    assert "Gesperrt: " in _page(anna.get("/e-bilanz", query_string=scope))
+    # Die E-Bilanz zeigt die Unterschiede.
+    assert "deutsches Steuerrecht" in _page(anna.get("/e-bilanz", query_string=scope))
 
     page = _page(post(anna, f"/saetze/{item_id}/loeschen"))
     assert "Noch keine Unterschiede erfasst" in page

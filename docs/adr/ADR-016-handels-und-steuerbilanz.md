@@ -142,7 +142,8 @@ Mit erfundenen Werten, lokal und ohne Senden, ERiC 44.3.6:
   werden zurückgewiesen.
 - **Nicht** zurückgewiesen wird eine Einheitsbilanz mit Ausgleichsposten. Diese Sperre muss OpenBuchhaltung selbst setzen.
 
-Offen ist die Annahme durch den ELSTER-Server; dafür ist eine Testübermittlung im E-Bilanz-PR vorgesehen.
+Offen ist die Annahme durch den ELSTER-Server. Eine Testübermittlung war im E-Bilanz-PR vorgesehen, ist aber noch nicht
+freigegeben (Stand 30.12.2026).
 
 ## Konsequenzen
 - **Positiv:**

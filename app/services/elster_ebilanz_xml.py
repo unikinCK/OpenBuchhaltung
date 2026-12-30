@@ -6,7 +6,8 @@ Finanzverwaltung; Taxonomie und Schema liegen nicht im Repo.
 
 Regeln:
 * Mussfelder ohne Wert werden mit ``xsi:nil`` gemeldet, Beträge mit zwei Nachkommastellen.
-* Handels- und Steuerbilanz stimmen überein: Bilanzierungsstandard ``HAOE``, keine Überleitung.
+* Stimmen Handels- und Steuerbilanz überein, gilt der Bilanzierungsstandard ``HAOE``, sonst ``AO``
+  mit steuerlichen Werten und Ausgleichsposten (ADR-016). Eine Überleitung wird nie gesendet.
 * Der Testmerker steht allein im TransferHeader; das XBRL-Dokument kennt keine Testkennzeichnung.
 """
 
@@ -18,6 +19,7 @@ from datetime import date
 from xml.sax.saxutils import escape
 
 from app.services.ebilanz_books import AssetRow
+from app.services.ebilanz_tax import accounting_standard, consistency_problems
 from app.services.ebilanz_taxonomy import (
     FIXED_ASSETS,
     Taxonomy,
@@ -211,7 +213,8 @@ def _write_document_data(
         f"de-gcd:{report}.incomeStatementendswithBalProfit",
         "true" if calculation["with_appropriation"] else "false",
     )
-    _write_choice(writer, f"{report}.accountingStandard", ("accountingStandard.HAOE",))
+    standard = f"accountingStandard.{accounting_standard(calculation)}"
+    _write_choice(writer, f"{report}.accountingStandard", (standard,))
     _write_choice(writer, f"{report}.specialAccountingStandard", ("K",))
     _write_choice(writer, f"{report}.incomeStatementFormat", ("incomeStatementFormat.GKV",))
     _write_choice(writer, f"{report}.consolidationRange", ("consolidationRange.EA",))
@@ -387,6 +390,8 @@ def build_ebilanz_elster_xml(
     """Erzeugt den ElsterXML-Datensatz einer festgehaltenen E-Bilanz."""
     check_hersteller_id(options)
     taxonomy = _taxonomy(sheet)
+    if problems := consistency_problems(sheet.calculation):
+        raise ElsterXmlError(" ".join(problems))
     tax_number = elster_tax_number(company.tax_number, company.tax_office_number)
     schedule = asset_schedule_totals(sheet, taxonomy.version)
     year = (sheet.date_from, sheet.date_to)

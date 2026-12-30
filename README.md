@@ -1738,8 +1738,8 @@ Gewinnausschüttungen, schädlicher Anteilserwerb (§ 8c KStG), Umwandlung, Kapi
 
 ## E-Bilanz über ELSTER
 
-Für GmbH, UG, AG und SE mit SKR03 oder SKR04, deren Handelsbilanz zugleich Steuerbilanz ist (ADR-015). Maßgeblich ist
-der Beginn des Wirtschaftsjahres: 2025 geht mit Taxonomie 6.8, 2026 mit Taxonomie 6.9.
+Für GmbH, UG, AG und SE mit SKR03 oder SKR04, als Einheitsbilanz oder als errechnete Steuerbilanz
+(ADR-015, ADR-016). Maßgeblich ist der Beginn des Wirtschaftsjahres: 2025 geht mit Taxonomie 6.8, 2026 mit Taxonomie 6.9.
 
 1. **Konten zuordnen** (Steuern & Berichte → „E-Bilanz“, REST `GET /api/v1/e-balance-sheets/proposal`, MCP
    `get_e_balance_sheet_proposal`). OpenBuchhaltung schlägt je Konto eine Position nach Nummer, Kontoart und Saldoseite vor.
@@ -1761,9 +1761,22 @@ und keine neuere Fassung vorliegt; danach ist die E-Bilanz gesperrt. Ein Test ge
 Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren, Ergebnisverwendung (falls gebucht), Betriebsvermögensvergleich,
 Anlagenspiegel und der Kontennachweis mit den Salden aller Konten.
 
-Führt die Gesellschaft ein [Steuerbuch](#steuerbilanz-und-überleitungsrechnung), ist die E-Bilanz ab diesem Jahr gesperrt,
-weil sie die Unterschiede noch nicht berücksichtigt.
-Nicht abgebildet sind außerdem Umsatzkostenverfahren, Branchentaxonomien,
+Führt die Gesellschaft ein [Steuerbuch](#steuerbilanz-und-überleitungsrechnung) mit Unterschieden, entsteht die E-Bilanz aus
+der **Steuerbilanz** (Standard „deutsches Steuerrecht“). Das Finanzamt sieht nur die steuerlichen Werte:
+- Bilanz, GuV, Betriebsvermögensvergleich und Kontennachweis enthalten je Konto Hauptbuch plus Steuerbuch. Der
+  Anlagenspiegel zeigt Sonderabschreibung und Kürzung nach § 7g EStG in eigenen Spalten.
+- Der steuerliche Ausgleichsposten nennt Vorjahre und laufendes Jahr getrennt. Bilanzgewinn und Rücklagen bleiben
+  handelsrechtlich.
+- Latente Steuern, Drohverluste und selbst geschaffene immaterielle Werte müssen im Steuerbuch ausgebucht sein; sonst nennt
+  `problems` das Konto.
+- Das Ergebnis stammt aus derselben Quelle wie bei Körperschaft- und Gewerbesteuer (`tax_basis`). Vor dem Festhalten prüft
+  OpenBuchhaltung alle Summen selbst. Ändern sich Hauptbuch, Steuerbuch oder Zuordnung, ist die Fassung veraltet
+  (`latest_is_outdated`) und gesperrt.
+
+Welcher Standard gilt, entscheidet das Programm (`accounting_standard`: `AO` oder `HAOE`). Sind alle Unterschiede null, bleibt
+es bei der Einheitsbilanz. **Prüfen mit ERiC und Senden sind für Jahre mit Steuerbuch noch gesperrt**, auch als Testfall.
+
+Nicht abgebildet sind Überleitungsrechnung an das Finanzamt, Umsatzkostenverfahren, Branchentaxonomien,
 Personengesellschaften, Einzelunternehmen, Konzern, Organschaft, Liquidation, Berichtigungen und die Eröffnungsbilanz als
 eigene Meldung. Diese Fälle übermitteln Sie mit einem anderen Programm oder über Ihre Steuerberatung.
 
@@ -1773,8 +1786,8 @@ Weicht das Steuerrecht vom Handelsrecht ab, etwa weil eine Rückstellung für dr
 führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschiede; das Hauptbuch bleibt die Handelsbilanz.
 
 1. **Einschalten** (Steuern & Berichte → „Steuerbilanz“, REST `POST /api/v1/tax-ledger/years`, MCP `set_tax_ledger_year`).
-   Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. Körperschaftsteuer, Gewerbesteuer
-   und Schätzung rechnen dann mit der Steuerbilanz; ihr Versand und die E-Bilanz sind für diese Jahre noch gesperrt.
+   Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. E-Bilanz, Körperschaftsteuer,
+   Gewerbesteuer und Schätzung rechnen dann mit der Steuerbilanz; Prüfen mit ERiC und Senden sind noch gesperrt.
    Voraussetzung sind Euro und ein Wirtschaftsjahr bis zum 31.12.; ab dem Jahr darf noch keine Erklärung übermittelt sein.
 2. **Unterschiede erfassen** (`POST /api/v1/tax-ledger/adjustments`, MCP `create_tax_adjustment`) mit Sachverhalt,
    Rechtsgrundlage und Begründung. Entweder nennen Sie den Wert laut Steuerbilanz (`tax_value`) und OpenBuchhaltung rechnet
@@ -1861,8 +1874,8 @@ Tag ihrer Buchung storniert und neu gebucht; abgeschlossene Jahre bleiben unber�
 Abschreibung nach Leistung oder von Hand und solche mit einer echten außerplanmäßigen Abschreibung. Welche Güter in Frage
 kommen, zeigt auch `GET /api/v1/fixed-assets/conversion?company_id=…` (MCP `list_fixed_asset_conversions`).
 
-Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlen
-außerdem das Festschreiben des Steuerbuchs und die Übernahme in die E-Bilanz.
+Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlt
+außerdem das Festschreiben des Steuerbuchs.
 
 ## Steuerkonto beim Finanzamt
 

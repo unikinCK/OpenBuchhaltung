@@ -133,9 +133,9 @@ bs.eqLiab.equity.revenueRes.special,bs.eqLiab.equity.revenueRes,1,credit,M,6.8 6
 bs.eqLiab.equity.revenueRes.other,bs.eqLiab.equity.revenueRes,1,credit,M,6.8 6.9,,Andere Gewinnrücklagen
 bs.eqLiab.equity.retainedEarnings,bs.eqLiab.equity,1,credit,M,6.8 6.9,,Gewinn- oder Verlustvortrag
 bs.eqLiab.equity.netIncome,bs.eqLiab.equity,1,credit,M,6.8 6.9,,Jahresüberschuss oder Jahresfehlbetrag
-bs.eqLiab.equity.netIncome.taxBalanceGenerally,bs.eqLiab.equity,1,credit,S,6.8 6.9,,
-bs.eqLiab.equity.netIncome.taxBalanceGenerally.finalPrev,bs.eqLiab.equity.netIncome.taxBalanceGenerally,1,credit,M,6.8 6.9,,
-bs.eqLiab.equity.netIncome.taxBalanceGenerally.transferDiffTaxAccounts,bs.eqLiab.equity.netIncome.taxBalanceGenerally,1,credit,M,6.8 6.9,,
+bs.eqLiab.equity.netIncome.taxBalanceGenerally,bs.eqLiab.equity,1,credit,S,6.8 6.9,,Steuerlicher Ausgleichsposten
+bs.eqLiab.equity.netIncome.taxBalanceGenerally.finalPrev,bs.eqLiab.equity.netIncome.taxBalanceGenerally,1,credit,M,6.8 6.9,,Unterschied aus Vorjahren
+bs.eqLiab.equity.netIncome.taxBalanceGenerally.transferDiffTaxAccounts,bs.eqLiab.equity.netIncome.taxBalanceGenerally,1,credit,M,6.8 6.9,,Unterschied des laufenden Jahres
 bs.eqLiab.equity.profitLoss,bs.eqLiab.equity,1,credit,M,6.8 6.9,,Bilanzgewinn oder Bilanzverlust
 bs.eqLiab.equity.deficitNotCoveredByCapital,bs.eqLiab.equity,1,credit,r,6.8 6.9,,Gegenposten zum Fehlbetrag
 bs.eqLiab.otherSpecRes,bs.eqLiab,1,credit,S,6.8 6.9,,Sonderposten

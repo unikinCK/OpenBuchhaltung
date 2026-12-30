@@ -25,21 +25,32 @@ CHARTS = {"skr03": "SKR03", "skr04": "SKR04"}
 ASSETS = "bs.ass"
 LIABILITIES = "bs.eqLiab"
 EQUITY = "bs.eqLiab.equity"
+# Steuerlicher Ausgleichsposten: Unterschiede zur Handelsbilanz aus Vorjahren und laufendem Jahr.
+BALANCING_ITEM = f"{EQUITY}.netIncome.taxBalanceGenerally"
+BALANCING_PREVIOUS = f"{BALANCING_ITEM}.finalPrev"
+BALANCING_CURRENT = f"{BALANCING_ITEM}.transferDiffTaxAccounts"
 FIXED_ASSETS = "bs.ass.fixAss"
 NET_INCOME = "is.netIncome"
 APPROPRIATION = "incomeUse.gainLoss"
 CAPITAL_COMPARISON = "BVV.profitLoss"
+SPECIAL_DEPRECIATION = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.impairment"
+COST_REDUCTION_7G = "is.netIncome.regular.operatingTC.otherCost.deductValueEStG7g_2"
 
 # Warum ein Konto nicht zugeordnet wird; der Schlüssel steht in ``kontenzuordnung.csv``.
 UNSUPPORTED_REASONS = {
     "intan": (
         "Selbst geschaffene immaterielle Werte dürfen in der Steuerbilanz nicht stehen "
-        "(§ 5 Abs. 2 EStG); dafür wäre eine abweichende Steuerbilanz nötig."
+        "(§ 5 Abs. 2 EStG). Bitte im Steuerbuch ausbuchen (Steuern & Berichte → "
+        "„Steuerbilanz“, Sachverhalt „Selbst geschaffene immaterielle Werte“)."
     ),
-    "latent": "Latente Steuern gehören nicht in die Steuerbilanz.",
+    "latent": (
+        "Latente Steuern gehören nicht in die Steuerbilanz. Bitte im Steuerbuch ausbuchen "
+        "(Steuern & Berichte → „Steuerbilanz“, Sachverhalt „Latente Steuern“)."
+    ),
     "drohverlust": (
         "Rückstellungen für drohende Verluste sind steuerlich nicht zulässig "
-        "(§ 5 Abs. 4a EStG); dafür wäre eine abweichende Steuerbilanz nötig."
+        "(§ 5 Abs. 4a EStG). Bitte im Steuerbuch ausbuchen (Steuern & Berichte → "
+        "„Steuerbilanz“, Sachverhalt „Rückstellung für drohende Verluste“)."
     ),
     "privat": "Das Konto gilt für Einzelunternehmen und Personengesellschaften.",
     "geno": "Das Konto gilt für Genossenschaften.",

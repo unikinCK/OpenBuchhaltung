@@ -1,15 +1,17 @@
 """E-Bilanz (§ 5b EStG) kleiner Kapitalgesellschaften: Vorschlag, Berechnung und Festhalten.
 
-Unterstützt ist die Einheitsbilanz mit Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren
-in der Kerntaxonomie. Bilanz und Ergebnis müssen cent-genau mit den Auswertungen der Buchhaltung
+Unterstützt ist die Kerntaxonomie mit Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren,
+als Einheitsbilanz oder, bei Unterschieden im Steuerbuch, als errechnete Steuerbilanz (ADR-016).
+Bilanz und Ergebnis müssen cent-genau mit den Auswertungen der Buchhaltung samt Steuerbuch
 übereinstimmen; jede Abweichung und jedes Konto ohne Zuordnung blockiert das Festhalten.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -17,11 +19,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.services.annual_declaration import (
+    BEFORE_TAX_LEDGER,
     LEGAL_FORMS,
     DeclarationKind,
     amount_text,
     check_special_cases,
     german_amount,
+    not_released,
+    outdated_basis,
     parse_legal_form,
 )
 from app.services.audit_log import log_audit_event
@@ -47,9 +52,12 @@ from app.services.ebilanz_books import (
     suggest_chart,
     totals_by_position,
 )
+from app.services.ebilanz_tax import TAX_LAW, TaxBooks, consistency_problems, tax_books
 from app.services.ebilanz_taxonomy import (
     APPROPRIATION,
     ASSETS,
+    BALANCING_CURRENT,
+    BALANCING_PREVIOUS,
     CAPITAL_COMPARISON,
     CHARTS,
     EQUITY,
@@ -65,7 +73,7 @@ from app.services.ebilanz_taxonomy import (
 )
 from app.services.income_taxes import IncomeTaxConflict, IncomeTaxError
 from app.services.reports import balance_sheet_for_company, income_statement_for_company
-from app.services.tax_ledger_rules import ledger_block
+from app.services.tax_ledger_rules import span_for
 from app.services.tax_profit import ZERO, euro_amount
 from domain.models import (
     Account,
@@ -86,7 +94,10 @@ KIND = DeclarationKind(
 )
 
 SPECIAL_CASES = {
-    "separate_tax_balance": "abweichende Steuerbilanz oder Überleitungsrechnung",
+    "separate_tax_balance": (
+        "abweichende Steuerbilanz, die nicht im Steuerbuch von OpenBuchhaltung steht, oder "
+        "Überleitungsrechnung an das Finanzamt"
+    ),
     "cost_of_sales": "Umsatzkostenverfahren",
     "industry_taxonomy": (
         "Branchentaxonomie (z. B. Banken, Versicherungen, Krankenhäuser, Land- und "
@@ -131,10 +142,10 @@ ASSET_FIELD_LABELS = {
     "write_ups": "Zuschreibungen",
 }
 
-# Erfolgswirksame Abschreibungen auf das Anlagevermögen in der GuV.
+# Erfolgswirksame Abschreibungen auf das Anlagevermögen in der GuV; Sonderabschreibung und Kürzung
+# nach § 7g Abs. 2 EStG sind Unterpositionen der ersten.
 _DEPRECIATION_POSITIONS = (
     "is.netIncome.regular.operatingTC.deprAmort.fixAss",
-    "is.netIncome.regular.operatingTC.otherCost.deductValueEStG7g_2",
     "is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept",
 )
 
@@ -167,11 +178,38 @@ def _euro(amount: Decimal) -> str:
     return f"{german_amount(amount)} €"
 
 
-def e_balance_ledger_problem(
-    session: Session, company_id: int, date_from: date, date_to: date
-) -> str | None:
-    """Sperre für Jahre mit Steuerbuch: Gemeldet würde sonst eine falsche Einheitsbilanz."""
-    return ledger_block(session, company_id, date_from, date_to, subject="Die E-Bilanz")
+def e_balance_ledger_problem(session: Session, item: EBalanceSheet) -> str | None:
+    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch, auch für Testmeldungen (ADR-016)."""
+    stored = item.calculation.get("tax_basis")
+    if stored is None:
+        with_ledger = span_for(session, item.company_id, item.date_from, item.date_to)
+        return f"Gesperrt: {BEFORE_TAX_LEDGER}" if with_ledger else None
+    try:
+        tax = tax_books(session, item.fiscal_year)
+    except IncomeTaxError as exc:
+        return f"Gesperrt: {exc}"
+    if problem := outdated_basis(stored, tax.result if tax else None) or _changed(session, item):
+        return f"Gesperrt: {problem}"
+    return not_released(KIND)
+
+
+def _changed(session: Session, item: EBalanceSheet) -> str | None:
+    """Warum die Fassung nicht mehr zu Buchhaltung und Zuordnung passt (sonst ``None``)."""
+    try:
+        current = compute_e_balance_sheet(
+            session=session,
+            company_id=item.company_id,
+            fiscal_year_id=item.fiscal_year_id,
+            values=item.calculation["inputs"],
+        )
+    except IncomeTaxError as exc:
+        return f"Die Buchhaltung passt nicht mehr zu dieser Fassung: {exc}"
+    if current != item.calculation:
+        return (
+            "Buchhaltung oder Zuordnung haben sich seit dem Festhalten geändert. Bitte die "
+            "Angaben prüfen und neu festhalten."
+        )
+    return None
 
 
 def company_fiscal_year(
@@ -192,10 +230,6 @@ def company_fiscal_year(
             f"Die E-Bilanz ist für Wirtschaftsjahre möglich, die {years} beginnen. Für "
             f"{fiscal_year.label} ist keine Taxonomie eingebunden."
         )
-    if problem := e_balance_ledger_problem(
-        session, company.id, fiscal_year.start_date, fiscal_year.end_date
-    ):
-        raise IncomeTaxError(problem)
     return company, fiscal_year, taxonomy
 
 
@@ -221,9 +255,16 @@ def _move_retained_earnings(rows: list[AssignedAccount]) -> list[AssignedAccount
 
 
 def _reconcile(
-    session: Session, fiscal_year: FiscalYear, statement: Statement, deficit: Decimal
+    session: Session,
+    fiscal_year: FiscalYear,
+    statement: Statement,
+    deficit: Decimal,
+    tax: TaxBooks | None,
 ) -> None:
-    """Gleicht Bilanzsumme und Ergebnis mit den Auswertungen der Buchhaltung ab."""
+    """Gleicht Bilanzsumme und Ergebnis mit den Auswertungen der Buchhaltung ab.
+
+    Mit Steuerbuch kommen dessen Unterschiede zu den Werten der Handelsbilanz hinzu.
+    """
     books = balance_sheet_for_company(
         session=session,
         company_id=fiscal_year.company_id,
@@ -270,6 +311,14 @@ def _reconcile(
         "appropriation": amount_text(appropriation),
         "net_income": amount_text(statement.net_income),
     }
+    books_total = books["total_assets"]
+    if tax is not None:
+        statement.reconciliation |= {
+            "tax_ledger_total": amount_text(tax.assets_difference),
+            "tax_ledger_net_income": amount_text(tax.result.difference),
+        }
+        books_total += tax.assets_difference
+        result = tax.result.net_income
     if not books["is_balanced"]:
         statement.problems.append(
             "Die Bilanz der Buchhaltung geht nicht auf. Bitte die Bilanz unter Auswertungen prüfen."
@@ -280,9 +329,9 @@ def _reconcile(
     if statement.net_income + appropriation != result:
         statement.problems.append(
             f"Der Jahresüberschuss der E-Bilanz ({_euro(statement.net_income)}) passt nicht zum "
-            f"Ergebnis der Buchhaltung ({_euro(result)})."
+            f"Ergebnis der {'Buchhaltung' if tax is None else 'Steuerbilanz'} ({_euro(result)})."
         )
-    expected = books["total_assets"] + deficit
+    expected = books_total + deficit
     expected += sum((Decimal(move["amount"]) for move in moves), ZERO)
     if total != expected or total != statement.totals.get(LIABILITIES, ZERO):
         statement.problems.append(
@@ -292,10 +341,15 @@ def _reconcile(
 
 
 def build_statement(
-    session: Session, fiscal_year: FiscalYear, taxonomy: Taxonomy, mapper: AccountMapper
+    session: Session,
+    fiscal_year: FiscalYear,
+    taxonomy: Taxonomy,
+    mapper: AccountMapper,
+    tax: TaxBooks | None = None,
 ) -> Statement:
     version = taxonomy.version
-    assignment = mapper.assign(account_balances(session, fiscal_year))
+    differences = tax.differences if tax else None
+    assignment = mapper.assign(account_balances(session, fiscal_year, differences))
     rows = assignment.rows
     with_appropriation = any(is_part_of(row.position, APPROPRIATION) for row in rows)
     if with_appropriation:
@@ -310,12 +364,21 @@ def build_statement(
     leaves = [
         (row.position, _signed(version, row.position, row.account.balance)) for row in rows
     ]
+    # Ergebnisverwendung und Eigenkapital bleiben handelsrechtlich; der Unterschied steht allein im
+    # Ausgleichsposten, auch bei Ausweis eines Bilanzgewinns.
+    commercial = statement.net_income
+    if tax is not None and tax.standard == TAX_LAW:
+        commercial -= tax.differences.current_effect
+        leaves += [
+            (BALANCING_PREVIOUS, tax.differences.previous_effect),
+            (BALANCING_CURRENT, tax.differences.current_effect),
+        ]
     if with_appropriation:
-        leaves.append((f"{APPROPRIATION}.netIncome", statement.net_income))
+        leaves.append((f"{APPROPRIATION}.netIncome", commercial))
         result = totals_by_position(leaves, version).get(APPROPRIATION, ZERO)
         leaves.append((f"{EQUITY}.profitLoss", result))
     else:
-        leaves.append((f"{EQUITY}.netIncome", statement.net_income))
+        leaves.append((f"{EQUITY}.netIncome", commercial))
     # Auch ein Ergebnis von null ist ein Wert.
     leaves.append((NET_INCOME, ZERO))
     totals = totals_by_position(leaves, version)
@@ -339,7 +402,7 @@ def build_statement(
             "Das Ergebnis der Vorjahre ist noch nicht vorgetragen. Bitte zuerst den "
             "Jahresabschluss des Vorjahres durchführen."
         )
-    _reconcile(session, fiscal_year, statement, deficit)
+    _reconcile(session, fiscal_year, statement, deficit, tax)
     return statement
 
 
@@ -397,6 +460,7 @@ def _schedule_problems(
     schedule: Mapping[str, AssetRow],
     *,
     earlier_entries: bool,
+    tax: TaxBooks | None = None,
 ) -> list[str]:
     version = statement.taxonomy.version
     problems = []
@@ -409,7 +473,7 @@ def _schedule_problems(
     if earlier_entries:
         for row in mapper.assign(
             row
-            for row in opening_balances(session, fiscal_year)
+            for row in opening_balances(session, fiscal_year, tax.differences if tax else None)
             if not fits_account_type(NET_INCOME, row.account_type)
         ).rows:
             if is_part_of(row.position, FIXED_ASSETS):
@@ -523,7 +587,9 @@ def compute_e_balance_sheet(
 
     mapper = _mapper(session, company, taxonomy, chart, legal_form)
     earlier = has_earlier_entries(session, fiscal_year)
-    statement = build_statement(session, fiscal_year, taxonomy, mapper)
+    tax = tax_books(session, fiscal_year)
+    differences = tax.differences if tax else None
+    statement = build_statement(session, fiscal_year, taxonomy, mapper, tax)
     problems = blocking_problems(statement)
     if not statement.rows and not problems:
         problems.append(f"Für {fiscal_year.label} gibt es keine Buchungen.")
@@ -533,7 +599,7 @@ def compute_e_balance_sheet(
         )
     if earlier:
         booked = equity_movements(
-            session, fiscal_year, mapper, earlier_entries=True, founded=False
+            session, fiscal_year, mapper, earlier_entries=True, founded=False, tax=differences
         ).previous
         if booked != previous:
             problems.append(
@@ -543,7 +609,7 @@ def compute_e_balance_sheet(
     raw_schedule = values.get("asset_schedule")
     if raw_schedule is None:
         schedule = asset_schedule_proposal(
-            session, fiscal_year, mapper, earlier_entries=earlier, founded=founded
+            session, fiscal_year, mapper, earlier_entries=earlier, founded=founded, tax=differences
         )
     else:
         schedule = _parse_schedule(raw_schedule, taxonomy.version)
@@ -553,7 +619,7 @@ def compute_e_balance_sheet(
     )
     if not statement.open_accounts:
         problems += _schedule_problems(
-            session, fiscal_year, mapper, statement, schedule, earlier_entries=earlier
+            session, fiscal_year, mapper, statement, schedule, earlier_entries=earlier, tax=tax
         )
         if comparison_problem:
             problems.append(comparison_problem)
@@ -561,7 +627,7 @@ def compute_e_balance_sheet(
         raise EBalanceBlocked(problems)
 
     version = taxonomy.version
-    return {
+    calculation = {
         "form": KIND.form,
         "taxonomy": version,
         "inputs": {
@@ -591,7 +657,11 @@ def compute_e_balance_sheet(
         ],
         "reconciliation": statement.reconciliation,
         "notes": _schedule_notes(statement, schedule),
+        **(tax.as_json() if tax else {}),
     }
+    if problems := consistency_problems(calculation):
+        raise EBalanceBlocked(problems)
+    return calculation
 
 
 def _previous_period(session: Session, fiscal_year: FiscalYear) -> dict[str, str]:
@@ -665,7 +735,9 @@ def propose_e_balance_sheet(
     versions = e_balance_versions(session, fiscal_year_id)
     latest = versions[0] if versions else None
     last = latest.calculation["inputs"] if latest else _last_inputs(session, company_id)
-    accounts = account_balances(session, fiscal_year)
+    tax = tax_books(session, fiscal_year)
+    differences = tax.differences if tax else None
+    accounts = account_balances(session, fiscal_year, differences)
     if chart:
         parse_chart({"chart": chart})
     chart = (
@@ -698,6 +770,11 @@ def propose_e_balance_sheet(
         "reconciliation": None,
         "values": {},
     }
+    if tax is not None:
+        result |= {
+            **tax.as_json(),
+            "latest_is_outdated": latest is not None and _is_outdated(session, latest, tax),
+        }
     if chart is None:
         result["problems"] = [
             "Der Kontenrahmen ist aus den Konten nicht eindeutig erkennbar. Bitte SKR03 oder "
@@ -706,9 +783,13 @@ def propose_e_balance_sheet(
         return result
 
     mapper = _mapper(session, company, taxonomy, chart, legal_form or "gmbh")
-    statement = build_statement(session, fiscal_year, taxonomy, mapper)
+    statement = build_statement(session, fiscal_year, taxonomy, mapper, tax)
     earlier = has_earlier_entries(session, fiscal_year)
     kept = latest.calculation["inputs"] if latest and not from_books else {}
+    if kept and ("tax_basis" in latest.calculation) != (tax is not None):
+        # Eigenkapital und Anlagen galten für die andere Bilanz.
+        founded = bool(kept["founded"]) if founded is None else founded
+        kept = {}
     basis = {"legal_form": legal_form, "chart": chart, "founded": founded}
     if any(value is not None and value != kept.get(key) for key, value in basis.items()):
         kept = {}
@@ -722,15 +803,15 @@ def propose_e_balance_sheet(
     else:
         founded = bool(founded)
         movements = equity_movements(
-            session, fiscal_year, mapper, earlier_entries=earlier, founded=founded
+            session, fiscal_year, mapper, earlier_entries=earlier, founded=founded, tax=differences
         )
         schedule = asset_schedule_proposal(
-            session, fiscal_year, mapper, earlier_entries=earlier, founded=founded
+            session, fiscal_year, mapper, earlier_entries=earlier, founded=founded, tax=differences
         )
     problems = blocking_problems(statement)
     if not statement.open_accounts:
         problems += _schedule_problems(
-            session, fiscal_year, mapper, statement, schedule, earlier_entries=earlier
+            session, fiscal_year, mapper, statement, schedule, earlier_entries=earlier, tax=tax
         )
         _, comparison_problem = _capital_comparison(
             statement, movements.previous, movements.distributions, movements.contributions
@@ -747,7 +828,7 @@ def propose_e_balance_sheet(
         "asset_schedule": _schedule_json(schedule),
     }
     version = taxonomy.version
-    result["accounts"] = _account_rows(statement, mapper)
+    result["accounts"] = _account_rows(statement, mapper, tax)
     result["problems"] = problems
     result["notes"] = _schedule_notes(statement, schedule)
     result["reconciliation"] = statement.reconciliation
@@ -759,7 +840,15 @@ def propose_e_balance_sheet(
     return result
 
 
-def _account_rows(statement: Statement, mapper: AccountMapper) -> list[dict[str, object]]:
+def _is_outdated(session: Session, item: EBalanceSheet, tax: TaxBooks) -> bool:
+    return bool(
+        outdated_basis(item.calculation.get("tax_basis"), tax.result) or _changed(session, item)
+    )
+
+
+def _account_rows(
+    statement: Statement, mapper: AccountMapper, tax: TaxBooks | None = None
+) -> list[dict[str, object]]:
     version = statement.taxonomy.version
     rows: list[dict[str, object]] = [
         {
@@ -789,6 +878,12 @@ def _account_rows(statement: Statement, mapper: AccountMapper) -> list[dict[str,
         }
         for account, reason in statement.open_accounts
     ]
+    if tax is not None:
+        ledger: dict[int, Decimal] = defaultdict(lambda: ZERO)
+        for item in (*tax.differences.opening, *tax.differences.current):
+            ledger[item.account_id] += item.balance
+        for row in rows:
+            row["tax_ledger"] = amount_text(ledger[row["account_id"]])
     return sorted(rows, key=lambda row: str(row["code"]))
 
 
@@ -1010,9 +1105,7 @@ def save_e_balance_sheet(
 
 def e_balance_filing_problem(session: Session, item: EBalanceSheet) -> str | None:
     """Warum diese Fassung nicht verbindlich übermittelt werden darf (sonst ``None``)."""
-    if problem := e_balance_ledger_problem(
-        session, item.company_id, item.date_from, item.date_to
-    ):
+    if problem := e_balance_ledger_problem(session, item):
         return problem
     versions = e_balance_versions(session, item.fiscal_year_id)
     if versions and versions[0].id != item.id:
@@ -1025,21 +1118,7 @@ def e_balance_filing_problem(session: Session, item: EBalanceSheet) -> str | Non
             f"Das Wirtschaftsjahr {item.period_label} ist noch nicht abgeschlossen. Verbindlich "
             "senden geht erst nach dem Jahresabschluss."
         )
-    try:
-        current = compute_e_balance_sheet(
-            session=session,
-            company_id=item.company_id,
-            fiscal_year_id=item.fiscal_year_id,
-            values=item.calculation["inputs"],
-        )
-    except IncomeTaxError as exc:
-        return f"Die Buchhaltung passt nicht mehr zu dieser Fassung: {exc}"
-    if current != item.calculation:
-        return (
-            "Buchhaltung oder Zuordnung haben sich seit dem Festhalten geändert. Bitte die "
-            "Angaben prüfen und neu festhalten."
-        )
-    return None
+    return _changed(session, item)
 
 
 def serialize_e_balance_sheet(item: EBalanceSheet, *, details: bool = True) -> dict[str, object]:
@@ -1055,6 +1134,11 @@ def serialize_e_balance_sheet(item: EBalanceSheet, *, details: bool = True) -> d
         "taxonomy": item.calculation["taxonomy"],
         "total": item.calculation["values"].get(ASSETS, "0.00"),
         "net_income": item.calculation["values"][NET_INCOME],
+        **(
+            {"accounting_standard": item.calculation["accounting_standard"]}
+            if "accounting_standard" in item.calculation
+            else {}
+        ),
         "created_at": item.created_at.isoformat(),
         "created_by": item.created_by,
     }

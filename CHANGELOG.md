@@ -8,6 +8,27 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### E-Bilanz aus der Steuerbilanz (ADR-016)
+- **Neu:** In Jahren mit Steuerbuch ist die E-Bilanz nicht mehr gesperrt. Gibt es Unterschiede zur Handelsbilanz, meldet sie
+  die Steuerbilanz (Standard „deutsches Steuerrecht“) mit steuerlichen Werten in Bilanz, GuV, Betriebsvermögensvergleich,
+  Kontennachweis und Anlagenspiegel, dazu den Ausgleichsposten aus Vorjahren und laufendem Jahr. Ohne Unterschiede bleibt es
+  bei der Einheitsbilanz.
+- **Neu:** Sonderabschreibung und Kürzung nach § 7g EStG stehen im Anlagenspiegel in eigenen Spalten und müssen zur GuV passen.
+- **Neu:** OpenBuchhaltung stimmt jede Steuerbilanz vor dem Festhalten und vor dem Erzeugen des Datensatzes selbst ab.
+  Unterschiede unter dem Standard „Einheitsbilanz“ werden abgelehnt, weil ERiC sie nicht beanstandet.
+- **Neu:** Ändern sich Hauptbuch, Steuerbuch oder Zuordnung nach dem Festhalten, ist die Fassung veraltet und gesperrt.
+- **Unverändert:** Prüfen mit ERiC und Senden bleiben für Jahre mit Steuerbuch gesperrt, auch als Testfall. Ohne Steuerbuch
+  bleibt der Datensatz gleich.
+- **Behoben:** Der Hinweis zur Abschreibung in GuV und Anlagenspiegel zählte die Kürzung nach § 7g Abs. 2 EStG doppelt.
+
+### Projekt-Webseite auf aktuellem Stand
+- **Geändert:** Die Webseite beschreibt jetzt die Abgabe über ELSTER samt E-Bilanz, Körperschaft- und Gewerbesteuer,
+  Post vom Finanzamt, Steuerbuch, Lohnsteuer nach amtlichem Programmablaufplan, Zahlungsavise, täglichen Bankabruf,
+  Konsolidierung, Firmenwissen und externe MCP-Server. Projektstand und Roadmap sind nachgezogen.
+- **Behoben:** Überholte Aussagen zur Istversteuerung, zur Speicherung der FinTS-PIN und zur Zahl der MCP-Tools und Tests.
+- **Neu:** Aktuelle Aufnahmen der Oberfläche, dazu eine Ansicht der E-Bilanz. Quellcode und README sind wieder verlinkt, da
+  das Repository öffentlich ist.
+
 ### Agenten (ADR-017)
 - **Neu:** Agenten arbeiten Aufträge im Hintergrund ab und liefern Bericht und Vorschläge. Vordefiniert sind Belege, Buchungen,
   Konto; Steueranmeldungen; Lohnzahlungen; Offene Posten und Mahnungen; Monatsabschluss; Buchungsprüfung;
@@ -18,18 +39,10 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   (`flask agents --loop`). Grenze je Lauf: `AGENT_MAX_TOOL_CALLS` (Standard 40).
 - **Migration 0086:** Tabellen `agent`, `agent_run` und `agent_proposal`.
 
-### Projekt-Webseite auf aktuellem Stand
-- **Geändert:** Die Webseite beschreibt jetzt die Abgabe über ELSTER samt E-Bilanz, Körperschaft- und Gewerbesteuer,
-  Post vom Finanzamt, Steuerbuch, Lohnsteuer nach amtlichem Programmablaufplan, Zahlungsavise, täglichen Bankabruf,
-  Konsolidierung, Firmenwissen und externe MCP-Server. Projektstand und Roadmap sind nachgezogen.
-- **Behoben:** Überholte Aussagen zur Istversteuerung, zur Speicherung der FinTS-PIN und zur Zahl der MCP-Tools und Tests.
-- **Neu:** Aktuelle Aufnahmen der Oberfläche, dazu eine Ansicht der E-Bilanz. Quellcode und README sind wieder verlinkt, da
-  das Repository öffentlich ist.
-
 ### Körperschaftsteuer, Gewerbesteuer und Steuerrückstellung aus der Steuerbilanz (ADR-016)
 - **Geändert:** In Jahren mit Steuerbuch rechnen beide Erklärungen und die Schätzung mit dem Jahresergebnis laut
   Steuerbilanz, statt gesperrt zu sein. Ein abweichendes Jahresergebnis wird abgelehnt. Prüfen mit ERiC und Senden bleiben
-  für diese Jahre gesperrt, die E-Bilanz ganz.
+  für diese Jahre gesperrt.
 - **Neu:** Das Eigenkapital laut Steuerbilanz zum Vorjahresende wird berechnet.
 - **Neu:** Kürzt das Steuerbuch Anschaffungskosten nach § 7g Abs. 2 EStG, verlangen beide Erklärungen eine Hinzurechnung in
   mindestens gleicher Höhe. Die Gewerbesteuererklärung hat dafür die Felder `investment_deduction` und

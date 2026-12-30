@@ -6912,8 +6912,11 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Bereitet die E-Bilanz (§ 5b EStG) eines Wirtschaftsjahres vor: Zuordnung aller Konten "
             "(accounts), Abstimmung mit der Buchhaltung, Angaben als Vorschlag (inputs) und alles, "
-            "was dem Festhalten im Weg steht (problems). Nur GmbH, UG, AG und SE; Wirtschaftsjahre "
-            "mit Beginn 2025 oder 2026."
+            "was dem Festhalten im Weg steht (problems). Mit Steuerbuch sind es die Werte der "
+            "Steuerbilanz (accounting_standard AO, balancing_item = Ausgleichsposten, tax_ledger "
+            "je Konto); ohne Unterschiede bleibt es bei der Einheitsbilanz (HAOE). "
+            "latest_is_outdated: neu festhalten. Nur GmbH, UG, AG und SE; Wirtschaftsjahre mit "
+            "Beginn 2025 oder 2026."
         ),
         input_schema={
             "type": "object",
@@ -7059,8 +7062,9 @@ TOOLS: list[ToolSpec] = [
         name="set_tax_ledger_year",
         description=(
             "Schaltet das Steuerbuch (getrennte Handels- und Steuerbilanz) ab einem "
-            "Wirtschaftsjahr samt allen Folgejahren ein oder aus. KSt, GewSt und Schätzung "
-            "rechnen dann mit der Steuerbilanz; ihr Versand und die E-Bilanz sind gesperrt. "
+            "Wirtschaftsjahr samt allen Folgejahren ein oder aus. E-Bilanz, KSt, GewSt und "
+            "Schätzung rechnen dann mit der Steuerbilanz; Prüfen mit ERiC und Senden sind "
+            "gesperrt. "
             "Vorher den Benutzer bestätigen lassen. "
             "Ausschalten geht nur ohne offene Unterschiede."
         ),

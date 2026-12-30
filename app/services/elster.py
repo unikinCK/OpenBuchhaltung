@@ -992,9 +992,7 @@ def e_balance_declaration(session: Session, sheet: EBalanceSheet) -> ElsterDecla
         ),
         build_internal=lambda: build_ebilanz_payload(sheet),
         filing_error=e_balance_filing_problem(session, sheet),
-        blocked=e_balance_ledger_problem(
-            session, sheet.company_id, sheet.date_from, sheet.date_to
-        ),
+        blocked=e_balance_ledger_problem(session, sheet),
         with_hints=True,
         correction_note=EBILANZ_CORRECTION_NOTE,
     )
