@@ -204,7 +204,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
-- Offene Punkte:
+- Offene Punkte (Abgleich mit dem Angebot von Mein ELSTER und Reihenfolge:
+  `docs/review/elster-portal-bestandsaufnahme-2026-12-30.md`):
   - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden, sobald freigegeben.
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.

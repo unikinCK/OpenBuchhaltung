@@ -15,6 +15,9 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   und gilt in Oberfläche, REST und MCP.
 - **Geändert:** Die Voraussetzungen auf der Seite „Steuerkonto“, in README und ADR-011 nennen die Login-Option. Der
   bisher offene Punkt „Echtbetrieb mit Zertifikatsdatei“ ist geklärt.
+- **Neu:** `docs/review/elster-portal-bestandsaufnahme-2026-12-30.md` beschreibt, was Mein ELSTER einem Unternehmen
+  bietet (Formulare, Postfach, Vollmachten, Login-Optionen, Hilfe), was OpenBuchhaltung davon abdeckt und was als
+  Nächstes sinnvoll ist.
 
 ### Stornodatum und Zahlen mit Komma in der Oberfläche
 - **Geändert:** Neben „Stornieren“ steht auf der Buchungsseite jetzt das Stornodatum und lässt sich ändern. Vorgeschlagen ist
