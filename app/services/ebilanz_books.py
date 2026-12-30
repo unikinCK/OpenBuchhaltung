@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -12,8 +12,17 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.services.annual_declaration import amount_text, german_amount
+from app.services.asset_tax_rules import (
+    asset_tax_valuations,
+    disposal_gaps,
+    movements_by_year,
+    signed_amount,
+    tax_disposal_date,
+)
 from app.services.ebilanz_taxonomy import (
     APPROPRIATION,
+    BALANCING_CURRENT,
+    BALANCING_PREVIOUS,
     CHARTS,
     EQUITY,
     FIXED_ASSETS,
@@ -34,12 +43,14 @@ from app.services.reports import (
 from app.services.tax_profit import ZERO
 from domain.models import (
     Account,
+    AssetTaxValuation,
     EBalanceAccountPosition,
     FiscalYear,
     FixedAsset,
     JournalEntry,
     JournalEntryLine,
 )
+from domain.services.depreciation import SAMMELPOSTEN, SAMMELPOSTEN_YEARS
 
 BALANCE_TYPES = frozenset({"asset", "liability", "equity"})
 RETAINED_EARNINGS = "bs.eqLiab.equity.retainedEarnings"
@@ -50,6 +61,8 @@ COMPUTED_POSITIONS = frozenset(
         "bs.eqLiab.equity.profitLoss",
         "bs.eqLiab.equity.deficitNotCoveredByCapital",
         f"{APPROPRIATION}.netIncome",
+        BALANCING_PREVIOUS,
+        BALANCING_CURRENT,
     }
 )
 # Die Unterposition für GmbH-Gesellschafter gilt auch für die UG, nicht aber für AG und SE.
@@ -74,6 +87,23 @@ class AccountBalance:
     def title(self) -> str:
         side = "Soll" if self.balance > 0 else "Haben"
         return f"Konto {self.code} {self.name} ({side} {german_amount(abs(self.balance))} €)"
+
+
+@dataclass(frozen=True, slots=True)
+class TaxDifferences:
+    """Unterschiede der Steuerbilanz zur Handelsbilanz laut Steuerbuch (ADR-016)."""
+
+    # Bilanzkonten zum Ende des Vorjahres; der Eröffnungsunterschied zählt dazu.
+    opening: tuple[AccountBalance, ...]
+    # Bewegung des Wirtschaftsjahres auf Bilanz- und Erfolgskonten.
+    current: tuple[AccountBalance, ...]
+    # Steuerlicher Ausgleichsposten: letzter Stichtag und laufendes Jahr.
+    previous_effect: Decimal
+    current_effect: Decimal
+
+    @property
+    def exist(self) -> bool:
+        return bool(self.opening or self.current)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,8 +132,27 @@ def selectable_positions(version: str) -> list[Position]:
     ]
 
 
-def account_balances(session: Session, fiscal_year: FiscalYear) -> list[AccountBalance]:
-    """Bilanzkonten zum Stichtag und Erfolgskonten des Wirtschaftsjahres, ohne Nullsalden."""
+def _with_differences(
+    balances: Iterable[AccountBalance], *differences: Iterable[AccountBalance]
+) -> list[AccountBalance]:
+    """Salden des Hauptbuchs zuzüglich Steuerbuch, auch für Konten, die nur dort vorkommen."""
+    result = {row.account_id: row for row in balances}
+    for rows in differences:
+        for row in rows:
+            known = result.get(row.account_id)
+            result[row.account_id] = (
+                replace(known, balance=known.balance + row.balance) if known else row
+            )
+    return [row for row in result.values() if row.balance != 0]
+
+
+def account_balances(
+    session: Session, fiscal_year: FiscalYear, tax: TaxDifferences | None = None
+) -> list[AccountBalance]:
+    """Bilanzkonten zum Stichtag und Erfolgskonten des Wirtschaftsjahres, ohne Nullsalden.
+
+    Mit ``tax`` sind es die Salden der Steuerbilanz.
+    """
     company_id = fiscal_year.company_id
     conditions, _ = balance_sheet_conditions(
         session=session,
@@ -138,6 +187,8 @@ def account_balances(session: Session, fiscal_year: FiscalYear) -> list[AccountB
         )
         for row in rows
     ]
+    if tax is not None:
+        balances = _with_differences(balances, tax.opening, tax.current)
     return sorted((row for row in balances if row.balance != 0), key=lambda row: row.code)
 
 
@@ -282,7 +333,9 @@ def has_earlier_entries(session: Session, fiscal_year: FiscalYear) -> bool:
     )
 
 
-def opening_balances(session: Session, fiscal_year: FiscalYear) -> list[AccountBalance]:
+def opening_balances(
+    session: Session, fiscal_year: FiscalYear, tax: TaxDifferences | None = None
+) -> list[AccountBalance]:
     """Salden zum Ende des Vorjahres, einschließlich des Ergebnisvortrags."""
     rows = account_balance_rows(
         session,
@@ -301,6 +354,8 @@ def opening_balances(session: Session, fiscal_year: FiscalYear) -> list[AccountB
         )
         for row in rows
     ]
+    if tax is not None:
+        return _with_differences(balances, tax.opening)
     return [row for row in balances if row.balance != 0]
 
 
@@ -377,12 +432,13 @@ def equity_movements(
     *,
     earlier_entries: bool,
     founded: bool,
+    tax: TaxDifferences | None = None,
 ) -> EquityMovements:
     """Vorschlag für den Betriebsvermögensvergleich.
 
     Ohne Buchungen vor dem Wirtschaftsjahr gelten die Buchungen des ersten Tages als
     Eröffnungsbilanz, außer im Gründungsjahr. Umbuchungen innerhalb des Eigenkapitals heben sich
-    je Buchung auf.
+    je Buchung auf. Mit Steuerbuch zählt der Ausgleichsposten zum Eigenkapital des Vorjahres.
     """
     accounts = all_accounts(session, fiscal_year.company_id)
     equity = accounts_under(mapper, accounts, (EQUITY, APPROPRIATION))
@@ -406,6 +462,8 @@ def equity_movements(
             distributions -= change
         else:
             contributions += change
+    if tax is not None:
+        previous += tax.previous_effect
     return EquityMovements(previous, distributions, contributions)
 
 
@@ -501,6 +559,72 @@ def _register_row(asset: FixedAsset, fiscal_year: FiscalYear) -> AssetRow | None
     return row
 
 
+def _tax_register_row(valuation: AssetTaxValuation, fiscal_year: FiscalYear) -> AssetRow | None:
+    """Entwicklung eines Guts mit eigenen steuerlichen Werten, aus den gebuchten Bewegungen."""
+    asset, year = valuation.fixed_asset, fiscal_year.start_date.year
+    gaps = [(left.year, back.year) for left, back in disposal_gaps(valuation)]
+    disposed = tax_disposal_date(valuation)
+    last_year = disposed.year if disposed else None
+    if valuation.method == SAMMELPOSTEN and asset.disposal_date is not None:
+        # Der Sammelposten läuft steuerlich weiter; das Gut verlässt ihn erst mit dem letzten Jahr.
+        last_year = max(
+            valuation.acquisition_date.year + SAMMELPOSTEN_YEARS - 1, asset.disposal_date.year
+        )
+    if asset.acquisition_date > fiscal_year.end_date:
+        return None
+    if any(left < year < back for left, back in gaps):
+        return None
+    if last_year is not None and year > last_year:
+        return None
+
+    row = AssetRow()
+    for booked_year, movements in movements_by_year(valuation).items():
+        for item in movements:
+            if booked_year > year or item.kind in ("disposal", "disposal_reversal"):
+                continue
+            if booked_year < year:
+                row.depreciation_start += signed_amount(item.kind, item.amount)
+            else:
+                name = _MOVEMENT_FIELDS[item.kind]
+                setattr(row, name, getattr(row, name) + item.amount)
+    if asset.acquisition_date >= fiscal_year.start_date:
+        row.cost_additions = asset.acquisition_cost
+    elif any(back == year for _, back in gaps):
+        # Der Storno eines Abgangs aus einem Vorjahr bringt den damaligen Buchwert zurück.
+        row.cost_additions = asset.acquisition_cost - row.depreciation_start
+        row.depreciation_start = ZERO
+    else:
+        row.cost_start = asset.acquisition_cost
+    if year == last_year or any(left == year for left, _ in gaps):
+        row.cost_disposals = row.cost_end
+        row.depreciation_disposals = row.depreciation_end - row.write_ups
+    return row
+
+
+_MOVEMENT_FIELDS = {
+    "planned": "depreciation_regular",
+    "special": "depreciation_special",
+    "cost_reduction": "deduction_7g",
+    "extraordinary": "depreciation_extraordinary",
+    "lower_value": "depreciation_extraordinary",
+    "write_up": "write_ups",
+}
+
+
+def _add_tax_differences(
+    result: dict[str, AssetRow], asset_positions: Mapping[int, str], tax: TaxDifferences
+) -> None:
+    """Von Hand erfasste Unterschiede auf Konten ohne Anlagenbuchhaltung, als Vorschlag."""
+    for rows, lower, higher in (
+        (tax.opening, "depreciation_start", "cost_start"),
+        (tax.current, "depreciation_extraordinary", "write_ups"),
+    ):
+        for item in rows:
+            if position := asset_positions.get(item.account_id):
+                row, name = result[position], lower if item.balance < 0 else higher
+                setattr(row, name, getattr(row, name) + abs(item.balance))
+
+
 def asset_schedule_proposal(
     session: Session,
     fiscal_year: FiscalYear,
@@ -508,19 +632,35 @@ def asset_schedule_proposal(
     *,
     earlier_entries: bool,
     founded: bool,
+    tax: TaxDifferences | None = None,
 ) -> dict[str, AssetRow]:
-    """Anlagenspiegel aus der Anlagenbuchhaltung, sonst aus den Bewegungen des Kontos."""
+    """Anlagenspiegel aus der Anlagenbuchhaltung, sonst aus den Bewegungen des Kontos.
+
+    Mit ``tax`` gelten für Güter mit steuerlicher Bewertung deren Werte.
+    """
     accounts = {row.account_id: row for row in all_accounts(session, fiscal_year.company_id)}
     asset_positions = accounts_under(mapper, accounts.values(), (FIXED_ASSETS,))
     result: dict[str, AssetRow] = defaultdict(AssetRow)
     registered: set[int] = set()
+    valuations = {}
+    if tax is not None:
+        valuations = {
+            item.fixed_asset_id: item
+            for item in asset_tax_valuations(session, fiscal_year.company_id)
+            if item.acquisition_date <= fiscal_year.end_date
+        }
     for asset in session.scalars(
         select(FixedAsset).where(
             FixedAsset.company_id == fiscal_year.company_id, FixedAsset.status != "cancelled"
         )
     ):
         position = asset_positions.get(asset.asset_account_id)
-        row = _register_row(asset, fiscal_year)
+        valuation = valuations.get(asset.id)
+        row = (
+            _tax_register_row(valuation, fiscal_year)
+            if valuation is not None
+            else _register_row(asset, fiscal_year)
+        )
         if position is None or row is None:
             continue
         registered.add(asset.asset_account_id)
@@ -539,6 +679,10 @@ def asset_schedule_proposal(
         else:
             row.cost_additions += line.debit
             row.cost_disposals += line.credit
+    if tax is not None:
+        _add_tax_differences(
+            result, {key: asset_positions[key] for key in others}, tax
+        )
     order = {name: index for index, name in enumerate(positions(mapper.version))}
     return {name: result[name] for name in sorted(result, key=order.__getitem__)}
 

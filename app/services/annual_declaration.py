@@ -296,7 +296,11 @@ BEFORE_TAX_LEDGER = (
 
 def outdated_problem(item: IncomeTaxReturn, basis: TaxResult | None) -> str | None:
     """Warum die Fassung nicht mehr zu Hauptbuch und Steuerbuch passt (sonst ``None``)."""
-    stored = _stored_basis(item)
+    return outdated_basis(_stored_basis(item), basis)
+
+
+def outdated_basis(stored: Mapping[str, str] | None, basis: TaxResult | None) -> str | None:
+    """Vergleicht die festgehaltene Grundlage mit dem heutigen Ergebnis der Steuerbilanz."""
     if basis is None and stored is None:
         return None
     if stored is None:
@@ -327,7 +331,11 @@ def ledger_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKin
         return f"Gesperrt: {exc}"
     if problem := outdated_problem(item, basis):
         return f"Gesperrt: {problem}"
-    # Fällt mit dem Festschreiben des Steuerbuchs (Phase 11, PR 9).
+    return not_released(kind)
+
+
+def not_released(kind: DeclarationKind) -> str:
+    """Fällt mit dem Festschreiben des Steuerbuchs (Phase 11, PR 9)."""
     return (
         f"Gesperrt: Die {kind.name} ist mit den Werten der Steuerbilanz berechnet. Prüfen mit "
         "ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben, weil sich das "

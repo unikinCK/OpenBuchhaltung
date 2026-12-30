@@ -35,7 +35,14 @@
   {% if proposal %}
     <section class="card">
       <h2>Grundlagen</h2>
-      <p>Für GmbH, UG, AG und SE mit einer Einheitsbilanz, also ohne abweichende Steuerbilanz. Bilanz, Gewinn- und Verlustrechnung, Kontennachweis und Anlagenspiegel kommen aus der Buchhaltung.</p>
+      <p>Für GmbH, UG, AG und SE. Bilanz, Gewinn- und Verlustrechnung, Kontennachweis und Anlagenspiegel kommen aus der Buchhaltung.</p>
+      {% if proposal.accounting_standard == "AO" %}
+        <p class="callout">Das Steuerbuch enthält Unterschiede zur Handelsbilanz. Gemeldet wird deshalb die Steuerbilanz (Standard „deutsches Steuerrecht“) mit steuerlichen Werten und einem Ausgleichsposten von {{ proposal.balancing_item.closing | betrag }} €. Woher er kommt, zeigt die <a href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Überleitungsrechnung</a>.</p>
+      {% elif proposal.accounting_standard %}
+        <p class="callout">Das Steuerbuch enthält für dieses Jahr keine Unterschiede. Gemeldet wird die Einheitsbilanz: Handels- und Steuerbilanz sind gleich.</p>
+      {% else %}
+        <p>Handels- und Steuerbilanz sind gleich (Einheitsbilanz). Weicht die Steuerbilanz ab, erfassen Sie die Unterschiede zuerst unter <a href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Steuerbilanz</a>.</p>
+      {% endif %}
       <form method="get" action="{{ url_for('main.e_balance_page') }}">
         <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
         <input type="hidden" name="basis" value="1" />
@@ -69,6 +76,8 @@
     {% if versions %}
       <section class="card" id="fassungen">
         <h2>Festgehaltene Fassungen</h2>
+        {% if proposal.latest_is_outdated %}<p class="callout callout-warning">Hauptbuch, Steuerbuch oder Zuordnung passen nicht mehr zur neuesten Fassung. Bitte die Angaben prüfen und neu festhalten.</p>{% endif %}
+        {% if proposal.tax_basis %}<p class="muted">Prüfen mit ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben.</p>{% endif %}
         <table data-no-sort>
           <thead><tr><th>Fassung</th><th class="num">Bilanzsumme</th><th class="num">Jahresergebnis</th><th>Festgehalten</th><th>Aktion</th></tr></thead>
           <tbody>
@@ -101,7 +110,7 @@
         <p><span class="badge badge-danger">noch nicht vollständig</span> Das steht dem Festhalten im Weg:</p>
         <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
       {% else %}
-        <p><span class="badge badge-success">stimmt überein</span> Alle Konten sind zugeordnet. Bilanzsumme und Ergebnis passen auf den Cent zur Buchhaltung.</p>
+        <p><span class="badge badge-success">stimmt überein</span> Alle Konten sind zugeordnet. Bilanzsumme und Ergebnis passen auf den Cent zur {{ "Steuerbilanz" if proposal.tax_basis else "Buchhaltung" }}.</p>
       {% endif %}
       {% for note in notes %}<p class="callout">{{ note }}</p>{% endfor %}
     </section>
@@ -150,13 +159,14 @@
           <button type="submit" class="secondary">Zuordnung speichern</button>
         </form>
         <table style="margin-top:1rem;">
-          <thead><tr><th>Konto</th><th>Bezeichnung</th><th class="num">Saldo in Euro</th><th>Position der E-Bilanz</th></tr></thead>
+          <thead><tr><th>Konto</th><th>Bezeichnung</th><th class="num">Saldo in Euro</th>{% if proposal.tax_basis %}<th class="num">davon Steuerbuch</th>{% endif %}<th>Position der E-Bilanz</th></tr></thead>
           <tbody>
             {% for row in open_accounts + (proposal.accounts | selectattr("position") | list) %}
               <tr>
                 <td><a href="{{ url_for('main.e_balance_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, chart=values.chart, legal_form=values.legal_form or none, account_id=row.account_id, _anchor='konten') }}" title="Zuordnung ändern">{{ row.code }}</a></td>
                 <td>{{ row.name }}</td>
                 <td class="num">{{ row.balance | replace("-", "") | betrag }} {{ "H" if row.balance.startswith("-") else "S" }}</td>
+                {% if proposal.tax_basis %}<td class="num">{% if row.tax_ledger | float %}{{ row.tax_ledger | replace("-", "") | betrag }} {{ "H" if row.tax_ledger.startswith("-") else "S" }}{% endif %}</td>{% endif %}
                 <td>{% if row.position %}{{ row.position_label }}{% if row.custom %} <span class="badge">eigene Zuordnung</span>{% endif %}{% else %}<span class="badge badge-danger">fehlt</span> {{ row.reason }}{% endif %}</td>
               </tr>
             {% endfor %}
@@ -187,11 +197,11 @@
           {% if proposal.inputs_from_version %}
             <p>Diese Angaben und der Anlagenspiegel stammen aus Fassung {{ proposal.inputs_from_version }}. <a href="{{ url_for('main.e_balance_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, from_books=1) }}">Neu aus der Buchhaltung vorschlagen</a></p>
           {% else %}
-            <p>Vorgeschlagen aus den Buchungen auf Eigenkapitalkonten. Eigenkapital am Jahresende minus Vorjahr plus Ausschüttungen minus Einlagen muss das Jahresergebnis ergeben.</p>
+            <p>Vorgeschlagen aus den Buchungen auf Eigenkapitalkonten{% if proposal.tax_basis %} und dem Ausgleichsposten aus Vorjahren{% endif %}. Eigenkapital am Jahresende minus Vorjahr plus Ausschüttungen minus Einlagen muss das Jahresergebnis ergeben.</p>
           {% endif %}
           <div class="form-grid">
             {% for key, label, hint in [
-              ("previous_equity", "Eigenkapital am Ende des Vorjahres", "Laut Vorjahresbilanz, mit Minus bei Überschuldung"),
+              ("previous_equity", "Eigenkapital am Ende des Vorjahres", "Laut Steuerbilanz des Vorjahres, mit Minus bei Überschuldung" if proposal.tax_basis else "Laut Vorjahresbilanz, mit Minus bei Überschuldung"),
               ("distributions", "Ausschüttungen in diesem Jahr", "Brutto, 0 wenn es keine gab"),
               ("contributions", "Einlagen in diesem Jahr", "Auch Kapitalerhöhungen, 0 wenn es keine gab"),
             ] %}
@@ -206,7 +216,7 @@
 
         <details class="card" id="anlagenspiegel">
           <summary>Anlagenspiegel <span class="summary-hint">{{ values.asset_schedule | length or "keine" }} Position{{ "" if values.asset_schedule | length == 1 else "en" }}</span></summary>
-          <p>Vorgeschlagen aus der Anlagenbuchhaltung, sonst aus den Bewegungen der Konten. Ohne Anlagenbuchhaltung sind meist nur Buchwerte bekannt; tragen Sie dann Anschaffungskosten und Abschreibungen bis Jahresbeginn nach.</p>
+          <p>Vorgeschlagen aus der Anlagenbuchhaltung{% if proposal.tax_basis %} mit den steuerlichen Werten{% endif %}, sonst aus den Bewegungen der Konten. Ohne Anlagenbuchhaltung sind meist nur Buchwerte bekannt; tragen Sie dann Anschaffungskosten und Abschreibungen bis Jahresbeginn nach.</p>
           {% for item in values.asset_schedule + [{}] %}
             {% set number = loop.index %}
             <fieldset>
