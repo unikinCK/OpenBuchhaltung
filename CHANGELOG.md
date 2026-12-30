@@ -8,6 +8,31 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Steuerbuch festschreiben und Checkliste zum Jahresabschluss (ADR-016)
+- **Neu:** Ein Administrator schreibt das Steuerbuch eines abgeschlossenen Wirtschaftsjahres fest. Jeder Satz und das ganze
+  Jahr bekommen ein Siegel; Überleitungsrechnung, Steuerbilanz und Verzeichnis landen als PDF bei den Belegen. Danach lassen
+  sich Sätze nur noch stornieren (Steuern & Berichte → „Jahresabschluss“, REST `/tax-ledger/close`, MCP
+  `close_tax_ledger_year`).
+- **Neu:** Wieder öffnen geht mit Begründung, solange für das Jahr nichts verbindlich abgegeben ist. Die Siegel bleiben. Das
+  abgeschlossene Wirtschaftsjahr im Hauptbuch öffnet sich dadurch nicht.
+- **Neu:** Checkliste mit acht Schritten vom Buchen bis zur Offenlegung (REST `/year-end-checklist`, MCP
+  `get_year_end_checklist`), auch für Gesellschaften ohne Steuerbuch.
+- **Geändert:** E-Bilanz, Körperschaft- und Gewerbesteuer lassen sich in Jahren mit Steuerbuch jetzt prüfen und senden, aber
+  nur, wenn das Steuerbuch festgeschrieben, jedes Siegel unversehrt und die Fassung aus genau diesem Stand gerechnet ist. Der
+  Server prüft das für alle drei gleich. Hinweise, Bestätigungen und die Grenzen von ERiC (Körperschaft- und Gewerbesteuer
+  nur bis 2025) bleiben.
+- **Geändert:** Über REST und MCP brauchen E-Bilanz, Körperschaft- und Gewerbesteuer für `environment=production` jetzt
+  `confirmed: true`, auch beim Wiederholen eines gescheiterten Versuchs. Ohne Bestätigung lehnt der Server ab.
+- **Geändert:** Stammdaten eines Anlageguts lassen sich nicht mehr so ändern, dass ein festgeschriebenes Steuerjahr nicht mehr
+  dazu passt.
+- **Neu:** Die Integritätsprüfung erkennt geänderte, fehlende und untergeschobene Sätze; die Datenbank lehnt Änderungen an
+  festgeschriebenen Sätzen ab. Der Prüferexport enthält die Festschreibungen (`tax_ledger_closings`).
+- **Behoben:** Mit Unterschieden im Steuerbuch hätte das Senden von Körperschaft- und Gewerbesteuer immer ein geändertes
+  Jahresergebnis gemeldet.
+- **Behoben:** Auf PostgreSQL konnten sich zwei gleichzeitige Vorgänge desselben Mandanten beim Schreiben des Audit-Logs
+  gegenseitig blockieren; einer brach dann ab.
+- **Migration:** `20261230_0087`.
+
 ### E-Bilanz aus der Steuerbilanz (ADR-016)
 - **Neu:** In Jahren mit Steuerbuch ist die E-Bilanz nicht mehr gesperrt. Gibt es Unterschiede zur Handelsbilanz, meldet sie
   die Steuerbilanz (Standard „deutsches Steuerrecht“) mit steuerlichen Werten in Bilanz, GuV, Betriebsvermögensvergleich,

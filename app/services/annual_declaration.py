@@ -30,6 +30,7 @@ from app.services.income_taxes import (
     store_income_tax_return,
 )
 from app.services.tax_ledger_rules import span_for
+from app.services.tax_ledger_seal import active_closing, release_problem
 from app.services.tax_profit import ZERO, euro_amount
 from app.services.tax_result import TaxResult
 from domain.models import Company, FiscalYear, IncomeTaxReturn
@@ -193,6 +194,7 @@ def latest_declaration(
 
 
 def proposal_header(
+    session: Session,
     company: Company,
     period: IncomeTaxPeriod,
     booked: str,
@@ -212,6 +214,12 @@ def proposal_header(
         "latest_status": latest.status if latest else None,
         "legal_forms": LEGAL_FORMS,
         **tax_basis_json(basis),
+        # Ohne festgeschriebenes Steuerbuch sind Prüfen und Senden gesperrt.
+        **(
+            {"tax_ledger_closed": active_closing(session, period.fiscal_year_id) is not None}
+            if basis is not None
+            else {}
+        ),
         **(
             {"latest_is_outdated": outdated_problem(latest, basis) is not None}
             if basis is not None and latest is not None
@@ -319,7 +327,10 @@ def _stored_basis(item: IncomeTaxReturn) -> Mapping[str, str] | None:
 
 
 def ledger_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKind) -> str | None:
-    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch, auch für Testmeldungen (ADR-016)."""
+    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch, auch für Testmeldungen (ADR-016).
+
+    Frei ist nur, was zum festgeschriebenen Stand passt.
+    """
     if declared_inputs(item, kind) is None:
         return None  # Den Grund nennt schon der Bau des Datensatzes.
     if _stored_basis(item) is None:
@@ -331,16 +342,7 @@ def ledger_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKin
         return f"Gesperrt: {exc}"
     if problem := outdated_problem(item, basis):
         return f"Gesperrt: {problem}"
-    return not_released(kind)
-
-
-def not_released(kind: DeclarationKind) -> str:
-    """Fällt mit dem Festschreiben des Steuerbuchs (Phase 11, PR 9)."""
-    return (
-        f"Gesperrt: Die {kind.name} ist mit den Werten der Steuerbilanz berechnet. Prüfen mit "
-        "ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben, weil sich das "
-        "Steuerbuch noch nicht festschreiben lässt."
-    )
+    return release_problem(session, item.fiscal_year_id, basis.fingerprint)
 
 
 def period_of(item: IncomeTaxReturn) -> IncomeTaxPeriod:
@@ -369,6 +371,8 @@ def filing_problem(session: Session, item: IncomeTaxReturn, kind: DeclarationKin
         return f"Für {year} ist schon eine {kind.name} abgegeben."
     if problem := several_fiscal_years(session, item.company_id, year, kind):
         return problem
+    if _stored_basis(item) is not None:
+        return None  # Die Prüfsumme deckt das Ergebnis beider Bilanzen ab.
     booked = booked_net_income(session, item.company_id, year, item.fiscal_year_id)
     if booked != item.calculation["declaration"]["booked_net_income"]:
         return (

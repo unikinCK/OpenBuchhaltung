@@ -111,13 +111,21 @@ Regeln, etwa wer mobil erfassen darf, ergaenzt der Betreiber.
 - Storno-/Gegenbuchungsprozess
 - Verbot direkter Aenderung festgeschriebener Buchungen
 - Dokumentation von Korrekturgruenden
+- Steuerbuch (ADR-016): Festschreiben je Wirtschaftsjahr durch Administratoren nach dem Jahresabschluss, Siegel je Satz
+  und je Jahr, Korrektur nur per Storno und Neuanlage
+- Wiederoeffnen des Steuerbuchs: Begruendung, Verantwortlicher, nur vor verbindlicher Abgabe; Vier-Augen-Regel
+  organisatorisch festlegen
 
 ## 7. Perioden und Jahresabschluss
 
 - Einrichtung von Geschaeftsjahren und Perioden
 - Periodensperren
 - Entsperrprozess und Genehmigung
-- Jahresabschlussprozess
+- Jahresabschlussprozess in der Reihenfolge der Checkliste (Steuern & Berichte, „Jahresabschluss“): Buchungen und AfA,
+  steuerliche Werte, steuerliches Ergebnis, Steuerrueckstellung, Handelsbilanz und Abschluss, Steuerbuch festschreiben,
+  Steuermeldungen, Offenlegung nur der Handelsbilanz
+- Ablage von Ueberleitungsrechnung, Steuerbilanz und Verzeichnis als Belege beim Festschreiben
+- Freigabe zum Senden: wer prueft E-Bilanz, KSt und GewSt und wer bestaetigt die Uebermittlung
 - Ergebnisvortrag
 - Umgang mit Nachbuchungen
 - Abstimmung mit Steuerberater/Wirtschaftspruefer

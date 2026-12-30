@@ -733,6 +733,9 @@ def test_rest_prepares_saves_checks_and_sends(app, db, tmp_path: Path) -> None:
     close_fiscal_year(session=db, fiscal_year_id=books.fiscal_year.id, changed_by="pytest")
     checked = client.post("/api/v1/elster/ebilanz/preflight", json=send)
     assert checked.status_code == 200, checked.get_json()
+    refused = client.post("/api/v1/elster/ebilanz/submit", json=send)
+    assert refused.status_code == 422 and "confirmed=true" in refused.get_json()["error"]
+    send["confirmed"] = True
     sent = client.post("/api/v1/elster/ebilanz/submit", json=send)
     assert sent.status_code == 201
     assert sent.get_json()["e_balance_sheet_id"] == item["id"]

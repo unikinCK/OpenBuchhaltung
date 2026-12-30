@@ -1136,8 +1136,8 @@ def test_partner_api_is_tenant_scoped_and_read_only_for_pruefer(tmp_path: Path) 
 
 
 def _trigger_names(engine) -> set[str]:
-    # Nur die Trigger, die es schon vor dem Nebenbuch gab: Spätere Migrationen wie das
-    # Kassenbuch bringen eigene Trigger samt Tabellen mit, die der Rücklauf mit abbaut.
+    # Nur die Trigger, die es schon vor dem Nebenbuch gab: Spätere Migrationen wie Kassen- und
+    # Steuerbuch bringen eigene Trigger samt Tabellen mit, die der Rücklauf mit abbaut.
     with engine.connect() as connection:
         return {
             row[0]
@@ -1145,7 +1145,8 @@ def _trigger_names(engine) -> set[str]:
                 text(
                     "SELECT name FROM sqlite_master WHERE type='trigger' "
                     "AND name NOT LIKE 'obk_sales_invoice%' "
-                    "AND tbl_name NOT LIKE 'cash\\_%' ESCAPE '\\'"
+                    "AND tbl_name NOT LIKE 'cash\\_%' ESCAPE '\\' "
+                    "AND tbl_name NOT LIKE 'tax\\_%' ESCAPE '\\'"
                 )
             )
         }

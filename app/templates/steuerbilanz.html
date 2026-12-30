@@ -50,10 +50,16 @@
         <select id="fiscal_year_id" name="fiscal_year_id" data-autosubmit style="width:auto;">
           {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
         </select>
+        {% if report.closing %}<span class="badge badge-success">festgeschrieben</span>{% endif %}
         {% if report.enabled %}<span class="badge badge-info">Steuerbuch ab {{ report.first_year_label }}</span>{% else %}<span class="badge">ohne Steuerbuch</span>{% endif %}
       </form>
       {% if report.enabled %}
-        <p class="callout callout-warning">E-Bilanz, Körperschaftsteuer, Gewerbesteuer und Steuerschätzung rechnen in Jahren mit Steuerbuch mit der Steuerbilanz. Prüfen mit ERiC und Senden sind für diese Jahre noch gesperrt.</p>
+        {% set year_end = url_for('main.year_end_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, _anchor='steuerbuch') %}
+        {% if report.closing %}
+          <p class="callout">Festgeschrieben am {{ report.closing.closed_at | datum_zeit }} von {{ report.closing.closed_by }}. Korrigieren geht nur nach dem Wiederöffnen unter <a href="{{ year_end }}">Jahresabschluss</a>, und nur vor der verbindlichen Abgabe.</p>
+        {% else %}
+          <p class="callout callout-warning">E-Bilanz, Körperschaftsteuer, Gewerbesteuer und Steuerschätzung rechnen mit der Steuerbilanz. Prüfen mit ERiC und Senden gehen erst, wenn das Steuerbuch {{ report.period_label }} unter <a href="{{ year_end }}">Jahresabschluss</a> festgeschrieben ist.</p>
+        {% endif %}
         <p><a href="{{ url_for('main.asset_tax_register_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Verzeichnis der steuerlichen Werte je Anlagegut</a></p>
         {% if not report.blocking %}
         <p>
@@ -77,7 +83,7 @@
         <form method="post" action="{{ url_for('main.set_tax_ledger_year_action') }}">
           {{ scope_fields() }}
           <input type="hidden" name="enabled" value="1" />
-          <p><label class="check"><input type="checkbox" name="confirmed" value="1" required /> Ab {{ report.period_label }} gilt für E-Bilanz, Körperschaftsteuer und Gewerbesteuer die Steuerbilanz. Prüfen mit ERiC und Senden sollen ab dann gesperrt sein, bis OpenBuchhaltung sie dafür freigibt.</label></p>
+          <p><label class="check"><input type="checkbox" name="confirmed" value="1" required /> Ab {{ report.period_label }} gilt für E-Bilanz, Körperschaftsteuer und Gewerbesteuer die Steuerbilanz. Prüfen mit ERiC und Senden gehen ab dann erst, wenn das Steuerbuch des Jahres festgeschrieben ist.</label></p>
           <button type="submit">Ab {{ report.period_label }} einschalten</button>
         </form>
       </section>
@@ -145,7 +151,7 @@
         {% if report.adjustments %}
           <div class="table-scroll">
             <table class="data" data-no-sort>
-              <thead><tr><th>Sachverhalt</th><th>Konto</th><th class="num">Soll</th><th class="num">Haben</th>{% if can_write %}<th>Aktion</th>{% endif %}</tr></thead>
+              <thead><tr><th>Sachverhalt</th><th>Konto</th><th class="num">Soll</th><th class="num">Haben</th>{% if can_edit %}<th>Aktion</th>{% endif %}</tr></thead>
               <tbody>
                 {% for item in report.adjustments %}
                   {% set opening = item.opening_balancing_item %}
@@ -157,18 +163,29 @@
                           <strong>{{ item.description }}</strong><br />
                           <span class="muted small">{{ item.kind_label }} · {{ item.legal_basis }}</span><br />
                           <span class="small">{{ item.reason }}</span>
+                          {% if item.is_sealed or item.reversal_of_id or item.reversed_by_id %}<br /><span class="muted small">Satz {{ item.id }}{% if item.is_sealed %} · festgeschrieben am {{ item.sealed_at | datum }}{% endif %}{% if item.reversal_of_id %} · hebt Satz {{ item.reversal_of_id }} auf{% endif %}{% if item.reversed_by_id %} · storniert durch Satz {{ item.reversed_by_id }}{% endif %}</span>{% endif %}
                           {% if item.asset_number and not item.is_generated %}<br /><span class="muted small">Anlagegut {{ item.asset_number }}</span>{% endif %}
                         </td>
                       {% endif %}
                       <td>{{ line.account_code }} {{ line.account_name }}</td>
                       <td class="num">{% if line.debit_amount %}{{ line.debit_amount | betrag }}{% endif %}</td>
                       <td class="num">{% if line.credit_amount %}{{ line.credit_amount | betrag }}{% endif %}</td>
-                      {% if can_write and loop.first %}
+                      {% if can_edit and loop.first %}
                         <td rowspan="{{ span }}" class="nowrap">
-                          {% if item.is_generated %}
-                          <a class="button-secondary btn-sm" href="{{ url_for('main.asset_tax_page', asset_id=item.fixed_asset_id) }}">Am Anlagegut ändern</a>
+                          {% if item.reversed_by_id or (item.is_sealed and item.reversal_of_id) %}
+                          {% elif item.is_generated %}
+                          {% if not item.reversal_of_id %}<a class="button-secondary btn-sm" href="{{ url_for('main.asset_tax_page', asset_id=item.fixed_asset_id) }}">Am Anlagegut ändern</a>{% endif %}
+                          {% elif item.is_sealed %}
+                          <details class="line-details">
+                            <summary class="small">Stornieren</summary>
+                            <form method="post" action="{{ url_for('main.reverse_tax_adjustment_action', adjustment_id=item.id) }}">
+                              {{ scope_fields() }}
+                              <input name="reason" required maxlength="4000" placeholder="Begründung" aria-label="Begründung für den Storno von Satz {{ item.id }}" />
+                              <button type="submit" class="secondary btn-sm">Stornieren</button>
+                            </form>
+                          </details>
                           {% else %}
-                          <a class="button-secondary btn-sm" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, edit=item.id, _anchor='erfassen') }}">Ändern</a>
+                          {% if not item.reversal_of_id %}<a class="button-secondary btn-sm" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id, edit=item.id, _anchor='erfassen') }}">Ändern</a>{% endif %}
                           <form method="post" action="{{ url_for('main.delete_tax_adjustment_action', adjustment_id=item.id) }}" class="inline-form" data-confirm="Satz „{{ item.description }}“ löschen?">
                             {{ scope_fields() }}
                             <button type="submit" class="secondary btn-sm">Löschen</button>
@@ -194,7 +211,7 @@
         {% endif %}
       </section>
 
-      {% if can_write %}
+      {% if can_edit %}
         <details class="card" id="erfassen"{% if form_open or not report.adjustments %} open{% endif %}>
           <summary>{{ "Satz ändern" if edit_id else "Unterschied erfassen" }}</summary>
           <p>Nicht hierher gehört, was keinen Bilanzwert ändert; geben Sie es in der Steuererklärung an: {{ off_balance | join("; ") }}. Abweichende Abschreibungen erfassen Sie am Anlagegut unter <a href="{{ url_for('main.fixed_assets_page', company_id=selected_company_id) }}">Anlagen</a> → Steuerrecht; den Satz hier bildet das Programm daraus.</p>
@@ -332,7 +349,7 @@
       </details>
       {% endif %}
 
-      {% if can_write %}
+      {% if can_edit %}
         <details class="card">
           <summary>Steuerbuch ausschalten</summary>
           <p>Geht nur, wenn ab {{ report.period_label }} keine Sätze erfasst sind und sich alle früheren Unterschiede aufgehoben haben.</p>

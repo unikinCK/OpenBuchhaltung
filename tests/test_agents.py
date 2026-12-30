@@ -25,7 +25,9 @@ from domain.models import (
     BankTransaction,
     ChatConversation,
     Company,
+    FiscalYear,
     OpenItem,
+    TaxLedgerClosing,
     Tenant,
     User,
 )
@@ -247,6 +249,29 @@ def test_run_reads_collects_proposals_and_changes_nothing(app):
 
     with db(app) as session:
         assert session.get(BankTransaction, 1).status == "open"
+
+
+@pytest.mark.parametrize("tool", ["close_tax_ledger_year", "reopen_tax_ledger_year"])
+def test_sealing_the_tax_ledger_is_only_proposed(app, tool):
+    """Auch mit „confirmed“ vom Agenten entscheidet erst der Benutzer, und nur ein Administrator."""
+    with db(app) as session:
+        session.add(
+            FiscalYear(
+                tenant_id=1, company_id=1, label="2026",
+                start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+            )
+        )
+        session.commit()
+    arguments = {"company_id": 1, "fiscal_year_id": 1, "checksum": "a" * 64, "confirmed": True}
+    if tool.startswith("reopen"):
+        arguments["reason"] = "Nachtrag"
+    result = run(app, FakeModel([(tool, {**arguments, "begruendung": "Fertig."})], "Bericht"))
+    (proposal,) = result["proposals"]
+    assert proposal["status"] == "open" and proposal["arguments"]["confirmed"] is True
+    refused = api(app, "POST", f"/agent-proposals/{proposal['id']}/confirm").get_json()
+    assert refused["status"] == "failed" and "Forbidden" in refused["result"], refused
+    with db(app) as session:
+        assert session.query(TaxLedgerClosing).count() == 0
 
 
 def test_prompt_contains_task_and_marks_writes_as_proposals(app):

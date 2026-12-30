@@ -931,7 +931,7 @@ def corporate_tax_declaration_proposal(
             inputs["equity_previous_year"] = amount_text(basis.previous_equity)
         sources.append("Jahresergebnis und Eigenkapital des Vorjahres laut Steuerbilanz.")
     return {
-        **proposal_header(company, period, booked, latest, basis),
+        **proposal_header(session, company, period, booked, latest, basis),
         "inputs": inputs,
         "sources": sources,
         "trade_tax_deviations": (

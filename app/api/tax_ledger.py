@@ -1,11 +1,11 @@
-"""Steuerbuch über die API: Einschalten, Sätze, Überleitungsrechnung und Steuerbilanz (ADR-016)."""
+"""Steuerbuch über die API: Sätze, Überleitung, Festschreiben und Abschluss-Checkliste (ADR-016)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from datetime import date
 
-from flask import Response, jsonify, request
+from flask import Response, current_app, jsonify, request
 
 from app.api.blueprint import api_bp
 from app.api.downloads import linkable_download
@@ -16,7 +16,7 @@ from app.api.helpers import (
     get_session_factory,
     validation_error,
 )
-from app.auth import current_api_user
+from app.auth import ROLE_ADMIN, current_api_user
 from app.services.asset_conversion import convert_assets, list_conversion_candidates
 from app.services.asset_tax import (
     VALUE_FIELDS,
@@ -35,12 +35,18 @@ from app.services.tax_ledger import (
     delete_tax_adjustment,
     json_ready,
     list_tax_adjustments,
+    reverse_tax_adjustment,
     serialize_tax_adjustment,
     set_tax_ledger_year,
     tax_ledger_status,
     tax_reconciliation,
     topic_catalog,
     update_tax_adjustment,
+)
+from app.services.tax_ledger_closing import (
+    close_tax_ledger_year,
+    closing_status,
+    reopen_tax_ledger_year,
 )
 from app.services.tax_ledger_export import (
     ASSET_REGISTER,
@@ -50,6 +56,7 @@ from app.services.tax_ledger_export import (
     tax_ledger_csv,
     tax_ledger_pdf,
 )
+from app.services.year_end_checklist import year_end_checklist
 from domain.models import FixedAsset, TaxAdjustment
 
 CONTENT_FIELDS = {
@@ -220,6 +227,75 @@ def delete_tax_adjustment_via_api(adjustment_id: int):
         return jsonify({"deleted": True, "adjustment_id": adjustment_id})
 
     return _with_adjustment(adjustment_id, delete)
+
+
+@api_bp.post("/tax-ledger/adjustments/<int:adjustment_id>/reverse")
+def reverse_tax_adjustment_via_api(adjustment_id: int):
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    if error := _unknown_fields(payload, {"reason"}):
+        return error
+
+    def reverse(**scope):
+        item = reverse_tax_adjustment(
+            reason=payload.get("reason"), changed_by=_changed_by(), **scope
+        )
+        return jsonify(json_ready(serialize_tax_adjustment(item))), 201
+
+    return _with_adjustment(adjustment_id, reverse)
+
+
+# --- Festschreiben und Abschluss-Checkliste -----------------------------------------------------
+
+
+@api_bp.get("/year-end-checklist")
+def get_year_end_checklist_via_api():
+    return _with_company(
+        request.args,
+        ("fiscal_year_id",),
+        lambda **scope: jsonify(json_ready(year_end_checklist(**scope))),
+    )
+
+
+@api_bp.get("/tax-ledger/closing")
+def get_tax_ledger_closing_via_api():
+    return _with_company(
+        request.args,
+        ("fiscal_year_id",),
+        lambda **scope: jsonify(json_ready(closing_status(**scope))),
+    )
+
+
+def _closing_action(action: Callable, *more: str, **options: object):
+    """Festschreiben und Wiederöffnen: nur Administratoren, nur mit bestätigtem Stand."""
+    user = current_api_user()
+    if user is not None and user["role"] != ROLE_ADMIN:
+        return forbidden()
+    payload = _payload()
+    known = {"company_id", "fiscal_year_id", "confirmed", "checksum", *more}
+    if error := _unknown_fields(payload, known):
+        return error
+    content = {key: payload.get(key) for key in ("confirmed", "checksum", *more)}
+    return _with_company(
+        payload,
+        ("fiscal_year_id",),
+        lambda **scope: jsonify(
+            json_ready(action(changed_by=_changed_by(), **content, **options, **scope))
+        ),
+    )
+
+
+@api_bp.post("/tax-ledger/close")
+def close_tax_ledger_year_via_api():
+    return _closing_action(
+        close_tax_ledger_year, upload_dir=current_app.config["DOCUMENT_UPLOAD_DIR"]
+    )
+
+
+@api_bp.post("/tax-ledger/reopen")
+def reopen_tax_ledger_year_via_api():
+    return _closing_action(reopen_tax_ledger_year, "reason")
 
 
 @api_bp.get("/tax-ledger/reconciliation")

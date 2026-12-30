@@ -52,8 +52,8 @@
       <h2>Festgehaltener Stand</h2>
       <p>Fassung {{ proposal.latest_version }}{% if proposal.latest_status == "uebermittelt" %} <span class="badge badge-success">abgegeben</span>. Eine Berichtigung geben Sie in Mein ELSTER ab.{% else %} ist festgehalten, aber nicht abgegeben. Festhalten mit geänderten Angaben ersetzt sie.{% endif %}</p>
       {% if proposal.latest_is_outdated %}<p class="callout callout-warning">Hauptbuch oder Steuerbuch passen nicht mehr zu dieser Fassung. Bitte die Angaben prüfen und neu festhalten.</p>{% endif %}
-      {% if proposal.tax_basis %}<p class="muted">Prüfen mit ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben.</p>
-      {% else %}<a class="button-secondary btn-sm" href="{{ url_for('main.corporate_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>{% endif %}
+      {% include "_steuerbuch_offen.html" %}
+      {% if not proposal.tax_basis or proposal.tax_ledger_closed %}<a class="button-secondary btn-sm" href="{{ url_for('main.corporate_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>{% endif %}
     </section>
   {% endif %}
 

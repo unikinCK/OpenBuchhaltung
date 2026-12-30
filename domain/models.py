@@ -2070,6 +2070,8 @@ class TaxAdjustment(Base):
     __tablename__ = "tax_adjustment"
     __table_args__ = (
         Index("ix_tax_adjustment_company_year", "company_id", "fiscal_year_id"),
+        # Ein festgeschriebener Satz lässt sich höchstens einmal stornieren.
+        Index("uq_tax_adjustment_reversal_of", "reversal_of_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2095,8 +2097,23 @@ class TaxAdjustment(Base):
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
     updated_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Siegel nach dem Festschreiben; danach sind Satz und Zeilen unveränderlich.
+    sealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sealed_by: Mapped[str | None] = mapped_column(String(120))
+    content_hash_version: Mapped[int | None] = mapped_column(Integer)
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    # Gesetzt auf dem Storno: der festgeschriebene Satz, den er aufhebt.
+    reversal_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tax_adjustment.id", ondelete="RESTRICT")
+    )
 
     fiscal_year: Mapped[FiscalYear] = relationship()
+    reversal_of: Mapped[TaxAdjustment | None] = relationship(
+        remote_side="TaxAdjustment.id", back_populates="reversed_by"
+    )
+    reversed_by: Mapped[TaxAdjustment | None] = relationship(
+        back_populates="reversal_of", uselist=False
+    )
     lines: Mapped[list[TaxAdjustmentLine]] = relationship(
         back_populates="adjustment",
         cascade="all, delete-orphan",
@@ -2111,11 +2128,61 @@ class TaxAdjustment(Base):
     )
 
 
-class TaxAdjustmentAsset(Base):
-    """Welches Anlagegut ein von Hand erfasster Satz betrifft.
+class TaxLedgerClosing(Base):
+    """Festschreiben des Steuerbuchs für ein Wirtschaftsjahr (ADR-016).
 
-    Ohne ``fixed_asset_id`` hat der Benutzer bestätigt, dass der Satz kein Gut der
-    Anlagenbuchhaltung betrifft. Fehlt die Zeile, ist die Frage offen.
+    ``content`` hält Ergebnis, Sätze mit ihren Siegeln, Bewegungen der Anlagegüter und die
+    abgelegten Berichte fest, ``content_hash`` versiegelt es. Wiederöffnen ergänzt nur die Angaben
+    dazu; ein neues Festschreiben ist eine neue Zeile.
+    """
+
+    __tablename__ = "tax_ledger_closing"
+    __table_args__ = (
+        UniqueConstraint("fiscal_year_id", "version", name="uq_tax_ledger_closing_version"),
+        # Je Jahr gilt höchstens ein Festschreiben.
+        Index(
+            "uq_tax_ledger_closing_active",
+            "fiscal_year_id",
+            unique=True,
+            sqlite_where=text("reopened_at IS NULL"),
+            postgresql_where=text("reopened_at IS NULL"),
+        ),
+        CheckConstraint(
+            "(reopened_at IS NULL AND reopened_by IS NULL AND reopen_reason IS NULL) OR "
+            "(reopened_at IS NOT NULL AND reopened_by IS NOT NULL AND reopen_reason IS NOT NULL)",
+            name="ck_tax_ledger_closing_reopened",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fiscal_year_id: Mapped[int] = mapped_column(
+        ForeignKey("fiscal_year.id", ondelete="RESTRICT"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    content_hash_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    closed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    closed_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reopened_by: Mapped[str | None] = mapped_column(String(120))
+    reopen_reason: Mapped[str | None] = mapped_column(Text)
+
+    fiscal_year: Mapped[FiscalYear] = relationship()
+
+
+class TaxAdjustmentAsset(Base):
+    """Welches Anlagegut ein Satz betrifft.
+
+    Bei von Hand erfassten Sätzen gibt es der Benutzer an; ohne ``fixed_asset_id`` hat er
+    bestätigt, dass der Satz kein Gut der Anlagenbuchhaltung betrifft, und fehlt die Zeile, ist die
+    Frage offen. Aus steuerlichen Werten gebildete Sätze bekommen die Angabe beim Festschreiben.
     """
 
     __tablename__ = "tax_adjustment_asset"

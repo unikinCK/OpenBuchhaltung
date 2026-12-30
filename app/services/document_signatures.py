@@ -33,6 +33,7 @@ from app.services.documenso import DocumensoError, signing_enabled
 from app.services.documents import (
     CAPTURE_SOURCE_SALES_INVOICE,
     CAPTURE_SOURCE_SIGNATURE,
+    CAPTURE_SOURCE_TAX_LEDGER,
     OPEN_SIGNATURE_STATUSES,
     DocumentReplaceError,
     document_file_metadata,
@@ -140,6 +141,11 @@ def signature_block_reason(document: Document) -> str | None:
         return "Nur die aktuelle Belegversion lässt sich zur Unterschrift senden."
     if document.capture_source == CAPTURE_SOURCE_SALES_INVOICE:
         return "Ausgestellte Rechnungen sind unveränderlich und brauchen keine Unterschrift."
+    if document.capture_source == CAPTURE_SOURCE_TAX_LEDGER:
+        return (
+            "Berichte des festgeschriebenen Steuerbuchs sind unveränderlich. Zum Unterschreiben "
+            "bitte die PDF-Datei herunterladen und als neuen Beleg hochladen."
+        )
     return None
 
 

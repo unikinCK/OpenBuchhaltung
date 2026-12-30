@@ -124,6 +124,19 @@ ist ein späterer zusätzlicher Weg auf denselben Daten.
   offener Sätze stehen in der bestehenden Audit-Hashkette.
 - „Steuerbuch festschreiben“ setzt ein abgeschlossenes Wirtschaftsjahr voraus und versiegelt jeden Satz mit einem Hash.
   Danach gibt es nur Storno und Neuanlage, nach verbindlicher Abgabe zunächst keine Änderung mehr.
+- Eine zweite Tabelle (`tax_ledger_closing`) hält je Festschreiben den ganzen Stand fest: Sätze mit Hash, Bewegungen der
+  Anlagen, Ergebnis, Prüfsumme und abgelegte Berichte. So fallen auch gelöschte und untergeschobene Sätze auf.
+  Datenbank-Trigger verhindern Änderungen an Siegeln, Sätzen, Zeilen und Festschreibungen.
+- **Wiederöffnen** hebt nur die Sperre des Jahres auf, nie ein Siegel. Es verlangt Administrator, Begründung und
+  Bestätigung und geht nicht, sobald für dieses oder ein späteres Jahr etwas verbindlich abgegeben ist. Das Wirtschaftsjahr
+  im Hauptbuch bleibt abgeschlossen.
+- **Eine Freigabe für alle Meldungen:** E-Bilanz, KSt und GewSt fragen dieselbe Funktion. Sie gibt nur frei, wenn das
+  Steuerbuch festgeschrieben ist, alle Siegel bis zu diesem Jahr stimmen und die Prüfsumme der Fassung die des
+  Festschreibens ist. Die übrigen Sperren (Hinweise, Bestätigung, neueste Fassung, abgeschlossenes Jahr, ERiC-Grenzen) gelten
+  zusätzlich. Verbindliches Senden dieser drei Meldungen verlangt auch über REST und MCP eine ausdrückliche Bestätigung.
+- **Anlagegüter nach dem Festschreiben:** Weder steuerliche Werte noch Stammdaten dürfen ein festgeschriebenes Jahr ändern.
+  Eigene steuerliche Werte lassen sich noch nachtragen, wenn beide Bilanzen dort gleich waren (etwa für den Abgang eines
+  Sammelpostens); das Jahr bekommt dann nur den Vermerk ohne Satz.
 - Die Integritätsprüfung und der Prüferexport umfassen die neuen Tabellen ab dem ersten PR.
 
 ### 9. Aus bis zur bewussten Einschaltung
@@ -163,7 +176,7 @@ freigegeben (Stand 30.12.2026).
   [umstritten](https://www.iww.de/mbp/steuern-und-bilanzierung-aktuell/bilanzierung-passive-latente-steuern-als-rueckstellungen-unterschiedliche-vorgaben-fuer-wp-und-stb-f62488).
   Das Programm zeigt den Betrag, entscheidet aber nicht.
 - **Offene Punkte:** Fachfragen und Entscheidungen stehen im [Phasenplan](../tasks/phase-11-handels-und-steuerbilanz.md).
-- Mit der Umsetzung ändert sich ADR-015 in Punkt 1 (Umfang) und bei den offenen Punkten.
+- ADR-015 ist in Punkt 1 (Umfang) und Punkt 8 (Sperren) angepasst.
 
 ## Alternativen
 - **Paralleles Hauptbuch je Rechtskreis** (jede Buchung doppelt oder mit Bereich „gemeinsam/Handels-/Steuerrecht“): in großen

@@ -739,6 +739,9 @@ def test_rest_prepares_saves_checks_and_sends(app, db, tmp_path: Path) -> None:
     send = {"income_tax_return_id": item["id"], "environment": "production", "transport": "eric"}
     checked = client.post("/api/v1/elster/gewst/preflight", json=send)
     assert checked.status_code == 200, checked.get_json()
+    refused = client.post("/api/v1/elster/gewst/submit", json=send)
+    assert refused.status_code == 422 and "confirmed=true" in refused.get_json()["error"]
+    send["confirmed"] = True
     sent = client.post("/api/v1/elster/gewst/submit", json=send)
     assert sent.status_code == 201
     assert sent.get_json()["income_tax_return_id"] == item["id"]

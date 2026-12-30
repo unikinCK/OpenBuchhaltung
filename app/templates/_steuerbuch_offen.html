@@ -1,0 +1,4 @@
+{# Hinweis, solange das Steuerbuch des Jahres noch offen ist; braucht proposal und selected_company_id. #}
+{% if proposal.tax_basis and not proposal.tax_ledger_closed %}
+  <p class="callout callout-warning">Prüfen mit ERiC und Senden gehen erst, wenn das Steuerbuch {{ proposal.period_label }} unter <a href="{{ url_for('main.year_end_page', company_id=selected_company_id, fiscal_year_id=proposal.fiscal_year_id) }}">Jahresabschluss</a> festgeschrieben ist.</p>
+{% endif %}

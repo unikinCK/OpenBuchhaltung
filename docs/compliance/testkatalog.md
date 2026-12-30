@@ -61,6 +61,18 @@ Jeder Testfall sollte dokumentieren:
 | T-PER-006 | Abschluss erneut ausfuehren | Doppelabschluss wird verhindert oder nachvollziehbar idempotent behandelt | automatisiert | hoch |
 | T-PER-007 | Jahresabschluss mit SKR04 | Ergebnisvortrag bucht auf 2970; das SKR04-Aktivkonto 0860 (Beteiligungen) wird nie als Gewinnvortrag verwendet | automatisiert | hoch |
 
+### Steuerbuch und Abschluss-Checkliste
+
+| ID | Testfall | Erwartung | Art | Prioritaet |
+|---|---|---|---|---|
+| T-TAX-001 | Steuerbuch festschreiben | Nur nach Jahresabschluss, der Reihe nach, durch Administrator, mit Bestaetigung und Pruefsumme; Saetze versiegelt, Berichte abgelegt | automatisiert | hoch |
+| T-TAX-002 | Festgeschriebenen Satz aendern oder loeschen | Programm und Datenbank weisen ab; Korrektur nur per Storno nach dem Wiederoeffnen | automatisiert | hoch |
+| T-TAX-003 | Verfaelschte, geloeschte und untergeschobene Saetze | Integritaetspruefung meldet jede Abweichung; Steuermeldungen sind gesperrt | automatisiert | hoch |
+| T-TAX-004 | Steuerbuch wieder oeffnen | Nur mit Begruendung und nur ohne verbindliche Abgabe; Siegel bleiben | automatisiert | hoch |
+| T-TAX-005 | Freigabe von E-Bilanz, KSt und GewSt | Gleich fuer alle drei: gesperrt vor dem Festschreiben, bei anderem Stand und bei gebrochenem Siegel; Hinweise und ERiC-Grenzen bleiben | automatisiert | hoch |
+| T-TAX-006 | Ablauf 2026 bis 2028 | Checkliste, Abschluss, Festschreiben, Steuermeldungen und Prueferexport passen zusammen | automatisiert | hoch |
+| T-TAX-007 | Gleichzeitig festschreiben, oeffnen, buchen, stornieren und senden (PostgreSQL) | Keine Verklemmung, kein halber Stand, keine Abgabe zu einem geoeffneten Jahr | manuell | hoch |
+
 ## 5. Belege und Archiv
 
 | ID | Testfall | Erwartung | Art | Prioritaet |

@@ -54,6 +54,7 @@ from app.web import (  # noqa: F401
     trade_tax,
     vat_returns,
     wage_tax_returns,
+    year_end,
     zm,
 )
 from app.web.blueprint import main_bp

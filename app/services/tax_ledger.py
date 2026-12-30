@@ -36,10 +36,17 @@ from app.services.tax_ledger_rules import (
     OPENING_KIND,
     OTHER_KIND,
     TOPICS,
+    TaxLedgerError,
     ledger_spans,
     ledger_switches,
     off_balance_problem,
     span_for,
+)
+from app.services.tax_ledger_seal import (
+    active_closing,
+    check_year_open,
+    closed_fiscal_years,
+    in_effect,
 )
 from domain.formatting import format_amount
 from domain.models import (
@@ -64,10 +71,6 @@ TEXT_LIMIT = 255
 REASON_LIMIT = 4000
 MAX_LINES = 50
 REVENUE_TYPES = {"revenue", "income"}
-
-
-class TaxLedgerError(ValueError):
-    """Verständliche Meldung, warum das Steuerbuch eine Eingabe ablehnt."""
 
 
 class TaxLedgerNotFound(TaxLedgerError):
@@ -160,8 +163,8 @@ def tax_ledger_status(session: Session, company_id: int) -> dict[str, object]:
     }
 
 
-def _filed_labels(session: Session, company_id: int, fiscal_year: FiscalYear) -> list[str]:
-    """Schon abgegebene Erklärungen, deren Werte ein Steuerbuch nachträglich ändern würde."""
+def filed_labels(session: Session, company_id: int, fiscal_year: FiscalYear) -> list[str]:
+    """Ab dem Jahr verbindlich abgegebene Meldungen; das Steuerbuch darf sie nicht mehr ändern."""
     names = {
         "corporate_income": "Körperschaftsteuererklärung",
         "trade_tax": "Gewerbesteuererklärung",
@@ -214,11 +217,19 @@ def set_tax_ledger_year(
         state = "schon eingeschaltet" if enabled else "nicht eingeschaltet"
         raise TaxLedgerError(f"Für {fiscal_year.label} ist das Steuerbuch {state}.")
 
+    if closed := [
+        item.label for item in closed_fiscal_years(session, company_id) if item.start_date >= start
+    ]:
+        raise TaxLedgerError(
+            f"Das Steuerbuch {', '.join(closed)} ist festgeschrieben. Ein- und Ausschalten geht "
+            "erst nach dem Wiederöffnen."
+        )
+
     switches = ledger_switches(session, company_id)
     later = [item for item in switches if item.fiscal_year.start_date >= start]
     if enabled:
         _check_supported(company, fiscal_year)
-        if filed := _filed_labels(session, company_id, fiscal_year):
+        if filed := filed_labels(session, company_id, fiscal_year):
             raise TaxLedgerError(
                 f"Schon abgegeben: {', '.join(filed)}. Ein Steuerbuch ab {fiscal_year.label} "
                 "würde diese Werte nachträglich ändern."
@@ -272,6 +283,7 @@ def _openings_from(session: Session, company_id: int, fiscal_year: FiscalYear) -
             .where(
                 TaxAdjustment.company_id == company_id,
                 TaxAdjustment.kind == OPENING_KIND,
+                in_effect(),
                 FiscalYear.start_date >= fiscal_year.start_date,
             )
             .limit(1)
@@ -286,6 +298,12 @@ def _check_no_differences(session: Session, company: Company, fiscal_year: Fisca
     names: dict[int, str] = {}
     for item in _adjustments(session, company.id):
         if item.fiscal_year.start_date >= fiscal_year.start_date:
+            if item.content_hash is not None:
+                raise TaxLedgerError(
+                    f"Das Steuerbuch {item.fiscal_year.label} enthält festgeschriebene Sätze; sie "
+                    "bleiben stehen, auch storniert. Abschalten geht erst ab einem späteren Jahr, "
+                    "wenn alle Unterschiede null sind."
+                )
             raise TaxLedgerError(
                 f"Das Steuerbuch enthält noch Sätze für {item.fiscal_year.label}. Abschalten "
                 "geht erst, wenn alle Unterschiede null sind."
@@ -352,6 +370,7 @@ def _adjustments(
         .options(
             selectinload(TaxAdjustment.lines).selectinload(TaxAdjustmentLine.account),
             selectinload(TaxAdjustment.fiscal_year),
+            selectinload(TaxAdjustment.reversed_by),
             selectinload(TaxAdjustment.asset_link).selectinload(TaxAdjustmentAsset.fixed_asset),
             selectinload(TaxAdjustment.asset_movements)
             .selectinload(AssetTaxMovement.valuation)
@@ -387,7 +406,11 @@ def equity_effect(item: TaxAdjustment) -> Decimal:
 
 
 def adjustment_asset(item: TaxAdjustment) -> FixedAsset | None:
-    """Das Anlagegut, das der Satz betrifft, bei gebildeten wie bei von Hand erfassten Sätzen."""
+    """Das Anlagegut, das der Satz betrifft, bei gebildeten wie bei von Hand erfassten Sätzen.
+
+    Ein stornierter gebildeter Satz hat keine Bewegungen mehr, aber seit dem Festschreiben die
+    Zuordnung.
+    """
     if item.asset_movements:
         return item.asset_movements[0].valuation.fixed_asset
     return item.asset_link.fixed_asset if item.asset_link else None
@@ -427,6 +450,12 @@ def serialize_tax_adjustment(item: TaxAdjustment) -> dict[str, object]:
         "result_effect": ZERO if opening else effect,
         # Gerechnete Gegenseite des Eröffnungsunterschieds, nicht gebucht.
         "opening_balancing_item": effect if opening else None,
+        # Festgeschrieben ist der Satz unveränderlich; korrigiert wird per Storno.
+        "is_sealed": item.content_hash is not None,
+        "sealed_at": item.sealed_at,
+        "sealed_by": item.sealed_by,
+        "reversal_of_id": item.reversal_of_id,
+        "reversed_by_id": item.reversed_by.id if item.reversed_by else None,
         "created_at": item.created_at,
         "created_by": item.created_by,
         "updated_at": item.updated_at,
@@ -676,6 +705,7 @@ def _check_year(session: Session, company: Company, fiscal_year: FiscalYear, kin
             f"Für {fiscal_year.label} ist kein Steuerbuch eingeschaltet. Bitte zuerst einschalten."
         )
     _check_supported(company, fiscal_year)
+    check_year_open(session, fiscal_year)
     if kind == OPENING_KIND and span.start.id != fiscal_year.id:
         raise TaxLedgerError(
             f"Ein Eröffnungsunterschied gehört in das erste Jahr des Steuerbuchs "
@@ -778,6 +808,18 @@ def _locked_adjustment(session: Session, company_id: int, adjustment_id: int) ->
             f"{asset_label(asset) if asset else 'einem Anlagegut'}. Bitte dort ändern "
             "(Anlagen → Steuerrecht)."
         )
+    check_year_open(session, item.fiscal_year)
+    return item
+
+
+def _open_adjustment(session: Session, company_id: int, adjustment_id: int) -> TaxAdjustment:
+    """Ein Satz, der sich noch ändern oder löschen lässt."""
+    item = _locked_adjustment(session, company_id, adjustment_id)
+    if item.content_hash is not None:
+        raise TaxLedgerError(
+            "Dieser Satz ist festgeschrieben und unveränderlich. Bitte stornieren und bei Bedarf "
+            "neu erfassen."
+        )
     return item
 
 
@@ -790,7 +832,11 @@ def update_tax_adjustment(
     values: Mapping[str, object],
 ) -> tuple[TaxAdjustment, bool]:
     """Ändert die angegebenen Felder außer dem Jahr. Zweiter Wert: ob sich etwas geändert hat."""
-    item = _locked_adjustment(session, company_id, adjustment_id)
+    item = _open_adjustment(session, company_id, adjustment_id)
+    if item.reversal_of_id is not None:
+        raise TaxLedgerError(
+            "Ein Storno hebt genau den ursprünglichen Satz auf und lässt sich nur löschen."
+        )
     company, fiscal_year = _company(session, company_id), item.fiscal_year
     before = _snapshot(item)
     new_kind = values.get("kind", item.kind)
@@ -879,8 +925,8 @@ def delete_tax_adjustment(
     changed_by: str,
     reason: object = None,
 ) -> None:
-    """Löscht einen Satz; sein vollständiger Inhalt bleibt im Audit-Log."""
-    item = _locked_adjustment(session, company_id, adjustment_id)
+    """Löscht einen offenen Satz; sein vollständiger Inhalt bleibt im Audit-Log."""
+    item = _open_adjustment(session, company_id, adjustment_id)
     note = reason.strip()[:REASON_LIMIT] if isinstance(reason, str) else ""
     _audit(
         session,
@@ -891,6 +937,74 @@ def delete_tax_adjustment(
     )
     session.delete(item)
     session.commit()
+
+
+def add_reversal(
+    session: Session, item: TaxAdjustment, changed_by: str, reason: str
+) -> TaxAdjustment:
+    """Hebt einen festgeschriebenen Satz durch einen Gegensatz auf (ohne Commit)."""
+    if item.reversed_by is not None:
+        raise TaxLedgerError(f"Satz {item.id} ist schon storniert (Satz {item.reversed_by.id}).")
+    now = datetime.now(timezone.utc)
+    link = item.asset_link
+    reversal = TaxAdjustment(
+        tenant_id=item.tenant_id,
+        company_id=item.company_id,
+        fiscal_year=item.fiscal_year,
+        kind=item.kind,
+        description=f"Storno Satz {item.id}: {item.description}"[:TEXT_LIMIT],
+        legal_basis=item.legal_basis,
+        reason=reason,
+        lines=[
+            TaxAdjustmentLine(
+                line_number=line.line_number,
+                account=line.account,
+                debit_amount=line.credit_amount,
+                credit_amount=line.debit_amount,
+            )
+            for line in item.lines
+        ],
+        asset_link=TaxAdjustmentAsset(fixed_asset=link.fixed_asset) if link else None,
+        created_at=now,
+        created_by=changed_by,
+        updated_at=now,
+        updated_by=changed_by,
+    )
+    session.add(reversal)
+    item.reversed_by = reversal
+    session.flush()
+    _audit(
+        session,
+        reversal,
+        "reversal_created",
+        changed_by,
+        {"before": None, "after": _snapshot(reversal)},
+    )
+    return reversal
+
+
+def reverse_tax_adjustment(
+    *,
+    session: Session,
+    company_id: int,
+    adjustment_id: int,
+    changed_by: str,
+    reason: object = None,
+) -> TaxAdjustment:
+    """Storniert einen festgeschriebenen Satz in einem wieder geöffneten Jahr."""
+    item = _locked_adjustment(session, company_id, adjustment_id)
+    if item.content_hash is None:
+        raise TaxLedgerError(
+            "Dieser Satz ist noch nicht festgeschrieben. Bitte ändern oder löschen."
+        )
+    if item.reversal_of_id is not None:
+        raise TaxLedgerError(
+            "Ein Storno lässt sich nicht stornieren. Bitte den Unterschied neu erfassen."
+        )
+    note = _text(reason, "Die Begründung", REASON_LIMIT)
+    reversal = add_reversal(session, item, changed_by, note)
+    session.commit()
+    return reversal
 
 
 # --- Überleitung und Steuerbilanz ---------------------------------------------------------------
@@ -995,6 +1109,18 @@ def _totals(rows: Iterable[dict[str, Any]]) -> dict[str, Decimal]:
     return totals
 
 
+def seal_note(session: Session, fiscal_year_id: int) -> dict[str, Any] | None:
+    """Wann und von wem das Steuerbuch des Jahres festgeschrieben ist; sonst ``None``."""
+    closing = active_closing(session, fiscal_year_id)
+    if closing is None:
+        return None
+    return {
+        "version": closing.version,
+        "closed_at": closing.closed_at,
+        "closed_by": closing.closed_by,
+    }
+
+
 def tax_reconciliation(
     session: Session, company_id: int, fiscal_year_id: int, *, allow_stale: bool = False
 ) -> dict[str, Any]:
@@ -1085,6 +1211,7 @@ def tax_reconciliation(
         "fiscal_year_closed": fiscal_year.is_closed,
         "enabled": span is not None,
         "first_year_label": span.start.label if span else None,
+        "closing": seal_note(session, fiscal_year.id),
         "result": {
             "commercial_net_income": net_income,
             "items": [
@@ -1169,11 +1296,15 @@ __all__ = [
     "TaxLedgerError",
     "TaxLedgerNotFound",
     "TaxLedgerStale",
+    "add_reversal",
     "changed_accounts",
     "create_tax_adjustment",
     "delete_tax_adjustment",
+    "filed_labels",
     "json_ready",
     "list_tax_adjustments",
+    "reverse_tax_adjustment",
+    "seal_note",
     "serialize_tax_adjustment",
     "set_tax_ledger_year",
     "tax_ledger_status",

@@ -496,6 +496,9 @@ def retry_elster_submission_action(submission_id: int):
             return redirect(
                 url_for("main.vat_returns_page", company_id=company_id, period=period_label)
             )
+        if submission.income_tax_return_id or submission.e_balance_sheet_id:
+            flash("Bitte auf der Seite der Meldung erneut prüfen und dort senden.", "error")
+            return redirect(url_for("main.year_end_page", company_id=company_id))
         try:
             retry = retry_elster_submission(
                 session=session,

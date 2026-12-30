@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Jahresabschluss{% if checklist %} {{ checklist.period_label }}{% endif %} – OpenBuchhaltung{% endblock %}
+
+{% macro scope_fields() %}
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+  <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+  <input type="hidden" name="fiscal_year_id" value="{{ fiscal_year_id }}" />
+  <input type="hidden" name="checksum" value="{{ closing.checksum }}" />
+{% endmacro %}
+
+{% macro result_table(result) %}
+  <div class="table-scroll">
+    <table class="data" data-no-sort>
+      <tbody>
+        <tr><td>Jahresergebnis laut Handelsbilanz</td><td class="num">{{ result.commercial_net_income | betrag }}</td></tr>
+        <tr><td>Unterschied aus dem Steuerbuch</td><td class="num">{{ result.difference | betrag }}</td></tr>
+        <tr><td><strong>Jahresergebnis laut Steuerbilanz</strong></td><td class="num"><strong>{{ result.tax_net_income | betrag }}</strong></td></tr>
+        <tr><td>Steuerlicher Ausgleichsposten am Jahresende</td><td class="num">{{ result.balancing_item.closing | betrag }}</td></tr>
+        <tr><td>Bilanzsumme laut Steuerbilanz</td><td class="num">{{ result.tax_assets | betrag }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
+{% set badges = {"done": "badge-success", "open": "badge-warning", "check": "badge-info", "waiting": "", "not_needed": ""} %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Jahresabschluss{% if checklist %} {{ checklist.period_label }}{% endif %}</h1>
+      <p class="page-subtitle">Die Schritte in ihrer Reihenfolge. Den Stand ermittelt das Programm selbst.</p>
+    </div>
+  </div>
+
+  {% if not selected_company_id %}
+    <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>
+  {% elif not checklist %}
+    <section class="card">
+      <p>Es gibt noch kein Wirtschaftsjahr.</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.periods_page', company_id=selected_company_id) }}">Zu den Perioden</a>
+    </section>
+  {% else %}
+    <section class="card">
+      <form method="get" action="{{ url_for('main.year_end_page') }}" class="inline-form">
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <label for="fiscal_year_id">Wirtschaftsjahr</label>
+        <select id="fiscal_year_id" name="fiscal_year_id" data-autosubmit style="width:auto;">
+          {% for item in fiscal_years %}<option value="{{ item.id }}"{% if item.id == fiscal_year_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+        </select>
+      </form>
+      <div class="table-scroll">
+        <table class="data" data-no-sort>
+          <thead><tr><th class="num">Nr.</th><th>Schritt</th><th>Stand</th><th>Weiter</th></tr></thead>
+          <tbody>
+            {% for step in checklist.steps %}
+              <tr>
+                <td class="num">{{ step.number }}</td>
+                <td>
+                  <strong>{{ step.title }}</strong><br />
+                  <span class="muted small">{{ step.description }}</span>
+                  {% if step.notes %}<ul class="small" style="margin:0.35rem 0 0; padding-left:1.1rem;">{% for note in step.notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+                </td>
+                <td class="nowrap"><span class="badge {{ badges[step.state] }}">{{ step.state_label }}</span></td>
+                <td>
+                  {% if step.key == "tax_ledger_close" and closing.enabled %}<a href="#steuerbuch">Steuerbuch</a>{% endif %}
+                  {% for url, label in links[step.key] %}<a href="{{ url }}">{{ label }}</a>{% if not loop.last %}<br />{% endif %}{% endfor %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">„Selbst prüfen“: Das kann das Programm nicht beurteilen. „Wartet“: Erst muss ein früherer Schritt fertig sein.</p>
+    </section>
+
+    {% if closing.enabled %}
+      <section class="card" id="steuerbuch">
+        <h2>Steuerbuch {{ closing.period_label }}</h2>
+        {% if closing.is_closed %}
+          {% set current = closing.closings[0] %}
+          <p><span class="badge badge-success">festgeschrieben</span> am {{ current.closed_at | datum_zeit }} von {{ current.closed_by }} (Fassung {{ current.version }}, {{ current.records }} {{ "Satz" if current.records == 1 else "Sätze" }}).</p>
+          {{ result_table(closing.result) }}
+          <p>Abgelegt unter <a href="{{ url_for('main.documents_page', company_id=selected_company_id) }}">Belege</a>: {% for item in current.documents %}<a href="{{ url_for('main.download_document', document_id=item.id) }}">{{ item.file_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+          <h3>Wieder öffnen</h3>
+          {% if closing.reopen_notices %}<div class="callout callout-warning"><ul>{% for item in closing.reopen_notices %}<li>{{ item }}</li>{% endfor %}</ul></div>{% endif %}
+          {% if closing.can_reopen and is_admin %}
+            <p>Nur wenn etwas falsch ist. E-Bilanz, Körperschaftsteuer und Gewerbesteuer sind danach wieder gesperrt. Festgeschriebene Sätze lassen sich nicht ändern, nur stornieren und neu erfassen. Das Wirtschaftsjahr im Hauptbuch bleibt abgeschlossen.</p>
+            <form method="post" action="{{ url_for('main.reopen_tax_ledger_year_action') }}" data-confirm="Steuerbuch {{ closing.period_label }} wirklich wieder öffnen?">
+              {{ scope_fields() }}
+              <div class="field">
+                <label for="reason">Grund</label>
+                <textarea id="reason" name="reason" rows="2" required maxlength="4000"></textarea>
+              </div>
+              <p><label class="check"><input type="checkbox" name="confirmed" value="1" required /> Für {{ closing.period_label }} ist noch nichts verbindlich abgegeben, auch nicht über Mein ELSTER oder eine Kanzlei.</label></p>
+              <button type="submit" class="secondary">Wieder öffnen</button>
+            </form>
+          {% elif closing.can_reopen %}
+            <p class="muted">Wieder öffnen kann nur ein Administrator.</p>
+          {% else %}
+            <ul>{% for item in closing.reopen_obstacles %}<li>{{ item }}</li>{% endfor %}</ul>
+          {% endif %}
+        {% else %}
+          {% if closing.obstacles %}
+            <p>Festschreiben geht noch nicht:</p>
+            <ul>{% for item in closing.obstacles %}<li>{{ item }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if closing.result %}{{ result_table(closing.result) }}{% endif %}
+          {% if closing.notices %}
+            <div class="callout callout-warning"><p>Bitte vorher ansehen:</p><ul>{% for item in closing.notices %}<li>{{ item }}</li>{% endfor %}</ul></div>
+          {% endif %}
+          {% if closing.can_close and is_admin %}
+            <p>Die Sätze des Jahres werden unveränderlich. Überleitungsrechnung, Steuerbilanz und Verzeichnis der Anlagegüter kommen als PDF zu den Belegen. Erst danach lassen sich E-Bilanz, Körperschaftsteuer und Gewerbesteuer prüfen und senden. Das Festschreiben selbst sendet nichts.</p>
+            <form method="post" action="{{ url_for('main.close_tax_ledger_year_action') }}">
+              {{ scope_fields() }}
+              <p><label class="check"><input type="checkbox" name="confirmed" value="1" required /> Ich habe <a href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=fiscal_year_id) }}">Steuerbilanz und Überleitungsrechnung</a> {{ closing.period_label }} geprüft.</label></p>
+              <button type="submit">Steuerbuch {{ closing.period_label }} festschreiben</button>
+            </form>
+          {% elif closing.can_close %}
+            <p class="muted">Festschreiben kann nur ein Administrator.</p>
+          {% endif %}
+        {% endif %}
+        {% set earlier = closing.closings | selectattr("reopened_at") | list %}
+        {% if earlier %}
+          <h3>Frühere Fassungen</h3>
+          <ul>
+            {% for item in earlier %}<li>Fassung {{ item.version }}: festgeschrieben am {{ item.closed_at | datum_zeit }} von {{ item.closed_by }}, wieder geöffnet am {{ item.reopened_at | datum_zeit }} von {{ item.reopened_by }}. Grund: {{ item.reopen_reason }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

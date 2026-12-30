@@ -77,7 +77,7 @@
       <section class="card" id="fassungen">
         <h2>Festgehaltene Fassungen</h2>
         {% if proposal.latest_is_outdated %}<p class="callout callout-warning">Hauptbuch, Steuerbuch oder Zuordnung passen nicht mehr zur neuesten Fassung. Bitte die Angaben prüfen und neu festhalten.</p>{% endif %}
-        {% if proposal.tax_basis %}<p class="muted">Prüfen mit ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben.</p>{% endif %}
+        {% include "_steuerbuch_offen.html" %}
         <table data-no-sort>
           <thead><tr><th>Fassung</th><th class="num">Bilanzsumme</th><th class="num">Jahresergebnis</th><th>Festgehalten</th><th>Aktion</th></tr></thead>
           <tbody>
