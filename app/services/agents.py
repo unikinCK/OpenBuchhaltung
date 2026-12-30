@@ -36,6 +36,7 @@ from app.services.agent_catalog import AGENT_TEMPLATES, TEMPLATES_BY_KEY, AgentT
 from app.services.agent_reports import (
     REPORT_TOOL,
     ReportError,
+    internal_terms,
     render_report,
     report_tool_definition,
 )
@@ -906,6 +907,7 @@ class AgentToolbox:
         read_user: dict[str, Any],
         rejected: Iterable[str] = (),
         max_calls: int = DEFAULT_MAX_TOOL_CALLS,
+        overviews: Iterable[str] = (),
     ) -> None:
         self.session_factory = session_factory
         self.company_id = company_id
@@ -917,6 +919,8 @@ class AgentToolbox:
         self.report: str | None = None
         self.report_rejections = 0
         self.asked_for_proposals = False
+        self.asked_for_wording = False
+        self.overviews = tuple(overviews)
         self.calls_left = max_calls
         self.output_chars = 0
         self.definitions = chat_tool_definitions(tool_groups)
@@ -998,6 +1002,15 @@ class AgentToolbox:
             if any(word in text for word in ("vorschlag", "vorgeschlagen", "vorgemerkt")):
                 self.asked_for_proposals = True
                 return (UNSUBMITTED_TEXT, True)
+        terms = [] if self.asked_for_wording else internal_terms(arguments)
+        if terms:
+            self.asked_for_wording = True
+            return (
+                f"Bericht nicht angenommen. Interne Angaben im Text: {', '.join(terms[:12])}. "
+                "Damit kann in der Buchhaltung niemand etwas anfangen. Nenne den Datensatz in "
+                "refs und schreibe den Text ohne Nummern und Feldnamen aus der Datenbank.",
+                True,
+            )
         try:
             with self.session_factory() as session:
                 self.report = render_report(
@@ -1005,6 +1018,7 @@ class AgentToolbox:
                     self.company_id,
                     arguments,
                     proposals=[tool_title(entry["tool_name"]) for entry in self.proposals],
+                    overviews=self.overviews,
                     strict=self.report_rejections < MAX_REPORT_REJECTIONS,
                 )
         except ReportError as exc:
@@ -1226,6 +1240,7 @@ def _execute_run(session_factory, run_id: int, *, api_user: dict | None) -> str:
             company_id=company.id,
             agent_id=row.id,
             max_calls=max_calls,
+            overviews=template.overviews if template else (),
             tool_groups=view["tool_groups"],
             allow_proposals=view["allow_proposals"],
             read_user=_read_user(api_user, company.tenant_id),

@@ -436,14 +436,6 @@ def liquidity_forecast(
             "Startwert."
         )
 
-    unscheduled = _unscheduled_payables(session, company.id)
-    if unscheduled:
-        notes.append(
-            f"Auf den Lieferantenkonten stehen {format_amount(unscheduled)} "
-            f"{company.currency_code} ohne offenen Posten. Ohne Fälligkeit sind sie nicht "
-            "eingerechnet und kämen als Auszahlung hinzu."
-        )
-
     flows: list[Flow] = []
     uncertain: list[Flow] = []
     paid = _paid_open_items(session, transactions)
@@ -547,6 +539,15 @@ def liquidity_forecast(
         )
         balance += receipts - payments
     lowest = min(rows, key=lambda row: Decimal(row["closing_balance"]))
+    unscheduled = _unscheduled_payables(session, company.id)
+    lowest_with_unscheduled = Decimal(lowest["closing_balance"]) - unscheduled
+    if unscheduled:
+        notes.append(
+            f"Auf den Lieferantenkonten stehen {format_amount(unscheduled)} "
+            f"{company.currency_code} ohne offenen Posten. Ohne Fälligkeit sind sie nicht "
+            "eingerechnet. Würden sie bis zum niedrigsten Stand bezahlt, läge er bei "
+            f"{format_amount(lowest_with_unscheduled)} {company.currency_code}."
+        )
     return {
         "company_id": company.id,
         "currency_code": company.currency_code,
@@ -560,6 +561,7 @@ def liquidity_forecast(
         "end_balance": str(balance),
         "lowest": {"week": lowest["week"], "balance": lowest["closing_balance"]},
         "unscheduled_payables": str(unscheduled),
+        "lowest_with_unscheduled": str(lowest_with_unscheduled),
         "uncertain": [flow.as_dict() for flow in sorted(uncertain, key=lambda f: f.due_date)],
         "notes": notes,
     }

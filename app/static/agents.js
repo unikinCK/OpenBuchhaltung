@@ -60,17 +60,21 @@
     if (!form) return;
     var boxes = Array.prototype.slice.call(form.querySelectorAll("[name=proposal_id]"));
     var button = form.querySelector("[data-select-all]");
-    if (boxes.length < 2) return;
+    // Vorschläge mit Prüfhinweis gehen nicht in der Sammelauswahl unter.
+    var plain = boxes.filter(function (box) { return !box.hasAttribute("data-warned"); });
+    var label = plain.length < boxes.length ? "Alle ohne Hinweis anhaken" : "Alle anhaken";
+    if (plain.length < 2) return;
     function allChecked() {
-      return boxes.every(function (box) { return box.checked; });
+      return plain.every(function (box) { return box.checked; });
     }
     function update() {
-      button.textContent = allChecked() ? "Keinen anhaken" : "Alle anhaken";
+      button.textContent = allChecked() ? "Keinen anhaken" : label;
     }
     button.hidden = false;
+    update();
     button.addEventListener("click", function () {
-      var checked = !allChecked();
-      boxes.forEach(function (box) { box.checked = checked; });
+      if (allChecked()) boxes.forEach(function (box) { box.checked = false; });
+      else plain.forEach(function (box) { box.checked = true; });
       update();
     });
     form.addEventListener("change", update);

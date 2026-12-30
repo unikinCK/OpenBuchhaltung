@@ -36,13 +36,14 @@ Modellen zeigten Rechenfehler, erfundene oder interne Nummern in Berichten und p
 Genauere Anweisungen halfen nur teilweise. Deshalb:
 - **Bericht mit Verweisen.** Der Agent gibt den Bericht über das Werkzeug `submit_report` ab und nennt Datensätze nur als Art
   und ID. Nummer, Datum, Partner, Betrag und Link setzt das Programm ein. Unbekannte Verweise gehen zweimal zurück, danach
-  steht im Bericht, dass sie sich nicht auflösen ließen. Gespeichert wird Markdown.
+  steht im Bericht, dass sie sich nicht auflösen ließen. Werkzeugnamen im Text ersetzt das Programm durch ihren
+  Anzeigenamen, wegen interner Nummern und Feldnamen geht der Bericht einmal zurück. Gespeichert wird Markdown.
 - **Prüfung beim Vorschlag** (`app/services/proposal_checks.py`). Fällt dem Programm etwas auf, wird der Vorschlag zuerst mit
-  Hinweis zurückgegeben. Reicht der Agent ihn unverändert noch einmal ein, wird er vorgemerkt und der Freigebende sieht den
-  Hinweis. Die Prüfungen sperren nichts, denn sie sind Anhaltspunkte. Sie rechnen beim Anzeigen neu und zeigen so auch
-  überholte Vorschläge.
+  Hinweis zurückgegeben. Reicht der Agent ihn unverändert noch einmal ein, wird er vorgemerkt, der Freigebende sieht den
+  Hinweis und muss den Vorschlag einzeln anhaken. Die Prüfungen sperren nichts, denn sie sind Anhaltspunkte. Sie rechnen
+  beim Anzeigen neu und zeigen so auch überholte Vorschläge.
 - **Rechnen im Programm.** Fristen (`tax_deadlines`) und Liquidität (`liquidity`) sind normale Funktionen mit Seite, REST und
-  MCP. Agenten rufen sie auf und setzen die fertige Übersicht in den Bericht ein.
+  MCP. Agenten rufen sie auf; die fertige Übersicht setzt das Programm ein, bei der Liquiditätsvorschau immer.
 
 **Zeitplan im eigenen Dienst.** `flask agents --loop` (Compose-Dienst `agents`) prüft jede Minute, was fällig ist. Ein
 geplanter Lauf nutzt den KI-Zugang des Benutzers, der den Zeitplan eingestellt hat. Verliert dieser Benutzer das

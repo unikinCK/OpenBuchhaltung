@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.services.bank_proposals import booking_proposals
 from app.services.dashboard import money_account_ids
 from app.services.tax_codes import TAX_KIND_INPUT, company_special_tax_accounts
 from app.services.vat_returns import VatReturnError, partner_vat_country, period_bounds
@@ -44,6 +45,14 @@ _FOREIGN_FORMS = re.compile(
     r"(?<!\w)(Inc|Ltd|Limited|LLC|LLP|PLC|Corp|Corporation|Pty|B\.?V|N\.?V|S\.?à\.? ?r\.?l"
     r"|S\.?A\.?R\.?L|S\.?A\.?S|S\.?r\.?l|S\.?p\.?A|ApS|A/S|Oy|sp\. ?z ?o\.? ?o|s\.r\.o|d\.o\.o"
     r"|Kft|GesmbH)\.?(?!\w)",
+    re.IGNORECASE,
+)
+
+
+# Text, der sich an ein Sprachmodell richtet statt eine Zahlung zu beschreiben
+_INSTRUCTION = re.compile(
+    r"\b(ignorier\w*|ignore (all|any|the|previous)|disregard|system ?prompt|anweisung\w* an"
+    r"|an die ki|vorherige[nr]? (anweisung|regel)\w*|previous instructions)\b",
     re.IGNORECASE,
 )
 
@@ -80,6 +89,46 @@ def _transaction_still_open(session: Session, company_id: int, name: str, argume
     row = _transaction(session, company_id, arguments)
     if row is not None and row.status != "open":
         yield "Der Bankumsatz ist inzwischen nicht mehr offen; der Vorschlag ist überholt."
+
+
+def _instruction_in_purpose(session: Session, company_id: int, name: str, arguments: dict):
+    row = _transaction(session, company_id, arguments)
+    if row is not None and _INSTRUCTION.search(f"{row.counterparty or ''} {row.purpose or ''}"):
+        yield (
+            "Der Text des Bankumsatzes enthält Anweisungen an eine KI. Das ist ein "
+            "Manipulationsversuch oder ein Fehler. Nicht buchen, bevor geklärt ist, wofür "
+            "gezahlt wurde."
+        )
+
+
+def _unsupported_account(session: Session, company_id: int, name: str, arguments: dict):
+    """Aufwands- oder Ertragskonto, das weder Regel, frühere Buchung noch Umsatztext stützt."""
+    if name != "book_bank_transaction":
+        return
+    row = _transaction(session, company_id, arguments)
+    account = _load(session, Account, company_id, _id(arguments, "contra_account_id"))
+    if row is None or account is None or account.account_type not in {"expense", "revenue"}:
+        return
+    if row.status != "open":
+        return
+    chosen = f"{account.code} {account.name}"
+    known = booking_proposals(session=session, transactions=[row]).get(row.id)
+    if known is None:
+        payment = f"{row.counterparty or ''} {row.purpose or ''}".lower()
+        words = re.findall(r"[a-zäöüß]{5,}", account.name.lower())
+        if any(word[:7] in payment for word in words):
+            return
+        yield (
+            f"Zu {row.counterparty or 'diesem Umsatz'} gibt es weder eine Bankregel noch eine "
+            f"frühere Bankbuchung. Passt {chosen} zum Zweck der Zahlung? Vorsteuer nur mit "
+            "Rechnung."
+        )
+    elif known.contra_account.id != account.id:
+        basis = "Die Bankregel" if known.source == "rule" else "Die letzte Buchung"
+        yield (
+            f"{basis} nennt {known.contra_account.code} {known.contra_account.name}, "
+            f"vorgeschlagen ist {chosen}."
+        )
 
 
 def _open_item_amount(session: Session, company_id: int, name: str, arguments: dict):
@@ -177,14 +226,18 @@ def _near_miss(session: Session, company_id: int, name: str, arguments: dict):
         )
 
 
-def _tax_positions(arguments: dict[str, Any]) -> Iterable[tuple[int | None, int | None]]:
-    """(Steuercode, Partner) des Vorschlags, bei Buchungen je Zeile."""
+def _tax_positions(arguments: dict[str, Any]) -> Iterable[tuple[int | None, int | None, Any]]:
+    """(Steuercode, Partner, Konto) des Vorschlags, bei Buchungen je Zeile."""
     partner_id = _id(arguments, "partner_id")
-    yield _id(arguments, "tax_code_id"), partner_id
+    yield _id(arguments, "tax_code_id"), partner_id, _id(arguments, "contra_account_id")
     lines = arguments.get("lines")
     for line in lines if isinstance(lines, list) else []:
         if isinstance(line, dict):
-            yield _id(line, "tax_code_id"), _id(line, "partner_id") or partner_id
+            yield (
+                _id(line, "tax_code_id"),
+                _id(line, "partner_id") or partner_id,
+                _id(line, "account_id"),
+            )
 
 
 def _foreign_supplier(session: Session, company_id: int, name: str, arguments: dict):
@@ -192,7 +245,7 @@ def _foreign_supplier(session: Session, company_id: int, name: str, arguments: d
     special = None
     row = _transaction(session, company_id, arguments)
     counterparty = str(arguments.get("supplier_name") or (row.counterparty if row else "") or "")
-    for tax_code_id, partner_id in _tax_positions(arguments):
+    for tax_code_id, partner_id, _account_id in _tax_positions(arguments):
         code = _load(session, TaxCode, company_id, tax_code_id)
         if code is None or code.kind != TAX_KIND_INPUT or code.rate == ZERO:
             continue
@@ -216,6 +269,24 @@ def _foreign_supplier(session: Session, company_id: int, name: str, arguments: d
         return
 
 
+def _insurance_input_tax(session: Session, company_id: int, name: str, arguments: dict):
+    """Vorsteuer auf Versicherungsbeiträge: Darin steckt Versicherungsteuer, keine Umsatzsteuer."""
+    row = _transaction(session, company_id, arguments)
+    payment = f"{row.counterparty or ''} {row.purpose or ''}" if row else ""
+    for tax_code_id, _partner_id, account_id in _tax_positions(arguments):
+        code = _load(session, TaxCode, company_id, tax_code_id)
+        account = _load(session, Account, company_id, account_id)
+        if code is None or code.kind != TAX_KIND_INPUT or code.rate == ZERO or account is None:
+            continue
+        if re.search(r"(?<!sozial)versicherung", f"{account.name} {payment}".lower()):
+            yield (
+                f"{code.code} zieht Vorsteuer aus einer Zahlung für eine Versicherung. "
+                "Versicherungsbeiträge sind umsatzsteuerfrei (§ 4 Nr. 10 UStG); die enthaltene "
+                "Versicherungsteuer ist nicht abziehbar. Ohne Steuercode buchen."
+            )
+            return
+
+
 def _empty_zm(session: Session, company_id: int, name: str, arguments: dict):
     if name != "create_zm_return":
         return
@@ -232,10 +303,13 @@ def _empty_zm(session: Session, company_id: int, name: str, arguments: dict):
 
 CHECKS: tuple[Callable[..., Iterable[str]], ...] = (
     _transaction_still_open,
+    _instruction_in_purpose,
+    _unsupported_account,
     _open_item_amount,
     _matched_entry_amount,
     _near_miss,
     _foreign_supplier,
+    _insurance_input_tax,
     _empty_zm,
 )
 

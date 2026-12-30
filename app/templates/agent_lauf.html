@@ -95,12 +95,12 @@
     <section class="card">
       <h2>Vorschläge</h2>
       {% if decidable and can_write %}
-        <p class="muted">Ausgeführt wird nur, was Sie anhaken und freigeben.</p>
+        <p class="muted">Ausgeführt wird nur, was Sie anhaken und freigeben. Vorschläge mit Prüfhinweis haken Sie einzeln an.</p>
         <form method="post" action="{{ url_for('main.decide_agent_proposals_action', run_id=run.id) }}" data-agent-proposals>
           <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
           {% for proposal in run.proposals if proposal.decidable %}
             <div class="agent-proposal">
-              <input type="checkbox" name="proposal_id" value="{{ proposal.id }}" id="proposal-{{ proposal.id }}"
+              <input type="checkbox" name="proposal_id" value="{{ proposal.id }}" id="proposal-{{ proposal.id }}"{% if proposal.warnings %} data-warned{% endif %}
                      aria-label="{{ proposal.title }} auswählen" />
               <div>{{ proposal_body(proposal) }}</div>
             </div>

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -23,6 +23,7 @@ from app.services.liquidity import liquidity_forecast
 from app.services.receipt_ocr import sanitize_text
 from app.services.record_labels import record_label
 from app.services.tax_deadlines import STATUS_LABELS, tax_deadlines
+from app.services.tool_titles import TOOL_TITLES
 from domain.formatting import format_amount
 from domain.models import (
     Account,
@@ -142,7 +143,8 @@ def _liquidity_overview(session: Session, company: Company) -> str:
             "",
             f"Nicht eingerechnet, weil ohne Fälligkeit: "
             f"{format_amount(forecast['unscheduled_payables'])} {unit} auf den "
-            "Lieferantenkonten ohne offenen Posten.",
+            "Lieferantenkonten ohne offenen Posten. Bis zum niedrigsten Stand bezahlt, läge er "
+            f"bei {format_amount(forecast['lowest_with_unscheduled'])} {unit}.",
         ]
     path = _path("main.liquidity_page", {"company_id": company.id})
     if forecast["uncertain"]:
@@ -266,12 +268,34 @@ def report_tool_definition(*, with_proposals: bool) -> dict[str, Any]:
     }
 
 
+# Interne Angaben, die in einem Text für Menschen nichts verloren haben: „ID 12“, „is_finalized“
+_INTERNAL = re.compile(r"\b(?:\w+-)?IDs?:? ?\d+|\b[a-z]+(?:_[a-z]+)+\b(?!\.\w)")
+_TOOL_NAME = re.compile(r"`?\b(" + "|".join(sorted(TOOL_TITLES, key=len, reverse=True)) + r")\b`?")
+
+
+def _texts(arguments: dict[str, Any]) -> list[str]:
+    texts = [arguments.get("summary"), arguments.get("details")]
+    texts += _list(arguments.get("open_questions"))
+    for item in _list(arguments.get("findings")):
+        texts += [item.get(key) for key in ("title", "text", "action")] if isinstance(
+            item, dict
+        ) else [item]
+    return [_plain(text) for text in texts if text]
+
+
+def internal_terms(arguments: dict[str, Any]) -> list[str]:
+    """Interne Nummern und Feldnamen in den Texten; Werkzeugnamen übersetzt das Programm."""
+    found = (term for text in _texts(arguments) for term in _INTERNAL.findall(text))
+    return list(dict.fromkeys(found))
+
+
 class ReportError(ValueError):
     """Der Bericht ist so nicht verwendbar; der Text geht an das Modell zurück."""
 
 
 def _plain(value: Any) -> str:
-    return sanitize_text(str(value if value is not None else "")).strip()
+    text = sanitize_text(str(value if value is not None else "")).strip()
+    return _TOOL_NAME.sub(lambda match: f"„{TOOL_TITLES[match[1]]}“", text)
 
 
 def _line(value: Any) -> str:
@@ -357,9 +381,12 @@ def render_report(
     arguments: dict[str, Any],
     *,
     proposals: list[str],
+    overviews: Iterable[str] = (),
     strict: bool = True,
 ) -> str:
     """Bericht als Markdown. ``proposals`` sind die Titel der eingereichten Vorschläge.
+
+    ``overviews`` gehören zum Auftrag und stehen im Bericht, auch wenn das Modell sie vergisst.
 
     ``strict`` weist einen Bericht mit unbekannten Verweisen zurück (:class:`ReportError`).
     Ohne ``strict`` steht stattdessen im Bericht, dass sich ein Verweis nicht auflösen ließ.
@@ -407,7 +434,8 @@ def render_report(
     if blocks:
         parts.append("### Funde\n\n" + "\n\n".join(blocks))
     company = session.get(Company, company_id)
-    for name in dict.fromkeys(_line(item).lower() for item in _list(arguments.get("overviews"))):
+    wanted = (_line(item).lower() for item in _list(arguments.get("overviews")))
+    for name in dict.fromkeys([*overviews, *wanted]):
         if name in OVERVIEWS:
             parts.append(OVERVIEWS[name](session, company))
     if details := _plain(arguments.get("details")):

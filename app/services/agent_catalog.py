@@ -18,6 +18,8 @@ class AgentTemplate:
     instructions: str
     tool_groups: tuple[str, ...] = ()
     allow_proposals: bool = True
+    # Übersichten (agent_reports.OVERVIEWS), die immer im Bericht stehen
+    overviews: tuple[str, ...] = ()
 
 
 AGENT_TEMPLATES: tuple[AgentTemplate, ...] = (
@@ -189,7 +191,7 @@ Erstelle eine Liquiditätsvorschau für die nächsten acht Wochen.
 
 1. Rechne mit get_liquidity_forecast (weeks=8). Kontostand, Doppelzahlungen, Löhne, Abgaben und \
 regelmäßige Zahlungen sind darin berücksichtigt; rechne nicht nach und rechne nichts dazu.
-2. Setze die Übersicht liquiditaet in den Bericht.
+2. Die Tabelle je Woche setzt das Programm in den Bericht, schreibe sie nicht ab.
 3. Erkläre das Ergebnis: Wann ist der Stand am niedrigsten und warum? Welche großen Zahlungen \
 stehen an? Was ändert sich, wenn die unsicheren Eingänge kommen oder ein großer Kunde später zahlt?
 4. Suche, was in der Vorschau fehlen könnte: jährliche oder vierteljährliche Zahlungen \
@@ -198,6 +200,7 @@ Nenne es als offene Frage, nicht als neue Rechnung.
 
 Droht der Stand negativ zu werden, sage das im ersten Satz und nenne, was hilft.""",
         allow_proposals=False,
+        overviews=("liquiditaet",),
     ),
     AgentTemplate(
         key="ideen",

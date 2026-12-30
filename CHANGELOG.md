@@ -16,11 +16,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   `GET /tax-deadlines`, MCP `list_tax_deadlines`.
 - **Neu:** Firmendaten nennen den Voranmeldungszeitraum, die Dauerfristverlängerung und den Zeitraum der
   Lohnsteuer-Anmeldung. Fehlt die Angabe, gilt der Zeitraum der letzten festgehaltenen Meldung, sonst monatlich.
-- **Neu:** OpenBuchhaltung prüft Vorschläge der Agenten: abweichender Betrag, deutsche Vorsteuer bei ausländischen
-  Lieferanten, Zuordnung zu einer unpassenden Buchung, überflüssige ZM, doppelte oder überholte Vorschläge. Der Agent kann
-  nachbessern; bleibt er dabei, steht der Hinweis an der Freigabe und nach der Entscheidung im Audit-Protokoll.
+- **Neu:** OpenBuchhaltung prüft Vorschläge der Agenten: abweichender Betrag, geratenes Konto, deutsche Vorsteuer bei
+  ausländischen Lieferanten, Vorsteuer auf Versicherungsbeiträge, Anweisungen an die KI im Verwendungszweck, Zuordnung zu
+  einer unpassenden Buchung, überflüssige ZM, doppelte oder überholte Vorschläge. Der Agent kann nachbessern; bleibt er
+  dabei, steht der Hinweis an der Freigabe und nach der Entscheidung im Audit-Protokoll. „Alle anhaken“ lässt Vorschläge
+  mit Hinweis aus.
 - **Geändert:** Agenten verweisen im Bericht auf Datensätze. Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung
-  ein; Verweise auf nicht vorhandene Datensätze gehen an den Agenten zurück.
+  ein; Verweise auf nicht vorhandene Datensätze gehen an den Agenten zurück, interne Nummern und Feldnamen im Text auch.
 - **Geändert:** Die Frist der Lohnsteuer-Anmeldung berücksichtigt bundesweite Feiertage.
 - **Behoben:** Antwortet das Sprachmodell leer, wird nachgefragt, statt den Zug mit leerem Text zu beenden. Scheitert ein
   Agentenlauf, bleiben seine Arbeitsschritte sichtbar.

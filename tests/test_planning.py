@@ -441,6 +441,8 @@ def test_booked_payables_without_open_item_are_mentioned(session):
     open_item(session, "ER-1", 200, date(2027, 1, 5))
     result = forecast(session)
     assert result["unscheduled_payables"] == "300.00"
+    lowest = Decimal(result["lowest"]["balance"])
+    assert Decimal(result["lowest_with_unscheduled"]) == lowest - 300
     assert any("300,00 EUR ohne offenen Posten" in note for note in result["notes"])
 
 
