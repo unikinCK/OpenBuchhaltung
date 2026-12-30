@@ -16,6 +16,7 @@ from app.services.tax_ledger import (
     changed_accounts,
     create_tax_adjustment,
     delete_tax_adjustment,
+    reverse_tax_adjustment,
     serialize_tax_adjustment,
     set_tax_ledger_year,
     tax_ledger_status,
@@ -160,6 +161,7 @@ def _render(
         "selected_company_id": company_id,
         "fiscal_years": fiscal_years,
         "can_write": can_write(),
+        "can_edit": False,
         "error": error,
     }
     if not fiscal_years:
@@ -167,6 +169,7 @@ def _render(
     fiscal_year_id = pick_fiscal_year(fiscal_years, fiscal_year_id)
     # Bei veralteten Sätzen zeigt die Seite statt der Werte, was zu tun ist.
     report = tax_reconciliation(session, company_id, fiscal_year_id, allow_stale=True)
+    context["can_edit"] = context["can_write"] and report["closing"] is None
     if edit_id is not None and values is None:
         item = session.get(TaxAdjustment, edit_id)
         if (
@@ -174,6 +177,9 @@ def _render(
             or item.company_id != company_id
             or item.fiscal_year_id != fiscal_year_id
             or item.kind == ASSET_KIND
+            or item.content_hash is not None
+            or item.reversal_of_id is not None
+            or report["closing"] is not None
         ):
             abort(404)
         values = _stored_values(item)
@@ -239,7 +245,7 @@ def set_tax_ledger_year_action():
         flash("Bitte ein Wirtschaftsjahr auswählen.", "error")
         return redirect(_page_url(company_id))
     if enabled and request.form.get("confirmed") != "1":
-        flash("Bitte bestätigen, dass die Steuermeldungen gesperrt werden.", "error")
+        flash("Bitte bestätigen, dass ab diesem Jahr die Steuerbilanz gilt.", "error")
         return redirect(_page_url(company_id, fiscal_year_id))
     with get_session_factory()() as session:
         require_company_access(session, company_id)
@@ -315,6 +321,33 @@ def delete_tax_adjustment_action(adjustment_id: int):
             flash(str(exc), "error")
             return redirect(_page_url(company_id, request.form.get("fiscal_year_id", type=int)))
     flash("Der Satz ist gelöscht; sein Inhalt steht im Audit-Log.", "success")
+    return redirect(
+        _page_url(company_id, request.form.get("fiscal_year_id", type=int), _anchor="saetze")
+    )
+
+
+@main_bp.post("/steuerbilanz/saetze/<int:adjustment_id>/stornieren")
+def reverse_tax_adjustment_action(adjustment_id: int):
+    company_id = request.form.get("company_id", type=int)
+    if not company_id:
+        abort(400)
+    with get_session_factory()() as session:
+        require_company_access(session, company_id)
+        try:
+            reverse_tax_adjustment(
+                session=session,
+                company_id=company_id,
+                adjustment_id=adjustment_id,
+                changed_by=changed_by(),
+                reason=request.form.get("reason"),
+            )
+        except TaxLedgerNotFound:
+            abort(404)
+        except TaxLedgerError as exc:
+            session.rollback()
+            flash(str(exc), "error")
+        else:
+            flash("Der Satz ist storniert.", "success")
     return redirect(
         _page_url(company_id, request.form.get("fiscal_year_id", type=int), _anchor="saetze")
     )

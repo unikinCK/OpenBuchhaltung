@@ -895,7 +895,9 @@ Für Abschluss und E-Bilanz 2026 nötig (Abgabe ohne Steuerberatung bis 02.08.20
 - [x] **E-Bilanz mit errechneter Steuerbilanz (ADR-016):** steuerliche Werte, Ausgleichsposten, eigene
       Abstimmung; lokal mit ERiC geprüft *(2026-12-30, ohne Migration)*.
 - [ ] **Testübermittlung der Steuerbilanz (ADR-016)** mit erfundenen Daten, nur nach Freigabe.
-- [ ] **Festschreiben und Abschluss-Checkliste (ADR-016)**, danach Freigabe zum Senden.
+- [x] **Festschreiben und Abschluss-Checkliste (ADR-016):** Siegel je Satz und Jahr, Storno, Wiederöffnen ohne
+      verbindliche Abgabe, gemeinsame Freigabe von E-Bilanz, KSt und GewSt; UI/API/MCP *(2026-12-30, Migration 0087)*.
+- [ ] **Generalprobe des Jahresabschlusses (ADR-016)** auf einer Kopie echter Daten ohne Senden, nur nach Freigabe.
 
 Danach:
 - [ ] Rechenhilfen für Rückstellungen, immaterielle Werte und Fremdwährung; latente Steuern; Handelsbilanz

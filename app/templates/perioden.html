@@ -19,7 +19,8 @@
         für Jahresabschlussbuchungen. Der Jahresabschluss bucht den Ergebnisvortrag
         (Erfolgskonten an Gewinnvortrag) in die Abschlussperiode und den Saldovortrag der
         Bestandskonten als EB-Werte in das Folgejahr; Vorjahre müssen zuvor abgeschlossen
-        sein.
+        sein. Was davor und danach zu tun ist, zeigt die
+        <a href="{{ url_for('main.year_end_page', company_id=selected_company_id) }}">Checkliste zum Jahresabschluss</a>.
       </p>
 
       {% if is_admin %}

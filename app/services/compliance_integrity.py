@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -18,12 +17,19 @@ from app.services.asset_tax_rules import (
     valuation_issues,
 )
 from app.services.audit_log import AuditIntegrityResult, verify_audit_log_integrity
+from app.services.content_hash import canonical_amount, canonical_hash, canonical_timestamp
 from app.services.documents import verify_document_file
 from app.services.tax_ledger_rules import (
     ASSET_KIND,
     BALANCE_TYPES,
     OPENING_KIND,
     ledger_spans,
+)
+from app.services.tax_ledger_seal import (
+    SealProblem,
+    adjustment_is_intact,
+    closing_problems,
+    in_effect,
 )
 from domain.models import (
     AssetTaxValuation,
@@ -34,6 +40,7 @@ from domain.models import (
     TaxAdjustment,
     TaxAdjustmentAsset,
     TaxAdjustmentLine,
+    TaxLedgerClosing,
 )
 
 # Version 3 nimmt den Geschäftspartner je Zeile auf, Version 4 das Leistungsdatum
@@ -84,16 +91,6 @@ class ComplianceIntegrityResult:
         }
 
 
-def _canonical_timestamp(value: datetime) -> str:
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
-
-
-def _amount(value: Decimal) -> str:
-    return f"{value.quantize(Decimal('0.01')):.2f}"
-
-
 def calculate_journal_entry_content_hash(entry: JournalEntry) -> str:
     if not entry.is_finalized or entry.finalized_at is None or not entry.finalized_by:
         raise ValueError("Only completely finalized journal entries can be hashed.")
@@ -105,10 +102,10 @@ def calculate_journal_entry_content_hash(entry: JournalEntry) -> str:
     for line in sorted(entry.lines, key=lambda item: (item.line_number, item.id)):
         canonical_line = {
             "account_id": line.account_id,
-            "credit_amount": _amount(line.credit_amount),
+            "credit_amount": canonical_amount(line.credit_amount),
             "cost_center_id": line.cost_center_id,
             "currency_code": line.currency_code,
-            "debit_amount": _amount(line.debit_amount),
+            "debit_amount": canonical_amount(line.debit_amount),
             "description": line.description,
             "id": line.id,
             "line_number": line.line_number,
@@ -121,7 +118,7 @@ def calculate_journal_entry_content_hash(entry: JournalEntry) -> str:
         if version >= 5:
             canonical_line["foreign_currency_code"] = line.foreign_currency_code
             canonical_line["foreign_amount"] = (
-                _amount(line.foreign_amount) if line.foreign_amount is not None else None
+                canonical_amount(line.foreign_amount) if line.foreign_amount is not None else None
             )
             canonical_line["exchange_rate"] = (
                 f"{Decimal(line.exchange_rate).quantize(Decimal('0.000001')):.6f}"
@@ -133,10 +130,10 @@ def calculate_journal_entry_content_hash(entry: JournalEntry) -> str:
     canonical = {
         "company_id": entry.company_id,
         "content_hash_version": version,
-        "created_at": _canonical_timestamp(entry.created_at),
+        "created_at": canonical_timestamp(entry.created_at),
         "description": entry.description,
         "entry_date": entry.entry_date.isoformat(),
-        "finalized_at": _canonical_timestamp(entry.finalized_at),
+        "finalized_at": canonical_timestamp(entry.finalized_at),
         "finalized_by": entry.finalized_by,
         "fiscal_year_id": entry.fiscal_year_id,
         "id": entry.id,
@@ -151,14 +148,7 @@ def calculate_journal_entry_content_hash(entry: JournalEntry) -> str:
         canonical["service_date"] = (
             entry.service_date.isoformat() if entry.service_date is not None else None
         )
-    encoded = json.dumps(
-        canonical,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return canonical_hash(canonical)
 
 
 def seal_journal_entry(entry: JournalEntry, *, finalized_at: datetime, finalized_by: str) -> None:
@@ -173,8 +163,13 @@ def seal_journal_entry(entry: JournalEntry, *, finalized_at: datetime, finalized
     entry.content_hash = calculate_journal_entry_content_hash(entry)
 
 
-def _tax_adjustment_problem(session: Session, item: TaxAdjustment) -> tuple[str, str] | None:
+def _tax_adjustment_problem(
+    session: Session, item: TaxAdjustment, sealed_ids: Collection[int]
+) -> tuple[str, str] | None:
     """Code und Meldung, wenn ein Satz im Steuerbuch die Steuerbilanz verfälschen würde."""
+    # Zuerst das Siegel: Alles Weitere wäre bei einem verfälschten Satz nur eine Folge.
+    if not adjustment_is_intact(item):
+        return "content_hash_mismatch", "Sealed tax adjustment was changed."
     accounts = [line.account for line in item.lines]
     if item.fiscal_year.company_id != item.company_id or any(
         account.company_id != item.company_id for account in accounts
@@ -191,9 +186,52 @@ def _tax_adjustment_problem(session: Session, item: TaxAdjustment) -> tuple[str,
     day = item.fiscal_year.start_date
     if not any(span.overlaps(day, day) for span in ledger_spans(session, item.company_id)):
         return "ledger_disabled", "Tax adjustment lies outside the years with a tax ledger."
-    if (item.kind == ASSET_KIND) != bool(item.asset_movements):
+    effective = item.reversal_of_id is None and item.reversed_by is None
+    if (item.kind == ASSET_KIND and effective) != bool(item.asset_movements):
         return "asset_mismatch", "Generated tax adjustment does not match its fixed asset values."
+    if item.content_hash is not None and item.id not in sealed_ids:
+        return "seal_without_closing", "Sealed tax adjustment belongs to no tax ledger closing."
+    if item.reversal_of is not None and not _mirrors(item, item.reversal_of):
+        return "reversal_mismatch", "Reversal does not mirror the sealed tax adjustment."
     return None
+
+
+def _mirrors(reversal: TaxAdjustment, original: TaxAdjustment) -> bool:
+    """Ob der Storno genau den festgeschriebenen Satz aufhebt."""
+    return (
+        original.content_hash is not None
+        and (reversal.company_id, reversal.fiscal_year_id, reversal.kind)
+        == (original.company_id, original.fiscal_year_id, original.kind)
+        and sorted((row.account_id, row.debit_amount, row.credit_amount) for row in reversal.lines)
+        == sorted((row.account_id, row.credit_amount, row.debit_amount) for row in original.lines)
+    )
+
+
+def _tax_closing_issues(
+    session: Session, closing: TaxLedgerClosing
+) -> list[ComplianceIntegrityIssue]:
+    """Abweichungen vom festgeschriebenen Stand eines Jahres."""
+    # Hier statt oben: Die Auswertungen brauchen selbst das Siegel der Buchungen (Ringimport).
+    from app.services.tax_ledger_closing import ledger_drift
+
+    problems = closing_problems(session, closing)
+    if closing.reopened_at is None and ledger_drift(session, closing):
+        problems.append(
+            SealProblem("ledger_changed", "Books no longer match the sealed tax ledger year.")
+        )
+    return [
+        ComplianceIntegrityIssue(
+            area="tax_ledger_closing",
+            code=item.code,
+            message=item.message
+            if item.adjustment_id is None
+            else f"{item.message} (tax adjustment {item.adjustment_id})",
+            entity_id=closing.id,
+        )
+        for item in problems
+        # Verfälschte Sätze meldet schon die Prüfung je Satz.
+        if item.code != "content_hash_mismatch"
+    ]
 
 
 def _asset_tax_issues(session: Session, company_id: int) -> list[ComplianceIntegrityIssue]:
@@ -203,8 +241,12 @@ def _asset_tax_issues(session: Session, company_id: int) -> list[ComplianceInteg
         return []
     manual = set(
         session.scalars(
-            select(TaxAdjustmentAsset.fixed_asset_id).where(
-                TaxAdjustmentAsset.fixed_asset_id.in_([item.fixed_asset_id for item in valuations])
+            select(TaxAdjustmentAsset.fixed_asset_id)
+            .join(TaxAdjustment, TaxAdjustment.id == TaxAdjustmentAsset.adjustment_id)
+            .where(
+                TaxAdjustmentAsset.fixed_asset_id.in_([item.fixed_asset_id for item in valuations]),
+                TaxAdjustment.kind != ASSET_KIND,
+                in_effect(),
             )
         )
     )
@@ -320,14 +362,26 @@ def verify_compliance_integrity(
                 )
             )
 
-    for item in session.scalars(tax_stmt):
-        if problem := _tax_adjustment_problem(session, item):
+    closing_stmt = select(TaxLedgerClosing).order_by(
+        TaxLedgerClosing.tenant_id, TaxLedgerClosing.id
+    )
+    if effective_tenant_id is not None:
+        closing_stmt = closing_stmt.where(TaxLedgerClosing.tenant_id == effective_tenant_id)
+    if company_id is not None:
+        closing_stmt = closing_stmt.where(TaxLedgerClosing.company_id == company_id)
+    closings = session.scalars(closing_stmt).all()
+    sealed_ids = {row["id"] for item in closings for row in item.content.get("records", [])}
+    for item in session.scalars(tax_stmt).all():
+        if problem := _tax_adjustment_problem(session, item, sealed_ids):
             code, message = problem
             issues.append(
                 ComplianceIntegrityIssue(
                     area="tax_adjustment", code=code, message=message, entity_id=item.id
                 )
             )
+
+    for closing in closings:
+        issues += _tax_closing_issues(session, closing)
 
     asset_companies = select(AssetTaxValuation.company_id).distinct()
     if effective_tenant_id is not None:

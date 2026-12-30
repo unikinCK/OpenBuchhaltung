@@ -305,7 +305,7 @@ def trade_tax_declaration_proposal(
     if basis is not None:
         inputs["net_income"] = amount_text(basis.net_income)
     return {
-        **proposal_header(company, period, booked, latest, basis),
+        **proposal_header(session, company, period, booked, latest, basis),
         "inputs": inputs,
         "special_cases": SPECIAL_CASES,
     }

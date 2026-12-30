@@ -25,7 +25,6 @@ from app.services.annual_declaration import (
     amount_text,
     check_special_cases,
     german_amount,
-    not_released,
     outdated_basis,
     parse_legal_form,
 )
@@ -74,6 +73,7 @@ from app.services.ebilanz_taxonomy import (
 from app.services.income_taxes import IncomeTaxConflict, IncomeTaxError
 from app.services.reports import balance_sheet_for_company, income_statement_for_company
 from app.services.tax_ledger_rules import span_for
+from app.services.tax_ledger_seal import active_closing, release_problem
 from app.services.tax_profit import ZERO, euro_amount
 from domain.models import (
     Account,
@@ -179,7 +179,10 @@ def _euro(amount: Decimal) -> str:
 
 
 def e_balance_ledger_problem(session: Session, item: EBalanceSheet) -> str | None:
-    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch, auch für Testmeldungen (ADR-016)."""
+    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch, auch für Testmeldungen (ADR-016).
+
+    Frei ist nur, was zum festgeschriebenen Stand passt.
+    """
     stored = item.calculation.get("tax_basis")
     if stored is None:
         with_ledger = span_for(session, item.company_id, item.date_from, item.date_to)
@@ -190,7 +193,7 @@ def e_balance_ledger_problem(session: Session, item: EBalanceSheet) -> str | Non
         return f"Gesperrt: {exc}"
     if problem := outdated_basis(stored, tax.result if tax else None) or _changed(session, item):
         return f"Gesperrt: {problem}"
-    return not_released(KIND)
+    return release_problem(session, item.fiscal_year_id, tax.result.fingerprint)
 
 
 def _changed(session: Session, item: EBalanceSheet) -> str | None:
@@ -755,6 +758,7 @@ def propose_e_balance_sheet(
         "date_from": fiscal_year.start_date.isoformat(),
         "date_to": fiscal_year.end_date.isoformat(),
         "fiscal_year_closed": fiscal_year.is_closed,
+        "tax_ledger_closed": active_closing(session, fiscal_year.id) is not None,
         "taxonomy": taxonomy.version,
         "latest_id": latest.id if latest else None,
         "latest_version": latest.version if latest else None,

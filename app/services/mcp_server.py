@@ -162,6 +162,21 @@ def _tax_ledger_year_schema(*, required: bool = True) -> dict[str, Any]:
     }
 
 
+def _tax_ledger_closing_schema(*, reopen: bool) -> dict[str, Any]:
+    schema = _tax_ledger_year_schema()
+    schema["properties"] |= {
+        "checksum": {"type": "string", "description": "Aus get_tax_ledger_closing."},
+        "confirmed": {
+            "type": "boolean",
+            "description": "true nur, wenn der Benutzer genau diesem Schritt zugestimmt hat.",
+        },
+    }
+    if reopen:
+        schema["properties"]["reason"] = {"type": "string"}
+    schema["required"] = list(schema["properties"])
+    return schema
+
+
 def _tax_adjustment_schema(*, create: bool) -> dict[str, Any]:
     keys: dict[str, Any] = (
         {"company_id": {"type": "integer"}, "fiscal_year_id": {"type": "integer"}}
@@ -7063,8 +7078,8 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Schaltet das Steuerbuch (getrennte Handels- und Steuerbilanz) ab einem "
             "Wirtschaftsjahr samt allen Folgejahren ein oder aus. E-Bilanz, KSt, GewSt und "
-            "Schätzung rechnen dann mit der Steuerbilanz; Prüfen mit ERiC und Senden sind "
-            "gesperrt. "
+            "Schätzung rechnen dann mit der Steuerbilanz; Prüfen mit ERiC und Senden gehen erst, "
+            "wenn das Steuerbuch des Jahres festgeschrieben ist. "
             "Vorher den Benutzer bestätigen lassen. "
             "Ausschalten geht nur ohne offene Unterschiede."
         ),
@@ -7127,7 +7142,10 @@ TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         name="delete_tax_adjustment",
-        description="Löscht einen Satz im Steuerbuch; sein Inhalt bleibt im Audit-Log.",
+        description=(
+            "Löscht einen noch nicht festgeschriebenen Satz im Steuerbuch; sein Inhalt bleibt im "
+            "Audit-Log."
+        ),
         input_schema={
             "type": "object",
             "properties": {
@@ -7139,6 +7157,73 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/tax-ledger/adjustments/{adjustment_id}/delete",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="reverse_tax_adjustment",
+        description=(
+            "Storniert einen festgeschriebenen Satz im Steuerbuch durch einen Gegensatz. Geht nur "
+            "in einem wieder geöffneten Jahr und nicht bei Sätzen aus steuerlichen Anlagenwerten."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "adjustment_id": {"type": "integer"},
+                "reason": {"type": "string"},
+            },
+            "required": ["adjustment_id", "reason"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/tax-ledger/adjustments/{adjustment_id}/reverse",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="get_year_end_checklist",
+        description=(
+            "Schritte des Jahresabschlusses in ihrer Reihenfolge mit dem ermittelten Stand "
+            "(state) und Hinweisen (notes). check heißt: kann nur der Benutzer beurteilen."
+        ),
+        input_schema=_tax_ledger_year_schema(),
+        http_method="GET",
+        path="/year-end-checklist",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_tax_ledger_closing",
+        description=(
+            "Ob das Steuerbuch eines Wirtschaftsjahres festgeschrieben ist, was dem "
+            "Festschreiben (obstacles) oder Wiederöffnen (reopen_obstacles) entgegensteht, "
+            "Ergebnis und checksum."
+        ),
+        input_schema=_tax_ledger_year_schema(),
+        http_method="GET",
+        path="/tax-ledger/closing",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="close_tax_ledger_year",
+        description=(
+            "Schreibt das Steuerbuch eines abgeschlossenen Wirtschaftsjahres fest: Sätze werden "
+            "unveränderlich, Berichte abgelegt, E-Bilanz, KSt und GewSt zum Senden frei. Nie von "
+            "dir aus: erst Ergebnis und Hinweise aus get_tax_ledger_closing zeigen, dann den "
+            "Benutzer ausdrücklich zustimmen lassen."
+        ),
+        input_schema=_tax_ledger_closing_schema(reopen=False),
+        http_method="POST",
+        path="/tax-ledger/close",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="reopen_tax_ledger_year",
+        description=(
+            "Öffnet ein festgeschriebenes Steuerbuch wieder, solange nichts verbindlich abgegeben "
+            "ist. Nie von dir aus: Der Benutzer muss zustimmen und bestätigen, dass auch über "
+            "Mein ELSTER oder eine Kanzlei nichts abgegeben ist."
+        ),
+        input_schema=_tax_ledger_closing_schema(reopen=True),
+        http_method="POST",
+        path="/tax-ledger/reopen",
         arg_location="json",
     ),
     ToolSpec(

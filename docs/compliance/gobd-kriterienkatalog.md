@@ -26,6 +26,7 @@ Dieser Katalog beschreibt Anforderungen, die OpenBuchhaltung fuer eine GoBD-orie
 | BOOK-007 | Abschlussjahr sperren | Nach Jahresabschluss darf nicht mehr in das Jahr gebucht werden. | Abschluss-Test | teilweise |
 | BOOK-008 | Buchungsnummern | Buchungen muessen eindeutig identifizierbar und chronologisch auswertbar sein. | Datenmodell/Test | offen |
 | BOOK-009 | Kryptografische Versiegelung | Festgeschriebene Buchungen erhalten einen reproduzierbaren Inhaltshash ueber Kopfdaten und Zeilen. | Migration, Integritaets- und Manipulationstest | umgesetzt |
+| BOOK-010 | Steuerbuch versiegeln | Unterschiede der Steuerbilanz werden je Wirtschaftsjahr festgeschrieben; danach nur Storno, technisch geschuetzt und pruefbar. | Festschreibe-, Manipulations- und Nebenlaeufigkeitstest | umgesetzt |
 
 ## 3. Audit-Log und Manipulationserkennung
 

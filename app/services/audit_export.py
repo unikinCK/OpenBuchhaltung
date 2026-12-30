@@ -61,6 +61,7 @@ from domain.models import (
     TaxAdjustmentAsset,
     TaxAdjustmentLine,
     TaxCode,
+    TaxLedgerClosing,
     TaxLedgerYear,
     TaxOfficeMessage,
     TaxOfficeMessageAttachment,
@@ -144,6 +145,7 @@ EXPORT_TABLE_MODELS = {
     "e_balance_sheets": EBalanceSheet,
     "e_balance_account_positions": EBalanceAccountPosition,
     "tax_ledger_years": TaxLedgerYear,
+    "tax_ledger_closings": TaxLedgerClosing,
     "tax_adjustments": TaxAdjustment,
     "tax_adjustment_lines": TaxAdjustmentLine,
     "tax_adjustment_assets": TaxAdjustmentAsset,
@@ -238,9 +240,15 @@ TABLE_DESCRIPTIONS = {
         "Wirtschaftsjahre, ab denen das Steuerbuch ein- oder ausgeschaltet ist (is_enabled); gilt "
         "jeweils auch für die Folgejahre."
     ),
+    "tax_ledger_closings": (
+        "Festschreiben des Steuerbuchs je Wirtschaftsjahr mit Ergebnis, Sätzen, Bewegungen und "
+        "abgelegten Berichten (content), gesichert durch content_hash (SHA-256). reopened_at: Das "
+        "Jahr wurde wieder geöffnet; es gilt die Zeile ohne diese Angabe."
+    ),
     "tax_adjustments": (
         "Sätze im Steuerbuch: Unterschiede der Steuerbilanz zur Handelsbilanz mit Sachverhalt, "
-        "Rechtsgrundlage und Begründung. Sie stehen nie in den Buchungen."
+        "Rechtsgrundlage und Begründung. Sie stehen nie in den Buchungen. content_hash (SHA-256) "
+        "sichert festgeschriebene Sätze, reversal_of_id kennzeichnet einen Storno."
     ),
     "tax_adjustment_lines": (
         "Zeilen der Sätze im Steuerbuch. Steuerbilanzwert eines Kontos = Saldo der Buchungen + "
@@ -759,6 +767,15 @@ def build_audit_export_package(
                 order_by=(TaxLedgerYear.id,),
             )
         ],
+        "tax_ledger_closings": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                TaxLedgerClosing,
+                TaxLedgerClosing.company_id == company.id,
+                order_by=(TaxLedgerClosing.id,),
+            )
+        ],
         "tax_adjustments": [_model_dict(row) for row in tax_adjustments],
         "tax_adjustment_lines": [
             _model_dict(row)
@@ -799,7 +816,12 @@ def build_audit_export_package(
                 AuditLog,
                 AuditLog.company_id == company.id,
                 AuditLog.entity_type.in_(
-                    ("tax_ledger_year", "tax_adjustment", "asset_tax_valuation")
+                    (
+                        "tax_ledger_year",
+                        "tax_ledger_closing",
+                        "tax_adjustment",
+                        "asset_tax_valuation",
+                    )
                 ),
                 order_by=(AuditLog.changed_at, AuditLog.id),
             )

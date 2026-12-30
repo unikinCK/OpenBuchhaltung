@@ -299,6 +299,7 @@ def tax_asset_register(
                 "date_from",
                 "date_to",
                 "enabled",
+                "closing",
                 "blocking",
             )
         },

@@ -172,49 +172,91 @@ def _commercial_net_income(books: Books, year: int) -> Decimal:
     )["totals"]["net_income"]
 
 
-@pytest.mark.parametrize("chart", ["skr03", "skr04"])
-def test_example_from_the_plan(db, chart: str) -> None:
-    books = Books(db, chart=chart)
+def _example_goods(books: Books) -> dict[str, object]:
+    """Die vier Güter des Beispiels mit ihren steuerlichen Werten."""
     books.open_with_capital()
     _switch(books)
     books.accounts["trade_tax"] = books.account(
-        "4320" if chart == "skr03" else "7610", "Gewerbesteuer", "expense"
+        "4320" if books.chart == "skr03" else "7610", "Gewerbesteuer", "expense"
     )
-    a = _asset(books, "A", "6000", date(2026, 7, 15), 120)
-    b = _asset(books, "B", "2400", date(2026, 10, 5))
-    c = _asset(books, "C", "1500", date(2026, 11, 20))
-    e = _asset(books, "E", "10000", date(2027, 1, 4), 96, account="machines")
+    goods = {
+        "A": _asset(books, "A", "6000", date(2026, 7, 15), 120),
+        "B": _asset(books, "B", "2400", date(2026, 10, 5)),
+        "C": _asset(books, "C", "1500", date(2026, 11, 20)),
+        "E": _asset(books, "E", "10000", date(2027, 1, 4), 96, account="machines"),
+    }
     _value(
-        books, a, method="degressive", useful_life_months=120, degressive_rate="30", **SPECIAL
+        books, goods["A"], method="degressive", useful_life_months=120, degressive_rate="30",
+        **SPECIAL,
     )
-    _value(books, b, **DIGITAL)
-    _value(books, c, **DIGITAL)
+    _value(books, goods["B"], **DIGITAL)
+    _value(books, goods["C"], **DIGITAL)
     _value(
-        books, e, method="linear", useful_life_months=96, cost_reduction="2000",
+        books, goods["E"], method="linear", useful_life_months=96, cost_reduction="2000",
         income_addition="2000", business_use_confirmed=True,
     )
+    return goods
+
+
+def _book_example_year(books: Books, goods: dict, year: int) -> None:
+    """Alle Buchungen und steuerlichen Werte des Jahres vor den Ertragsteuern."""
+    books.year = year
+    for name, asset in goods.items():
+        if asset.acquisition_date.year <= year and not (name == "B" and year == 2028):
+            _depreciate(books, asset, year)
+    if year == 2026:
+        books.book(books.on(12, 30), ("rent", "3000"), ("loss_accrual", "-3000"))
+        _loss_adjustment(books, year)
+    if year == 2027:
+        books.book(books.on(6, 30), ("loss_accrual", "3000"), ("rent", "-3000"))
+        _loss_adjustment(books, year, release=True)
+    if year == 2028:
+        dispose_fixed_asset(
+            session=books.db, fixed_asset_id=goods["B"].id, disposal_date=date(2028, 6, 15),
+            changed_by="pytest",
+        )
+    _post(books, year)
+    missing = D(EXAMPLE[year][0]) - _commercial_net_income(books, year)
+    books.book(books.on(12, 29), ("bank", missing), ("revenue", -missing))
+
+
+def _book_example_taxes(books: Books, year: int) -> None:
+    trade_tax, corporate_tax, surcharge = map(D, EXAMPLE[year][5:8])
+    books.book(
+        books.on(12, 31), ("corporate_tax", corporate_tax + surcharge), ("trade_tax", trade_tax),
+        ("tax_accrual", -(corporate_tax + surcharge + trade_tax)), text="Steuerrückstellung",
+    )
+
+
+def _example_inputs(year: int) -> tuple[dict[str, object], dict[str, object]]:
+    """Angaben für Gewerbe- und Körperschaftsteuererklärung des Jahres."""
+    non_deductible, deduction, reversal = EXAMPLE[year][2:5]
+    trade_tax, corporate_tax, surcharge = EXAMPLE[year][5:8]
+    shared = {
+        "other_non_deductible": non_deductible, "trade_tax_expense": trade_tax,
+        "investment_deduction": deduction,
+    }
+    trade = {
+        **shared, "income_tax_expense": str(D(corporate_tax) + D(surcharge)),
+        "investment_deduction_reversal": reversal,
+    }
+    corporate = {
+        **shared, "corporate_tax_expense": corporate_tax,
+        "solidarity_surcharge_expense": surcharge,
+        "investment_deduction_reversals": {"2026": "2000"} if D(reversal) else {},
+    }
+    return trade, corporate
+
+
+@pytest.mark.parametrize("chart", ["skr03", "skr04"])
+def test_example_from_the_plan(db, chart: str) -> None:
+    books = Books(db, chart=chart)
+    goods = _example_goods(books)
     expected_equity = D("40000.00")
     for year, row in EXAMPLE.items():
         before_taxes, difference, non_deductible, deduction, reversal = map(D, row[:5])
         trade_tax, corporate_tax, surcharge, commercial, tax = map(D, row[5:])
-        books.year = year
-        for asset in (a, b, c, e):
-            if asset.acquisition_date.year <= year and not (asset is b and year == 2028):
-                _depreciate(books, asset, year)
-        if year == 2026:
-            books.book(books.on(12, 30), ("rent", "3000"), ("loss_accrual", "-3000"))
-            _loss_adjustment(books, year)
-        if year == 2027:
-            books.book(books.on(6, 30), ("loss_accrual", "3000"), ("rent", "-3000"))
-            _loss_adjustment(books, year, release=True)
-        if year == 2028:
-            dispose_fixed_asset(
-                session=db, fixed_asset_id=b.id, disposal_date=date(2028, 6, 15),
-                changed_by="pytest",
-            )
-        _post(books, year)
-        missing = before_taxes - _commercial_net_income(books, year)
-        books.book(books.on(12, 29), ("bank", missing), ("revenue", -missing))
+        _book_example_year(books, goods, year)
 
         # Schätzung vor der Rückstellung, danach mit gebuchten Steuern: dieselbe Steuer.
         def estimates(booked: Decimal, year=year, add=non_deductible + reversal, less=deduction):
@@ -230,11 +272,7 @@ def test_example_from_the_plan(db, chart: str) -> None:
         assert first[1]["taxable_income"] == (
             before_taxes + difference + non_deductible + reversal - deduction
         )
-        books.book(
-            books.on(12, 31), ("corporate_tax", corporate_tax + surcharge),
-            ("trade_tax", trade_tax), ("tax_accrual", -(corporate_tax + surcharge + trade_tax)),
-            text="Steuerrückstellung",
-        )
+        _book_example_taxes(books, year)
         taxes = corporate_tax + surcharge + trade_tax
         assert [_amounts(item) for item in estimates(taxes)] == first
 
@@ -242,21 +280,13 @@ def test_example_from_the_plan(db, chart: str) -> None:
         report = _report(books, year)["result"]
         assert (report["commercial_net_income"], report["difference"], report["tax_net_income"]) \
             == (commercial, difference, tax)
-        shared = {"other_non_deductible": str(non_deductible), "trade_tax_expense": str(trade_tax)}
-        trade = _trade(
-            books, year, **shared, income_tax_expense=str(corporate_tax + surcharge),
-            investment_deduction=str(deduction), investment_deduction_reversal=str(reversal),
-        )
+        trade_inputs, corporate_inputs = _example_inputs(year)
+        trade = _trade(books, year, **trade_inputs)
         assert D(trade["basis"]["net_income"]) == tax
         assert _amounts(trade)["trade_tax"] == trade_tax
         assert trade["warnings"] == []
         if year <= 2027:
-            corporate = _corporate(
-                books, year, **shared, corporate_tax_expense=str(corporate_tax),
-                solidarity_surcharge_expense=str(surcharge),
-                investment_deduction=str(deduction),
-                investment_deduction_reversals={"2026": "2000"} if reversal else {},
-            )
+            corporate = _corporate(books, year, **corporate_inputs)
             assert D(corporate["basis"]["net_income"]) == tax
             assert _amounts(corporate)["solidarity_surcharge"] == surcharge
             # Der Vordruck rundet je Zeile: Er darf höchstens einen Euro abweichen.
@@ -462,7 +492,7 @@ def test_changes_after_saving_outdate_the_version(books, db) -> None:
         return flags.pop()
 
     assert not outdated()
-    assert all("noch nicht freigegeben" in item for item in problems())
+    assert all("noch nicht festgeschrieben" in item for item in problems())
     with pytest.raises(IncomeTaxConflict, match="genau diesen Angaben"):
         _save(books)
 
@@ -483,8 +513,8 @@ def test_checking_and_sending_stay_blocked(app, books, db) -> None:
     item = _save(books)
     scope = {"session": db, "income_tax_return_id": item.id, "config": app.config}
     errors = preflight_trade_tax_return(**scope, **CHECK)["errors"]
-    assert len(errors) == 1 and "Gesperrt: Die Gewerbesteuererklärung" in errors[0]
-    with pytest.raises(ElsterError, match="noch nicht freigegeben"):
+    assert len(errors) == 1 and "Gesperrt: Das Steuerbuch 2026 ist noch nicht" in errors[0]
+    with pytest.raises(ElsterError, match="noch nicht festgeschrieben"):
         submit_trade_tax_return(**scope, **SEND)
     books.book(books.on(12, 1), ("cash", "5"), ("bank", "-5"))
     with pytest.raises(ElsterError, match="seit dem Festhalten geändert"):

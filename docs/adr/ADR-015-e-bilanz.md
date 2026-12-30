@@ -17,7 +17,7 @@ ist ein XBRL-Dokument nach der HGB-Taxonomie, übertragen über ERiC (Verfahren 
   Weitergabe haben wir nicht gefunden. Der DATEV-Kontenrahmen ist ebenfalls geschützt.
 
 ## Entscheidung
-1. **Umfang:** GmbH, UG, AG und SE mit Einheitsbilanz (`HAOE`), Kerntaxonomie, Gesamtkostenverfahren, SKR03 oder SKR04.
+1. **Umfang:** GmbH, UG, AG und SE mit Einheitsbilanz (`HAOE`) oder errechneter Steuerbilanz (`AO`, ADR-016), Kerntaxonomie, Gesamtkostenverfahren, SKR03 oder SKR04.
    Andere Fälle fragt das Formular ab (`special_cases`) und lehnt sie ab: abweichende Steuerbilanz ohne Steuerbuch, Umsatzkostenverfahren,
    Branchentaxonomien, Konzern, Organschaft, Liquidation, § 1a KStG und andere.
 2. **Keine Taxonomie im Repo.** `data/ebilanz/positionen.csv` enthält technische Positionsnamen, Summenbezug und
@@ -37,7 +37,8 @@ ist ein XBRL-Dokument nach der HGB-Taxonomie, übertragen über ERiC (Verfahren 
 7. **Anlagenspiegel** aus der Anlagenbuchhaltung, sonst aus den Kontobewegungen, vom Benutzer änderbar. Buchwerte müssen
    zur Bilanz passen. Weicht die Abschreibung von der GuV ab, ist das ein Hinweis.
 8. **Fassungen und Sperren** wie bei den Steuererklärungen (`e_balance_sheet`, ADR-011). Verbindlich senden geht erst, wenn
-   das Wirtschaftsjahr abgeschlossen ist, und nur mit der neuesten Fassung und unveränderten Büchern.
+   das Wirtschaftsjahr abgeschlossen ist, und nur mit der neuesten Fassung und unveränderten Büchern. In Jahren mit
+   Steuerbuch (ADR-016) muss es zusätzlich festgeschrieben und unversehrt sein, auch für Prüfung und Testfall.
 9. **Fehlende Mussfelder** werden als NIL gemeldet. Bis 6.8 verlangt ERiC auch leere Felder fremder Rechtsformen und
    Verfahren; sie stehen in der Positionsliste nur für diese Version.
 10. **Testübermittlung** nur mit Testmerker `700000004` im TransferHeader (ERiC-Entwicklerhandbuch 6.5.5). Für den

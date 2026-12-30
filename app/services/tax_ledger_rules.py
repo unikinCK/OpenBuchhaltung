@@ -1,7 +1,7 @@
-"""Steuerbuch: Katalog der Sachverhalte, gültige Jahre und Sperre der Steuermeldungen (ADR-016).
+"""Steuerbuch: Katalog der Sachverhalte und gültige Jahre (ADR-016).
 
-Greift nur auf die Modelle zu, damit Schätzung, Erklärungen und E-Bilanz die Sperre ohne
-Ringimport prüfen können.
+Greift nur auf die Modelle zu, damit Schätzung, Erklärungen und E-Bilanz ohne Ringimport prüfen
+können, ob ein Jahr ein Steuerbuch hat.
 """
 
 from __future__ import annotations
@@ -22,6 +22,10 @@ OPENING_KIND = "opening_difference"
 OTHER_KIND = "other"
 # Bildet das Programm aus den steuerlichen Werten der Anlagegüter, nie von Hand erfasst.
 ASSET_KIND = "fixed_assets"
+
+
+class TaxLedgerError(ValueError):
+    """Verständliche Meldung, warum das Steuerbuch eine Eingabe ablehnt."""
 
 
 @dataclass(frozen=True, slots=True)

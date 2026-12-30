@@ -37,6 +37,17 @@ FILE_NAMES = {
 
 DRAFT_NOTE = "Stand der Erfassung; das Steuerbuch ist nicht festgeschrieben."
 
+
+def _state_note(report: Mapping[str, Any]) -> str:
+    closing = report["closing"]
+    if closing is None:
+        return DRAFT_NOTE
+    return (
+        f"Steuerbuch festgeschrieben am {closing['closed_at']:%d.%m.%Y} von "
+        f"{closing['closed_by']} (Fassung {closing['version']})."
+    )
+
+
 # Überschrift, Spaltennamen, Zeilen. Eine Zeile mit ``True`` am Ende ist eine Summe.
 Section = tuple[str, tuple[str, ...], list[tuple[list[object], bool]]]
 
@@ -354,7 +365,7 @@ def tax_ledger_csv(report: Mapping[str, Any], kind: str) -> str:
     buffer = StringIO()
     writer = csv.writer(buffer)
     writer.writerow([REPORTS[kind], _csv_cell(report["company_name"]), report["period_label"]])
-    writer.writerow(["Hinweis", DRAFT_NOTE])
+    writer.writerow(["Hinweis", _state_note(report)])
     for problem in report["problems"]:
         writer.writerow(["Achtung", problem])
     for title, columns, rows in report_sections(report, kind):
@@ -471,7 +482,7 @@ def tax_ledger_pdf(report: Mapping[str, Any], kind: str, *, created_on: date) ->
     story: list[object] = [
         _paragraph(title, _TITLE),
         _paragraph(f"{report['company_name']} · Wirtschaftsjahr {period} · Beträge in Euro", _TEXT),
-        _paragraph(DRAFT_NOTE, _TEXT),
+        _paragraph(_state_note(report), _TEXT),
         *(_paragraph(f"Achtung: {problem}", _BOLD) for problem in report["problems"]),
     ]
     for heading, columns, rows in report_sections(report, kind):

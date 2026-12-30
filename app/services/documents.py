@@ -60,10 +60,15 @@ class DocumentFileMetadata:
 # Erfassungswege eines Belegs (``Document.capture_source``). Über die API wählbar sind
 # nur ``API_CAPTURE_SOURCES``; ``web`` und ``einvoice`` setzt die Weboberfläche selbst,
 # ``sales_invoice`` das Ausstellen einer Ausgangsrechnung, ``signature`` das unterschriebene
-# PDF aus Documenso, ``elster`` der Abruf aus dem ELSTER-Postfach.
+# PDF aus Documenso, ``elster`` der Abruf aus dem ELSTER-Postfach, ``tax_ledger`` das
+# Festschreiben des Steuerbuchs.
 CAPTURE_SOURCE_SALES_INVOICE = "sales_invoice"
 CAPTURE_SOURCE_SIGNATURE = "signature"
 CAPTURE_SOURCE_ELSTER = "elster"
+CAPTURE_SOURCE_TAX_LEDGER = "tax_ledger"
+TAX_LEDGER_DOCUMENT_LOCKED = (
+    "Dieser Bericht gehört zum festgeschriebenen Steuerbuch und lässt sich nicht ersetzen."
+)
 CAPTURE_SOURCE_LABELS = {
     "web": "Weboberfläche",
     "api": "API",
@@ -73,6 +78,7 @@ CAPTURE_SOURCE_LABELS = {
     CAPTURE_SOURCE_SALES_INVOICE: "Ausgangsrechnung",
     CAPTURE_SOURCE_SIGNATURE: "Unterschrieben",
     CAPTURE_SOURCE_ELSTER: "ELSTER-Postfach",
+    CAPTURE_SOURCE_TAX_LEDGER: "Steuerbuch",
 }
 API_CAPTURE_SOURCES = ("api", "mobile_scan", "mobile_share")
 MOBILE_CAPTURE_SOURCES = ("mobile_scan", "mobile_share")
@@ -210,6 +216,8 @@ def replace_document_version(
         raise DocumentReplaceError("Nur die aktuelle Belegversion kann ersetzt werden.")
     if previous.capture_source == CAPTURE_SOURCE_SALES_INVOICE:
         raise DocumentReplaceError(SALES_INVOICE_DOCUMENT_LOCKED)
+    if previous.capture_source == CAPTURE_SOURCE_TAX_LEDGER:
+        raise DocumentReplaceError(TAX_LEDGER_DOCUMENT_LOCKED)
     if open_document_signature(session, previous.id) is not None:
         raise DocumentReplaceError(DOCUMENT_OUT_FOR_SIGNATURE)
 

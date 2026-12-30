@@ -1774,7 +1774,8 @@ der **Steuerbilanz** (Standard „deutsches Steuerrecht“). Das Finanzamt sieht
   (`latest_is_outdated`) und gesperrt.
 
 Welcher Standard gilt, entscheidet das Programm (`accounting_standard`: `AO` oder `HAOE`). Sind alle Unterschiede null, bleibt
-es bei der Einheitsbilanz. **Prüfen mit ERiC und Senden sind für Jahre mit Steuerbuch noch gesperrt**, auch als Testfall.
+es bei der Einheitsbilanz. Prüfen mit ERiC und Senden gehen erst, wenn das
+[Steuerbuch festgeschrieben](#jahresabschluss-und-festschreiben-des-steuerbuchs) ist, auch als Testfall.
 
 Nicht abgebildet sind Überleitungsrechnung an das Finanzamt, Umsatzkostenverfahren, Branchentaxonomien,
 Personengesellschaften, Einzelunternehmen, Konzern, Organschaft, Liquidation, Berichtigungen und die Eröffnungsbilanz als
@@ -1787,7 +1788,8 @@ führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschi
 
 1. **Einschalten** (Steuern & Berichte → „Steuerbilanz“, REST `POST /api/v1/tax-ledger/years`, MCP `set_tax_ledger_year`).
    Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. E-Bilanz, Körperschaftsteuer,
-   Gewerbesteuer und Schätzung rechnen dann mit der Steuerbilanz; Prüfen mit ERiC und Senden sind noch gesperrt.
+   Gewerbesteuer und Schätzung rechnen dann mit der Steuerbilanz; Prüfen mit ERiC und Senden gehen erst nach dem
+   [Festschreiben](#jahresabschluss-und-festschreiben-des-steuerbuchs).
    Voraussetzung sind Euro und ein Wirtschaftsjahr bis zum 31.12.; ab dem Jahr darf noch keine Erklärung übermittelt sein.
 2. **Unterschiede erfassen** (`POST /api/v1/tax-ledger/adjustments`, MCP `create_tax_adjustment`) mit Sachverhalt,
    Rechtsgrundlage und Begründung. Entweder nennen Sie den Wert laut Steuerbilanz (`tax_value`) und OpenBuchhaltung rechnet
@@ -1817,7 +1819,32 @@ Abschlussbuchungen. Antworten und Fassungen enthalten es mit Herkunft und Prüfs
   Ertragsteuern gehören zu den Hinzurechnungen; deshalb ändert die gebuchte Rückstellung das Ergebnis nicht.
 - **Rundung:** Der Gewerbesteuer-Messbetrag wird auf volle Euro abgerundet (R 14.1 Satz 3 GewStR 2009), auch ohne
   Steuerbuch. Verbindlich ist der Messbescheid.
-- **Senden:** Prüfen mit ERiC und Senden bleiben für diese Jahre gesperrt, bis sich das Steuerbuch festschreiben lässt.
+- **Senden:** Prüfen mit ERiC und Senden gehen erst, wenn das Steuerbuch des Jahres festgeschrieben ist.
+
+### Jahresabschluss und Festschreiben des Steuerbuchs
+
+Steuern & Berichte → „Jahresabschluss“ (REST `GET /api/v1/year-end-checklist`, MCP `get_year_end_checklist`) zeigt je
+Wirtschaftsjahr acht Schritte in der richtigen Reihenfolge, was erledigt ist und was fehlt: Buchungen, steuerliche Werte,
+steuerliches Ergebnis, Steuerrückstellung, Handelsbilanz, Steuerbuch, Steuermeldungen, Offenlegung. Manches kann das Programm
+nicht beurteilen; dort steht „selbst prüfen“. Ohne Steuerbuch entfallen die steuerlichen Schritte.
+
+- **Festschreiben** (`POST /api/v1/tax-ledger/close`, MCP `close_tax_ledger_year`) kann nur ein Administrator. Voraussetzung:
+  Das Wirtschaftsjahr ist abgeschlossen, frühere Jahre des Steuerbuchs sind festgeschrieben, und die Steuerbilanz geht auf.
+  `GET /api/v1/tax-ledger/closing` (MCP `get_tax_ledger_closing`) nennt Hindernisse, Ergebnis und eine Prüfsumme
+  (`checksum`). Festgeschrieben wird nur mit `confirmed: true` und genau dieser Prüfsumme.
+- **Danach** sind die Sätze unveränderlich, auch in der Datenbank. Überleitungsrechnung, Steuerbilanz und Verzeichnis liegen
+  als PDF bei den Belegen.
+- **Wieder öffnen** (`POST /api/v1/tax-ledger/reopen`, MCP `reopen_tax_ledger_year`) geht mit Begründung und Prüfsumme, solange
+  weder E-Bilanz noch Körperschaft- oder Gewerbesteuer dieses oder eines späteren Jahres verbindlich abgegeben sind. Spätere
+  festgeschriebene Jahre werden zuerst geöffnet. Die Siegel bleiben: Ein falscher Satz wird storniert (`POST /api/v1/tax-ledger/adjustments/<id>/reverse`, MCP
+  `reverse_tax_adjustment`) und neu erfasst, dann wird erneut festgeschrieben. Das Wirtschaftsjahr im Hauptbuch bleibt
+  abgeschlossen; dafür gibt es kein Wiederöffnen.
+- **Freigabe der Steuermeldungen:** E-Bilanz, Körperschaft- und Gewerbesteuer lassen sich nur prüfen und senden, wenn das
+  Steuerbuch festgeschrieben ist, alle Siegel stimmen und die Fassung aus demselben Stand stammt. Festschreiben sendet nichts;
+  ELSTER-Hinweise und Bestätigung vor dem Senden bleiben. Körperschaft- und Gewerbesteuer ab 2026 brauchen eine neuere
+  ERiC-Version und werden bis dahin abgelehnt.
+- Obi und andere KI-Werkzeuge im Chat führen Festschreiben, Öffnen und Stornieren erst aus, wenn der Benutzer den Knopf
+  bestätigt.
 
 ### Steuerliche Werte je Anlagegut
 

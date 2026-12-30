@@ -125,8 +125,8 @@ CHAT_BLOCKED_TOOL_NAMES = {
     "apply_partner_takeover",
     # Die Versteuerungsart braucht die Gestattung des Finanzamts und ändert alle Meldungen.
     "set_company_vat_method",
-    # Ändert die Grundlage von E-Bilanz und Ertragsteuern und sperrt ihr Senden, ab dem Jahr und
-    # in allen Folgejahren.
+    # Ändert die Grundlage von E-Bilanz und Ertragsteuern und sperrt ihr Senden bis zum
+    # Festschreiben, ab dem Jahr und in allen Folgejahren.
     "set_tax_ledger_year",
     "set_company_knowledge_entry_status",
     "set_company_knowledge_source_active",
@@ -218,6 +218,7 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "create_tax_adjustment",
             "update_tax_adjustment",
             "delete_tax_adjustment",
+            "reverse_tax_adjustment",
             "set_fixed_asset_tax_valuation",
             "get_fixed_asset_tax_schedule",
             "delete_fixed_asset_tax_valuation",
@@ -253,13 +254,18 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "abschluss": (
-        "Geschäftsjahre, Periodensperren, Jahresabschluss, Audit-Log und Prüferexport",
+        "Geschäftsjahre, Periodensperren, Jahresabschluss mit Checkliste, Steuerbuch "
+        "festschreiben, Audit-Log und Prüferexport",
         (
             "create_fiscal_year",
             "set_fiscal_year_start",
             "lock_period",
             "unlock_period",
             "close_fiscal_year",
+            "get_year_end_checklist",
+            "get_tax_ledger_closing",
+            "close_tax_ledger_year",
+            "reopen_tax_ledger_year",
             "list_audit_log",
             "verify_audit_log_integrity",
             "verify_compliance_integrity",

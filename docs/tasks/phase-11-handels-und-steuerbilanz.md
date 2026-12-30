@@ -1,6 +1,6 @@
 # Phase 11: Getrennte Handels- und Steuerbilanz
 
-**Stand:** 2026-12-29 · **Status:** Architektur und Reihenfolge freigegeben, PR 1 und 2 beauftragt · **Architektur und Rechtsquellen:**
+**Stand:** 2026-12-30 · **Status:** PR 1 bis 9 umgesetzt; Generalprobe und Testübermittlung offen · **Architektur und Rechtsquellen:**
 [ADR-016](../adr/ADR-016-handels-und-steuerbilanz.md)
 
 Alle Beispiele und Beträge sind erfunden. Dieses Dokument ersetzt keine Steuerberatung.
@@ -253,6 +253,27 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
 - **Tests:** verfälschte Zeile wird erkannt; kompletter Ablauf 2026 bis 2028 als Ende-zu-Ende-Test einschließlich Abschluss,
   E-Bilanz, KSt, GewSt und Prüferexport.
 - **Fertig, wenn:** die Generalprobe auf einer lokalen Kopie der Daten ohne Senden vollständig aufgeht.
+- **Offen, nicht freigegeben (Stand 30.12.2026):** die Generalprobe auf einer Kopie echter Daten, jede Übermittlung (auch mit
+  Testmerker) und das Deployment. Geprüft ist nur mit erfundenen Daten.
+- **Migration 0087:** `tax_ledger_closing`; Siegel und Storno-Verweis an `tax_adjustment`; Trigger auf SQLite und PostgreSQL.
+- **Schnittstellen:** Steuern & Berichte → „Jahresabschluss“; `/api/v1/year-end-checklist`, `/tax-ledger/closing`, `/close`,
+  `/reopen`, `/adjustments/<id>/reverse`; MCP `get_year_end_checklist`, `get_tax_ledger_closing`, `close_tax_ledger_year`,
+  `reopen_tax_ledger_year`, `reverse_tax_adjustment`.
+- **Festlegungen beim Umsetzen:**
+  - Festschreiben und Wiederöffnen darf nur ein Administrator, mit Bestätigung und der Prüfsumme des gezeigten Stands. Im
+    Chat ist immer der Knopf des Benutzers nötig.
+  - Die Jahre werden der Reihe nach festgeschrieben. Zum Wiederöffnen eines Jahres müssen spätere Jahre zuerst
+    geöffnet werden, und für keines davon darf etwas verbindlich abgegeben sein.
+  - Wiederöffnen betrifft das Steuerbuch, nicht das Wirtschaftsjahr. Ein abgeschlossenes Wirtschaftsjahr lässt sich weiterhin
+    nicht öffnen; Fehler im Hauptbuch werden im Folgejahr korrigiert.
+  - Siegel werden nie entfernt. Ändert sich nach dem Öffnen ein Anlagewert, bildet das Programm Storno und neuen Satz.
+  - Überleitungsrechnung, Steuerbilanz und Verzeichnis werden als PDF bei den Belegen abgelegt und lassen sich nicht ersetzen.
+  - Die Checkliste sperrt selbst nichts. Schritte, die das Programm nicht beurteilen kann, stehen auf „selbst prüfen“.
+  - Gesperrt bleiben auch Prüfung und Testfall, solange das Steuerbuch offen ist.
+- **Grenzen des Tests 2026 bis 2028:** Die E-Bilanz gibt es mit Taxonomie 6.9 nur für 2026; 2027 und 2028 sind mit derselben
+  Taxonomie nur gerechnet (6.10 folgt mit PR 14). KSt und GewSt lehnt das Programm ab 2026 mit klarer Meldung ab, bis ERiC 45
+  da ist; die KSt-Erklärung selbst rechnet nur bis 2027. Der Weg bis zur verbindlichen Abgabe ist deshalb mit einem
+  erfundenen Jahr 2025 und einem Ersatzprogramm statt ERiC geprüft.
 
 ### Danach, einzeln und ohne Termindruck
 Diese Fälle sind bis dahin entweder als manueller Posten mit Rechtsgrundlage erfassbar oder gesperrt.

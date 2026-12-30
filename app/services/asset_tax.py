@@ -6,6 +6,9 @@ Steuerbuch. Geänderte steuerliche Angaben bilden die schon gebuchten Jahre sofo
 die handelsrechtliche Seite, sperrt die Prüfung in ``asset_tax_rules`` die Auswertungen, bis der
 Satz neu berechnet ist. Abgang und Storno in der Anlagenbuchhaltung ziehen das Steuerbuch in
 derselben Transaktion mit (``check_disposal``, ``settle_disposal``, ``release_tax_year``).
+
+Festgeschriebene Jahre ändert nichts davon. In einem wieder geöffneten Jahr hebt ein Storno den
+festgeschriebenen Satz auf, und daneben entsteht ein neuer.
 """
 
 from __future__ import annotations
@@ -54,17 +57,19 @@ from app.services.fixed_assets import commercial_floor, depreciation_schedule
 from app.services.tax_ledger import (
     REASON_LIMIT,
     TEXT_LIMIT,
-    TaxLedgerError,
     TaxLedgerNotFound,
     _amount,
+    _check_supported,
     _check_year,
     _company,
     _fiscal_year,
     _snapshot,
     _text,
+    add_reversal,
     json_ready,
 )
-from app.services.tax_ledger_rules import ASSET_KIND, span_for
+from app.services.tax_ledger_rules import ASSET_KIND, TaxLedgerError, span_for
+from app.services.tax_ledger_seal import active_closing, closed_fiscal_years, in_effect
 from domain.formatting import format_amount
 from domain.models import (
     Account,
@@ -118,6 +123,7 @@ FLAGS = (
     "business_use_confirmed",
 )
 MAX_LIFE_MONTHS = 1200
+_VALUES_CHANGED = "Die steuerlichen Werte des Anlageguts wurden geändert."
 
 
 # --- Konten -------------------------------------------------------------------------------------
@@ -446,7 +452,12 @@ def check_manual_adjustments(session: Session, asset: FixedAsset) -> None:
     linked = list(
         session.scalars(
             select(TaxAdjustmentAsset.adjustment_id)
-            .where(TaxAdjustmentAsset.fixed_asset_id == asset.id)
+            .join(TaxAdjustment, TaxAdjustment.id == TaxAdjustmentAsset.adjustment_id)
+            .where(
+                TaxAdjustmentAsset.fixed_asset_id == asset.id,
+                TaxAdjustment.kind != ASSET_KIND,
+                in_effect(),
+            )
             .order_by(TaxAdjustmentAsset.adjustment_id)
         )
     )
@@ -454,7 +465,7 @@ def check_manual_adjustments(session: Session, asset: FixedAsset) -> None:
         raise TaxLedgerError(
             f"Für dieses Gut gibt es schon von Hand erfasste Sätze im Steuerbuch "
             f"({_numbers(linked)}). Sonst würde der Unterschied doppelt zählen; bitte zuerst "
-            "dort löschen."
+            "dort löschen oder, wenn sie festgeschrieben sind, stornieren."
         )
     unclear = list(
         session.scalars(
@@ -464,6 +475,7 @@ def check_manual_adjustments(session: Session, asset: FixedAsset) -> None:
             .where(
                 TaxAdjustment.company_id == asset.company_id,
                 TaxAdjustment.kind != ASSET_KIND,
+                in_effect(),
                 TaxAdjustmentAsset.adjustment_id.is_(None),
                 TaxAdjustmentLine.account_id.in_(
                     (asset.asset_account_id, asset.depreciation_account_id)
@@ -493,7 +505,46 @@ def _check_asset(asset: FixedAsset, valuation: AssetTaxValuation | None) -> None
         raise TaxLedgerError("Das Anlagegut ist storniert.")
 
 
+def _check_closed_years(session: Session, valuation: AssetTaxValuation) -> None:
+    """Neue Angaben dürfen kein festgeschriebenes Jahr ändern, wohl aber die Jahre danach."""
+    closed = closed_fiscal_years(session, valuation.company_id)
+    if not closed:
+        return
+    booked = movements_by_year(valuation)
+    commercial = _booked_commercial(session, valuation.fixed_asset)
+    until = closed[-1].start_date.year
+    try:
+        years = {item.year: item for item in tax_years(valuation, commercial, until)}
+    except DepreciationError as exc:
+        raise TaxLedgerError(str(exc)) from exc
+    for fiscal_year in closed:
+        movements = booked.get(fiscal_year.start_date.year)
+        year = years.get(fiscal_year.start_date.year)
+        if movements:
+            unchanged = year is not None and year_is_current(valuation, year, movements)
+        else:
+            unchanged = year is None or not year.is_due
+        if not unchanged:
+            raise _closed_year_error(valuation.fixed_asset, fiscal_year)
+
+
+def _closed_year_error(asset: FixedAsset, fiscal_year: FiscalYear) -> TaxLedgerError:
+    return TaxLedgerError(
+        f"{asset_label(asset)}: Das würde das festgeschriebene Steuerbuch {fiscal_year.label} "
+        "ändern. Das geht nur nach dem Wiederöffnen, also vor der verbindlichen Abgabe der "
+        "Steuermeldungen."
+    )
+
+
+def _check_year_changeable(
+    session: Session, valuation: AssetTaxValuation, fiscal_year: FiscalYear
+) -> None:
+    if active_closing(session, fiscal_year.id) is not None:
+        raise _closed_year_error(valuation.fixed_asset, fiscal_year)
+
+
 def check_first_year(session: Session, company: Company, day: date) -> None:
+    """Ob das Steuerbuch im Jahr der Anschaffung schon galt; es darf festgeschrieben sein."""
     fiscal_year = _year_record(session, company.id, day.year)
     if fiscal_year is None:
         raise TaxLedgerError(f"Für {day.year} gibt es noch kein Wirtschaftsjahr.")
@@ -503,7 +554,7 @@ def check_first_year(session: Session, company: Company, day: date) -> None:
             "Eigene steuerliche Werte gibt es für Güter, die ab dem ersten Jahr des Steuerbuchs "
             "angeschafft wurden; für ältere gilt der vorhandene Buchwert in beiden Bilanzen."
         )
-    _check_year(session, company, fiscal_year, ASSET_KIND)
+    _check_supported(company, fiscal_year)
 
 
 def _year_record(session: Session, company_id: int, year: int) -> FiscalYear | None:
@@ -739,6 +790,14 @@ def _sync_year(
     """Bildet Bewegungen und Satz eines Jahres neu; ``False``, wenn schon alles stimmt."""
     movements = movements_by_year(valuation).get(year.year, [])
     adjustment = movements[0].adjustment if movements else None
+    current = bool(movements) and year_is_current(valuation, year, movements)
+    if active_closing(session, fiscal_year.id) is not None:
+        if current or (not movements and not year.is_due):
+            return False  # Bezeichnung und Begründung bleiben, wie sie festgeschrieben sind.
+        raise _closed_year_error(valuation.fixed_asset, fiscal_year)
+    sealed = adjustment is not None and adjustment.content_hash is not None
+    if sealed and current:
+        return False
     texts = {
         "description": asset_label(valuation.fixed_asset)[:TEXT_LIMIT],
         "legal_basis": tax_legal_basis(valuation, year)[:TEXT_LIMIT],
@@ -747,12 +806,16 @@ def _sync_year(
     same_texts = adjustment is None or all(
         getattr(adjustment, key) == value for key, value in texts.items()
     )
-    if movements and same_texts and year_is_current(valuation, year, movements):
+    if current and same_texts:
         return False
 
     before = _year_snapshot(movements)
     now = datetime.now(timezone.utc)
     lines = expected_lines(valuation, year)
+    if sealed:
+        # Der festgeschriebene Satz bleibt stehen, ein Storno hebt ihn auf.
+        add_reversal(session, adjustment, changed_by, _VALUES_CHANGED)
+        adjustment = None
     if lines:
         if adjustment is None:
             adjustment = TaxAdjustment(
@@ -818,15 +881,24 @@ def _sync_year(
     return True
 
 
-def _drop_year(session: Session, valuation: AssetTaxValuation, year: int) -> None:
+def _drop_year(
+    session: Session, valuation: AssetTaxValuation, year: int, changed_by: str
+) -> None:
     movements = movements_by_year(valuation).get(year, [])
-    adjustment = movements[0].adjustment if movements else None
+    if not movements:
+        return
+    _check_year_changeable(session, valuation, movements[0].fiscal_year)
+    adjustment = movements[0].adjustment
     for item in movements:
         valuation.movements.remove(item)
     session.flush()
-    if adjustment is not None:
-        session.delete(adjustment)
-        session.flush()
+    if adjustment is None:
+        return
+    if adjustment.content_hash is not None:
+        add_reversal(session, adjustment, changed_by, _VALUES_CHANGED)
+        return
+    session.delete(adjustment)
+    session.flush()
 
 
 def _renew_booked_years(
@@ -843,7 +915,7 @@ def _renew_booked_years(
         if year < first:
             # Der Tag der Anschaffung liegt jetzt in einem späteren Jahr.
             before = _year_snapshot(booked[year])
-            _drop_year(session, valuation, year)
+            _drop_year(session, valuation, year, changed_by)
             _audit(
                 session,
                 valuation,
@@ -959,6 +1031,7 @@ def store_valuation(
         raise TaxLedgerError(str(exc)) from exc
     session.add(valuation)
     session.flush()
+    _check_closed_years(session, valuation)
     after = valuation_values(valuation)
     changed = before != after
     if changed:
@@ -999,6 +1072,8 @@ def _remove_valuation(
     session: Session, valuation: AssetTaxValuation, changed_by: str, note: str
 ) -> list[int]:
     booked = movements_by_year(valuation)
+    for movements in booked.values():
+        _check_year_changeable(session, valuation, movements[0].fiscal_year)
     _audit(
         session,
         valuation,
@@ -1015,7 +1090,7 @@ def _remove_valuation(
         },
     )
     for year in booked:
-        _drop_year(session, valuation, year)
+        _drop_year(session, valuation, year, changed_by)
     session.delete(valuation)
     session.flush()
     return sorted(booked)
@@ -1238,7 +1313,7 @@ def release_tax_year(session: Session, asset: FixedAsset, day: date, changed_by:
     if not movements:
         return False
     before = _year_snapshot(movements)
-    _drop_year(session, valuation, day.year)
+    _drop_year(session, valuation, day.year, changed_by)
     _audit(
         session,
         valuation,

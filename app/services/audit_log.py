@@ -150,10 +150,13 @@ def log_audit_event(
     lock_context = _SQLITE_CHAIN_LOCK if dialect == "sqlite" else nullcontext()
 
     with lock_context:
+        # FOR NO KEY UPDATE: Die Kette bleibt streng nacheinander, aber Verweise neuer Zeilen
+        # auf den Mandanten stören nicht. Mit FOR UPDATE verklemmten sich auf PostgreSQL zwei
+        # Vorgänge, die beide erst eine Zeile einfügen und dann protokollieren.
         tenant = session.execute(
             select(Tenant)
             .where(Tenant.id == tenant_id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         ).scalar_one_or_none()
         if tenant is None:

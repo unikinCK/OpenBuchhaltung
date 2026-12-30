@@ -539,7 +539,7 @@ def test_outdated_versions_and_every_transmission_are_blocked(app, db, sheet, tm
                 submit_e_balance_sheet(**scope, **{**SEND, **changes})
         assert db.scalars(select(ElsterSubmission)).all() == []
 
-    blocked("Gesperrt: .*noch nicht freigegeben")
+    blocked("Gesperrt: .*noch nicht festgeschrieben")
     assert _propose(books)["latest_is_outdated"] is False
     extra = _record(
         books, 2026, lines=[_debit(books, "payables", "10"), _credit(books, "rent", "10")],
@@ -550,7 +550,7 @@ def test_outdated_versions_and_every_transmission_are_blocked(app, db, sheet, tm
     delete_tax_adjustment(
         session=db, company_id=books.company.id, adjustment_id=extra.id, changed_by="pytest"
     )
-    blocked("noch nicht freigegeben")
+    blocked("noch nicht festgeschrieben")
     # Auch eine andere Zuordnung macht die Fassung ungültig.
     set_account_position(
         session=db, company_id=books.company.id, account_id=books.accounts["bank"].id,
@@ -628,7 +628,7 @@ def test_api_reports_the_tax_balance_sheet(tmp_path: Path) -> None:
     assert saved.json["accounting_standard"] == "AO"
     sheet = {"e_balance_sheet_id": saved.json["id"]}
     checked = post("/elster/ebilanz/preflight", sheet)
-    assert any("noch nicht freigegeben" in error for error in checked.json["errors"])
+    assert any("noch nicht festgeschrieben" in error for error in checked.json["errors"])
     sent = post("/elster/ebilanz/submit", sheet | {"environment": "test", "confirmed": True})
     assert sent.status_code in (409, 422) and "Gesperrt: " in sent.json["error"]
     wrong = body["inputs"] | {"previous_equity": "1"}
@@ -695,7 +695,7 @@ def test_page_shows_differences_and_the_block(tmp_path: Path) -> None:
             session=session, **scope, values=inputs | {"special_cases": []}, confirmed=True,
             changed_by="pytest",
         )
-        assert "noch nicht freigegeben" in page()
+        assert "gehen erst, wenn das Steuerbuch" in page()
         send = _page(anna.get(f"/e-bilanz/{sheet.id}/elster-senden"))
     assert "Steuerbilanz (deutsches Steuerrecht)" in send and "Gesperrt: " in send
     assert "Unterschied der Steuerbilanz laut Steuerbuch" in send
