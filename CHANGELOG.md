@@ -8,6 +8,14 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Projekt-Webseite auf aktuellem Stand
+- **Geändert:** Die Webseite beschreibt jetzt die Abgabe über ELSTER samt E-Bilanz, Körperschaft- und Gewerbesteuer,
+  Post vom Finanzamt, Steuerbuch, Lohnsteuer nach amtlichem Programmablaufplan, Zahlungsavise, täglichen Bankabruf,
+  Konsolidierung, Firmenwissen und externe MCP-Server. Projektstand und Roadmap sind nachgezogen.
+- **Behoben:** Überholte Aussagen zur Istversteuerung, zur Speicherung der FinTS-PIN und zur Zahl der MCP-Tools und Tests.
+- **Neu:** Aktuelle Aufnahmen der Oberfläche, dazu eine Ansicht der E-Bilanz. Quellcode und README sind wieder verlinkt, da
+  das Repository öffentlich ist.
+
 ### Körperschaftsteuer, Gewerbesteuer und Steuerrückstellung aus der Steuerbilanz (ADR-016)
 - **Geändert:** In Jahren mit Steuerbuch rechnen beide Erklärungen und die Schätzung mit dem Jahresergebnis laut
   Steuerbilanz, statt gesperrt zu sein. Ein abweichendes Jahresergebnis wird abgelehnt. Prüfen mit ERiC und Senden bleiben
