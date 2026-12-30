@@ -17,11 +17,13 @@ from app.api.helpers import (
     validation_error,
 )
 from app.auth import current_api_user
+from app.services.asset_conversion import convert_assets, list_conversion_candidates
 from app.services.asset_tax import (
     VALUE_FIELDS,
     delete_tax_valuation,
     post_tax_depreciation,
     set_tax_valuation,
+    set_tax_value_change,
     tax_valuation_detail,
 )
 from app.services.asset_tax_register import tax_asset_register
@@ -299,6 +301,93 @@ def delete_fixed_asset_tax_valuation_via_api(asset_id: int):
             }
         ),
     )
+
+
+@api_bp.post("/fixed-assets/<int:asset_id>/tax-value-change")
+def set_fixed_asset_tax_value_change_via_api(asset_id: int):
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    flags = ("permanent_confirmed", "create_accounts", "preview")
+    known = {"fiscal_year_id", "kind", "amount", "reason", "account_code", *flags}
+    if error := _unknown_fields(payload, known):
+        return error
+    options = {key: payload.get(key, False) for key in flags}
+    if not all(isinstance(value, bool) for value in options.values()):
+        return jsonify({"error": f"{', '.join(flags)} must be true or false."}), 400
+    fiscal_year_id = _integer(payload, "fiscal_year_id")
+    if fiscal_year_id is None or "kind" not in payload or "amount" not in payload:
+        return jsonify({"error": "fiscal_year_id, kind and amount are required."}), 400
+    code = payload.get("account_code")
+    return _with_asset(
+        asset_id,
+        lambda session, asset: jsonify(
+            json_ready(
+                set_tax_value_change(
+                    session=session,
+                    company_id=asset.company_id,
+                    asset_id=asset_id,
+                    fiscal_year_id=fiscal_year_id,
+                    kind=str(payload["kind"]),
+                    amount=payload["amount"],
+                    reason=payload.get("reason"),
+                    account_code=str(code) if code else None,
+                    changed_by=_changed_by(),
+                    **options,
+                )
+            )
+        ),
+    )
+
+
+# --- Bestehende Güter umstellen -----------------------------------------------------------------
+
+
+@api_bp.get("/fixed-assets/conversion")
+def list_fixed_asset_conversions_via_api():
+    return _with_company(
+        request.args,
+        (),
+        lambda **scope: jsonify(json_ready(list_conversion_candidates(**scope))),
+    )
+
+
+def _convert(*, preview: bool):
+    if not api_can_write():
+        return forbidden()
+    payload = _payload()
+    known = {"company_id", "assets"} | (set() if preview else {"checksum", "create_accounts"})
+    if error := _unknown_fields(payload, known):
+        return error
+    create_accounts = payload.get("create_accounts", False)
+    if not isinstance(create_accounts, bool):
+        return jsonify({"error": "create_accounts must be true or false."}), 400
+    return _with_company(
+        payload,
+        (),
+        lambda **scope: jsonify(
+            json_ready(
+                convert_assets(
+                    items=payload.get("assets"),
+                    changed_by=_changed_by(),
+                    preview=preview,
+                    checksum=str(payload.get("checksum") or "") or None,
+                    create_accounts=create_accounts,
+                    **scope,
+                )
+            )
+        ),
+    )
+
+
+@api_bp.post("/fixed-assets/conversion/preview")
+def preview_fixed_asset_conversion_via_api():
+    return _convert(preview=True)
+
+
+@api_bp.post("/fixed-assets/conversion")
+def convert_fixed_assets_via_api():
+    return _convert(preview=False)
 
 
 @api_bp.post("/tax-ledger/depreciation")

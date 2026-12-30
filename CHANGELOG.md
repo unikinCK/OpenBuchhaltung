@@ -16,6 +16,24 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Neu:** Aktuelle Aufnahmen der Oberfläche, dazu eine Ansicht der E-Bilanz. Quellcode und README sind wieder verlinkt, da
   das Repository öffentlich ist.
 
+### Körperschaftsteuer, Gewerbesteuer und Steuerrückstellung aus der Steuerbilanz (ADR-016)
+- **Geändert:** In Jahren mit Steuerbuch rechnen beide Erklärungen und die Schätzung mit dem Jahresergebnis laut
+  Steuerbilanz, statt gesperrt zu sein. Ein abweichendes Jahresergebnis wird abgelehnt. Prüfen mit ERiC und Senden bleiben
+  für diese Jahre gesperrt, die E-Bilanz ganz.
+- **Neu:** Das Eigenkapital laut Steuerbilanz zum Vorjahresende wird berechnet.
+- **Neu:** Kürzt das Steuerbuch Anschaffungskosten nach § 7g Abs. 2 EStG, verlangen beide Erklärungen eine Hinzurechnung in
+  mindestens gleicher Höhe. Die Gewerbesteuererklärung hat dafür die Felder `investment_deduction` und
+  `investment_deduction_reversal`.
+- **Neu:** Jede Fassung trägt eine Prüfsumme über Hauptbuch und Steuerbuch (`tax_basis`). Ändert sich eines davon, ist die
+  Fassung veraltet und lässt sich nicht verwenden.
+- **Neu:** Die Schätzung nennt in Jahren mit Steuerbuch die Höhe der Steuerrückstellung und rundet dort Körperschaftsteuer
+  und Solidaritätszuschlag wie die Erklärung ab.
+- **Geändert:** Schätzung und Probeberechnung runden den Gewerbesteuer-Messbetrag auf volle Euro ab (R 14.1 Satz 3 GewStR
+  2009), auch ohne Steuerbuch. Die Gewerbesteuer kann dadurch um wenige Euro sinken. Festgehaltene Fassungen und die an
+  ELSTER gesendeten Angaben ändern sich nicht.
+- **Behoben:** Der Körperschaftsteuersatz sinkt ab 2028 jährlich um einen Punkt bis auf 10 % ab 2032 (§ 23 Abs. 1 KStG);
+  bisher rechnete die Schätzung immer mit 15 %. Das gilt auch ohne Steuerbuch.
+
 ### Steuerliche Werte je Anlagegut (ADR-016)
 - **Neu:** Anlagegüter können in der Steuerbilanz anders abgeschrieben werden als in der Handelsbilanz, auch mit
   Sonderabschreibung und Kürzung nach § 7g EStG (Anlagen → „Steuerrecht“, REST `/fixed-assets/<id>/tax-valuation`, MCP
@@ -28,8 +46,24 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   (REST `/tax-ledger/asset-register`, MCP `get_tax_asset_register`).
 - **Geändert:** Von Hand erfasste Sätze auf Konten der Anlagenbuchhaltung verlangen das betroffene Anlagegut oder die
   Bestätigung, dass keines betroffen ist, damit kein Unterschied doppelt zählt.
-- **Noch gesperrt:** Abgang und Storno von Gütern mit eigenen steuerlichen Werten.
+- **Neu:** Der Abgang eines solchen Guts bucht in beiden Bilanzen die Abschreibung bis zum Abgangsmonat und den eigenen
+  Restbuchwert aus. Er warnt, wenn § 7g EStG genutzt ist und das Gut vor Ende des Folgejahres abgeht.
+- **Neu:** Ein Abgang lässt sich zurücknehmen (REST `/fixed-assets/<id>/reverse-disposal`, MCP
+  `reverse_fixed_asset_disposal`), auch wenn kein Restbuchwert gebucht war. Storno von Abschreibung und Abgang nimmt den
+  Satz im Steuerbuch mit zurück; frühere Jahre bleiben stehen.
+- **Neu:** Außergewöhnliche Abnutzung, niedrigerer Teilwert und Zuschreibung für die Steuerbilanz (REST
+  `/fixed-assets/<id>/tax-value-change`, MCP `set_fixed_asset_tax_value_change`).
+- **Neu:** Die planmäßige Abschreibung nimmt ein Buchungsdatum an (`depreciation_date`), um sie nach einem Storno in einem
+  späteren Jahr nachzuholen.
+- **Neu:** Assistent, der vorhandene Anlagegüter auf getrennte Handels- und Steuerbilanz umstellt (Anlagen → „Auf zwei
+  Bilanzen umstellen“, REST `/fixed-assets/conversion` und `/fixed-assets/conversion/preview`, MCP
+  `list_fixed_asset_conversions`, `preview_fixed_asset_conversion`, `convert_fixed_assets`). Die Vorschau liefert eine
+  Prüfsumme; ausgeführt wird nur, was sie gezeigt hat, alles oder nichts. Der steuerliche Buchwert bleibt auf den Cent
+  gleich, abgeschlossene Jahre bleiben unberührt.
+- **Behoben:** Steht unter der üblichen Nummer für Zuschreibung, Sonderabschreibung oder Kürzung nach § 7g EStG ein Konto
+  mit anderer Bezeichnung, wird es nicht mehr stillschweigend verwendet. Das Programm nennt es und verlangt die Kontonummer.
 - **Migration 0084:** Tabellen `asset_tax_valuation`, `asset_tax_movement` und `tax_adjustment_asset`.
+- **Migration 0085:** Tabellen `asset_tax_value_change` und `depreciation_reversal`.
 
 ### Bank-MCP-Abruf: unvollständige Werkzeugliste
 - **Behoben:** Lieferte der MCP-Server der Bank seine Werkzeugliste einmal unvollständig, scheiterte der tägliche Abruf, bis

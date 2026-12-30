@@ -18,6 +18,7 @@ from domain.services.tax_depreciation import (
     max_degressive_rate_for,
     max_special_depreciation,
     require_extraordinary_allowed,
+    write_up_limits,
 )
 
 D = Decimal
@@ -448,3 +449,111 @@ def test_total_always_equals_acquisition_cost(cost, life, method, reduction) -> 
 def test_invalid_input_is_rejected(changes, message) -> None:
     with pytest.raises(DepreciationError, match=message):
         compute_tax_schedule(replace(TABLE, **changes))
+
+
+# --- Abwertung und Zuschreibung (PR 5) --------------------------------------------
+
+LINE = TaxAssetParams(
+    method="linear",
+    acquisition_cost=D("6000.00"),
+    acquisition_date=date(2026, 1, 10),
+    useful_life_months=60,
+)
+
+
+def _values(params: TaxAssetParams) -> dict[int, tuple[Decimal, Decimal]]:
+    """Jahr → (AfA, Buchwert am Jahresende)."""
+    return {
+        row.year: (row.depreciation, row.book_value_end) for row in compute_tax_schedule(params)
+    }
+
+
+@pytest.mark.parametrize("kind", ["extraordinary", "lower_value"])
+def test_write_down_spreads_the_rest_over_the_remaining_life(kind: str) -> None:
+    params = replace(LINE, **{f"{kind}_per_year": {2027: D("1800.00")}})
+    assert _values(params) == {
+        2026: (D("1200.00"), D("4800.00")), 2027: (D("1200.00"), D("1800.00")),
+        2028: (D("600.00"), D("1200.00")), 2029: (D("600.00"), D("600.00")),
+        2030: (D("600.00"), D("0.00")),
+    }
+    row = compute_tax_schedule(params)[1]
+    assert getattr(row, kind) == D("1800.00") and row.total == D("3000.00")
+
+
+def test_write_up_reaches_at_most_the_value_without_the_write_down() -> None:
+    params = replace(
+        LINE, lower_value_per_year={2027: D("1800.00")}, write_up_per_year={2028: D("1200.00")}
+    )
+    assert write_up_limits(params)[2028] == D("2400.00")
+    assert _values(params)[2028] == (D("600.00"), D("2400.00"))
+    assert _values(params)[2030] == (D("1200.00"), D("0.00"))
+    with pytest.raises(DepreciationError, match="höchstens 1200.00"):
+        compute_tax_schedule(replace(params, write_up_per_year={2028: D("1200.01")}))
+    with pytest.raises(DepreciationError, match="höchstens 0"):
+        compute_tax_schedule(replace(LINE, write_up_per_year={2027: D("1.00")}))
+
+
+def test_degressive_rate_applies_to_the_reduced_value() -> None:
+    params = replace(TABLE, special_per_year={}, lower_value_per_year={2027: D("1000.00")})
+    rows = {row.year: row for row in compute_tax_schedule(params)}
+    assert rows[2027].book_value_end == D("2570.00")
+    assert rows[2028].depreciation == D("771.00") and rows[2028].note == "degressiv"
+    with pytest.raises(DepreciationError, match="§ 7 Abs. 2 Satz 4"):
+        compute_tax_schedule(replace(TABLE, extraordinary_per_year={2027: D("1.00")}))
+
+
+def test_write_down_with_units_of_production() -> None:
+    params = TaxAssetParams(
+        method="leistung", acquisition_cost=D("1000.00"), acquisition_date=date(2026, 1, 1),
+        total_units=D("100"), units_per_year={2026: D("20"), 2027: D("40"), 2028: D("40")},
+        lower_value_per_year={2026: D("400.00")},
+    )
+    assert _values(params) == {
+        2026: (D("200.00"), D("400.00")), 2027: (D("200.00"), D("200.00")),
+        2028: (D("200.00"), D("0.00")),
+    }
+
+
+@pytest.mark.parametrize("life", [48, 61, 120])
+@pytest.mark.parametrize("method", ["linear", "degressive"])
+@pytest.mark.parametrize("special", ["0", "500.00"])
+@pytest.mark.parametrize("month", [1, 8, 12])
+def test_total_stays_acquisition_cost_with_value_changes(life, method, special, month) -> None:
+    acquired = date(2026, month, 3)
+    params = TaxAssetParams(
+        method=method, acquisition_cost=D("7777.77"), acquisition_date=acquired,
+        useful_life_months=life,
+        degressive_rate=max_degressive_rate_for(acquired, life) if method != "linear" else None,
+        special_per_year={2027: D(special)},
+        lower_value_per_year={2027: D("333.33")}, write_up_per_year={2028: D("77.77")},
+    )
+    rows = compute_tax_schedule(params)
+    assert sum(row.total for row in rows) == D("7777.77") and rows[-1].book_value_end == 0
+    assert all(row.depreciation >= 0 and row.book_value_end >= 0 for row in rows)
+    limits = write_up_limits(params)
+    assert rows[2].book_value_end <= limits[2028]
+
+
+@pytest.mark.parametrize(
+    ("base", "changes", "message"),
+    [
+        (LINE, {"lower_value_per_year": {2027: D("3600.01")}}, "höchstens den Buchwert"),
+        (LINE, {"lower_value_per_year": {2025: D("1.00")}}, "vor der Anschaffung"),
+        (LINE, {"lower_value_per_year": {2031: D("1.00")}}, "2031: Eine Wertänderung"),
+        (LINE, {"lower_value_per_year": {2027: D("-1.00")}}, "nicht negativ"),
+        (
+            LINE,
+            {"lower_value_per_year": {2027: D("9.00")}, "write_up_per_year": {2027: D("1.00")}},
+            "im selben Jahr",
+        ),
+        (NOTEBOOK, {"lower_value_per_year": {2026: D("1.00")}}, "voll abgeschrieben"),
+        (
+            replace(NOTEBOOK, method="sammelposten", acquisition_cost=D("900.00")),
+            {"lower_value_per_year": {2026: D("1.00")}},
+            "Sammelposten",
+        ),
+    ],
+)
+def test_impossible_value_changes_are_rejected(base, changes, message) -> None:
+    with pytest.raises(DepreciationError, match=message):
+        compute_tax_schedule(replace(base, **changes))

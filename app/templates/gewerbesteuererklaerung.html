@@ -11,6 +11,15 @@
     </div>
   {% endmacro %}
 
+  {# Mit Steuerbuch rechnet das Programm den Wert; abweichende Angaben lehnt es ab. #}
+  {% macro computed(name, label, value) %}
+    <div class="field">
+      <label for="{{ name }}">{{ label }}</label>
+      <input id="{{ name }}" name="{{ name }}" value="{{ value | betrag }}" readonly />
+      <small class="muted">Aus der Steuerbilanz berechnet</small>
+    </div>
+  {% endmacro %}
+
   <div class="page-header">
     <div>
       <h1 class="page-title">Gewerbesteuererklärung {{ proposal.assessment_year }}</h1>
@@ -38,7 +47,9 @@
     <section class="card">
       <h2>Festgehaltener Stand</h2>
       <p>Fassung {{ proposal.latest_version }}{% if proposal.latest_status == "uebermittelt" %} <span class="badge badge-success">abgegeben</span>. Eine Berichtigung geben Sie in Mein ELSTER ab.{% else %} ist festgehalten, aber nicht abgegeben. Festhalten mit geänderten Angaben ersetzt sie.{% endif %}</p>
-      <a class="button-secondary btn-sm" href="{{ url_for('main.trade_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>
+      {% if proposal.latest_is_outdated %}<p class="callout callout-warning">Hauptbuch oder Steuerbuch passen nicht mehr zu dieser Fassung. Bitte die Angaben prüfen und neu festhalten.</p>{% endif %}
+      {% if proposal.tax_basis %}<p class="muted">Prüfen mit ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben.</p>
+      {% else %}<a class="button-secondary btn-sm" href="{{ url_for('main.trade_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>{% endif %}
     </section>
   {% endif %}
 
@@ -77,13 +88,15 @@
 
     <section class="card">
       <h2>Gewinn aus Gewerbebetrieb</h2>
-      <p>Laut GuV mit Abschlussbuchungen beträgt das Jahresergebnis {{ proposal.booked_net_income | betrag }} €. Prüfen Sie den Vorschlag, etwa bei einer abweichenden Steuerbilanz. Spenden tragen Sie weiter unten ein, sie werden dem Gewinn von selbst hinzugerechnet.</p>
+      {% with purpose = "Spenden tragen Sie weiter unten ein, sie werden dem Gewinn von selbst hinzugerechnet." %}{% include "_steuerergebnis.html" %}{% endwith %}
       <div class="form-grid">
-        {{ amount("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", "", True) }}
+        {% if proposal.tax_basis %}{{ computed("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", proposal.tax_basis.net_income) }}{% else %}{{ amount("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", "", True) }}{% endif %}
         {{ amount("income_tax_expense", "Körperschaftsteuer und Soli im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
         {{ amount("trade_tax_expense", "Gewerbesteuer im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
         {{ amount("other_non_deductible", "Weitere nicht abziehbare Aufwendungen", "Z. B. 30 % der Bewirtung, Bußgelder, verdeckte Gewinnausschüttungen") }}
         {{ amount("tax_free_income", "Steuerfreie Erträge und andere Abzüge", "Z. B. steuerfreie Zulagen") }}
+        {{ amount("investment_deduction", "Investitionsabzugsbetrag dieses Jahres", "Nach § 7g Abs. 1 EStG") }}
+        {{ amount("investment_deduction_reversal", "Hinzurechnung früherer Investitionsabzugsbeträge", "Nach § 7g Abs. 2 EStG, Summe aller Jahre") }}
       </div>
     </section>
 

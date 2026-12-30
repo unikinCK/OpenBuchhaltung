@@ -22,6 +22,7 @@ from domain.models import (
     Account,
     AssetTaxMovement,
     AssetTaxValuation,
+    AssetTaxValueChange,
     AuditLog,
     BankTransaction,
     BusinessPartner,
@@ -35,6 +36,7 @@ from domain.models import (
     ConsolidationMember,
     ControllingUnit,
     DepreciationEntry,
+    DepreciationReversal,
     Document,
     DocumentCategory,
     EBalanceAccountPosition,
@@ -131,6 +133,7 @@ EXPORT_TABLE_MODELS = {
     "sales_invoice_lines": SalesInvoiceLine,
     "fixed_assets": FixedAsset,
     "depreciation_entries": DepreciationEntry,
+    "depreciation_reversals": DepreciationReversal,
     "payroll_employees": PayrollEmployee,
     "payroll_runs": PayrollRun,
     "payroll_run_lines": PayrollRunLine,
@@ -146,6 +149,7 @@ EXPORT_TABLE_MODELS = {
     "tax_adjustment_assets": TaxAdjustmentAsset,
     "asset_tax_valuations": AssetTaxValuation,
     "asset_tax_movements": AssetTaxMovement,
+    "asset_tax_value_changes": AssetTaxValueChange,
     "tax_adjustment_history": AuditLog,
     "tax_office_messages": TaxOfficeMessage,
     "tax_office_message_attachments": TaxOfficeMessageAttachment,
@@ -206,6 +210,10 @@ TABLE_DESCRIPTIONS = {
     "sales_invoice_lines": "Positionen der exportierten Ausgangsrechnungen.",
     "fixed_assets": "Anlagenstamm und Bewertungsparameter.",
     "depreciation_entries": "Gebuchte planmäßige und außerplanmäßige Abschreibungen.",
+    "depreciation_reversals": (
+        "Stornierte Abschreibungen und Abgänge mit Tag der Buchung und des Stornos und beiden "
+        "Buchungen; ohne Buchungen, wenn beim Abgang kein Restbuchwert bestand."
+    ),
     "payroll_employees": "Prüfungsrelevante Beschäftigten- und Abrechnungsstammdaten.",
     "payroll_runs": "Lohnabrechnungsläufe und Summen.",
     "payroll_run_lines": "Beschäftigtenbezogene Ergebnisse der Lohnabrechnungsläufe.",
@@ -248,8 +256,12 @@ TABLE_DESCRIPTIONS = {
         "Begründung; ohne Eintrag gilt der handelsrechtliche Wert auch steuerlich."
     ),
     "asset_tax_movements": (
-        "Gebuchte steuerliche Abschreibungen je Anlagegut und Wirtschaftsjahr; tax_adjustment_id "
-        "verweist auf den daraus gebildeten Satz im Steuerbuch."
+        "Gebuchte steuerliche Abschreibungen, Abgänge und Wertänderungen je Anlagegut und "
+        "Wirtschaftsjahr; write_up und disposal_reversal erhöhen den Wert, alle anderen mindern "
+        "ihn. tax_adjustment_id verweist auf den daraus gebildeten Satz im Steuerbuch."
+    ),
+    "asset_tax_value_changes": (
+        "Erfasste steuerliche Abwertungen und Zuschreibungen je Anlagegut mit Begründung."
     ),
     "tax_adjustment_history": (
         "Änderungshistorie des Steuerbuchs und der steuerlichen Werte je Anlagegut "
@@ -776,6 +788,8 @@ def build_audit_export_package(
             for name, model in (
                 ("asset_tax_valuations", AssetTaxValuation),
                 ("asset_tax_movements", AssetTaxMovement),
+                ("asset_tax_value_changes", AssetTaxValueChange),
+                ("depreciation_reversals", DepreciationReversal),
             )
         },
         "tax_adjustment_history": [

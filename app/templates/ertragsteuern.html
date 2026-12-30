@@ -64,7 +64,7 @@
         <input id="trade_tax_allowance" name="trade_tax_allowance" value="{{ params.trade_tax_allowance }}" style="width:8rem;" />
         <label for="include_closing_entries">
           <input id="include_closing_entries" name="include_closing_entries" type="checkbox" value="1" {% if params.include_closing_entries %}checked{% endif %} />
-          inkl. Abschlussbuchungen
+          inkl. Abschlussbuchungen{% if preview and preview.tax_basis %} (mit Steuerbuch immer){% endif %}
         </label>
         <button type="submit">Anzeigen</button>
       </form>
@@ -92,7 +92,13 @@
             </tr>
           </thead>
           <tbody>
-            <tr><td>Jahresergebnis laut GuV</td><td class="num">{{ preview.basis.net_income | betrag }}</td></tr>
+            {% if preview.tax_basis %}
+              <tr><td>Jahresergebnis laut Handelsbilanz</td><td class="num">{{ preview.tax_basis.commercial_net_income | betrag }}</td></tr>
+              <tr><td>Unterschied laut Steuerbuch</td><td class="num">{{ preview.tax_basis.difference | betrag }}</td></tr>
+              <tr><td>Jahresergebnis laut Steuerbilanz</td><td class="num">{{ preview.basis.net_income | betrag }}</td></tr>
+            {% else %}
+              <tr><td>Jahresergebnis laut GuV</td><td class="num">{{ preview.basis.net_income | betrag }}</td></tr>
+            {% endif %}
             <tr><td>Hinzurechnungen</td><td class="num">{{ preview.basis.additions_total | betrag }}</td></tr>
             <tr><td>Kürzungen</td><td class="num">{{ preview.basis.reductions_total | betrag }}</td></tr>
             <tr><td>Verlustvortrag</td><td class="num">{{ preview.basis.loss_carryforward | betrag }}</td></tr>
@@ -104,6 +110,9 @@
             {% endfor %}
           </tbody>
         </table>
+        {% if preview.tax_basis %}
+          <p>{% if preview.calculation.payable | float > 0 %}Höhe der Steuerrückstellung: <strong>{{ preview.calculation.payable | betrag }} €</strong>.{% elif preview.calculation.payable | float < 0 %}Es ergibt sich eine Erstattung, keine Rückstellung.{% else %}Eine Steuerrückstellung ist nicht nötig.{% endif %} Voraussetzung: Unter Hinzurechnungen stehen die nicht abziehbaren Ausgaben und alle Ertragsteuern, die schon als Aufwand gebucht sind, auch Vorauszahlungen.</p>
+        {% endif %}
         <form method="post" action="{{ url_for('main.save_income_tax_return_action') }}" class="inline-form">
           <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
           <input type="hidden" name="company_id" value="{{ selected_company_id }}" />

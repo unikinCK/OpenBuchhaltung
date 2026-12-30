@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}Anlagen umstellen – OpenBuchhaltung{% endblock %}
+
+{% macro plan(item) -%}
+  {{ method_labels.get(item.method, item.method) }}
+  {%- if item.useful_life_months %}, {{ item.useful_life_months }} Monate{% endif %}
+  {%- if item.degressive_rate %}, {{ item.degressive_rate | satz }} %{% endif %}
+{%- endmacro %}
+
+{% macro check(row, key, id, label) %}
+  <p><label class="check"><input type="checkbox" name="{{ key }}-{{ id }}" value="1"{% if row[key] %} checked{% endif %} /> {{ label }}</label></p>
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Anlagen auf zwei Bilanzen umstellen</h1>
+      <p class="page-subtitle">Die bisherigen Werte bleiben steuerlich gültig. Die Handelsbilanz bekommt ein eigenes Verfahren und eine eigene Nutzungsdauer.</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.fixed_assets_page', company_id=selected_company_id) }}">Zu den Anlagen</a>
+    </div>
+  </div>
+
+  {% if error %}<ul class="flash-list"><li class="error">{{ error }}</li></ul>{% endif %}
+
+  {% if not selected_company_id %}
+    <p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p>
+  {% elif not ledger_enabled %}
+    <section class="card">
+      <p>Die Umstellung braucht das Steuerbuch. Es ist für diese Gesellschaft noch nicht eingeschaltet.</p>
+      <a class="button-secondary btn-sm" href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id) }}">Zur Steuerbilanz</a>
+    </section>
+  {% else %}
+    <form method="post" action="{{ url_for('main.convert_assets_action') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+      {# Erster Knopf im Formular: Die Eingabetaste rechnet nur die Vorschau. #}
+      <button type="submit" name="action" value="preview" hidden></button>
+
+      {% if report %}
+        <section class="card" id="vorschau">
+          <h2>Vorschau, noch nichts gebucht</h2>
+          {% for item in report.assets %}
+            <h3>{{ item.asset_number }} {{ item.name }}</h3>
+            {% if item.state == "unchanged" %}
+              <p>Schon umgestellt, bleibt unverändert.</p>
+            {% else %}
+              <p>
+                Handelsbilanz: {{ plan(item.commercial) }} (bisher {{ plan(item.before) }})<br />
+                Steuerbilanz: {{ plan(item.tax) }} · {{ item.tax.legal_basis }}<br />
+                Begründung: {{ item.tax.reason }}
+              </p>
+              {% if item.years %}
+                <div class="table-scroll">
+                  <table class="data" data-no-sort>
+                    <thead><tr><th>Jahresende</th><th class="num">Steuerbilanz bisher</th><th class="num">Steuerbilanz neu</th><th class="num">Handelsbilanz bisher</th><th class="num">Handelsbilanz neu</th></tr></thead>
+                    <tbody>
+                      {% for row in item.years %}
+                        <tr><td>{{ row.year }}</td><td class="num">{{ row.tax_book_value_before | betrag }}</td><td class="num">{{ row.tax_book_value | betrag }}</td><td class="num">{{ row.tax_book_value_before | betrag }}</td><td class="num">{{ row.commercial_book_value | betrag }}</td></tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+                <ul>
+                  {% for row in item.reversals %}<li>Storno von {{ row.posting_number }} zum {{ row.entry_date | datum }}: {{ row.amount | betrag }} €{% if row.is_finalized %} (festgeschrieben, bleibt unverändert stehen){% endif %}</li>{% endfor %}
+                  {% for row in item.bookings %}<li>Neue Abschreibung {{ row.year }} zum {{ row.entry_date | datum }}: {{ row.amount | betrag }} €</li>{% endfor %}
+                </ul>
+              {% else %}
+                <p>Es ist noch keine Abschreibung gebucht. Es ändern sich nur die Angaben am Gut.</p>
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+          {% if report.accounts_to_create %}
+            <p class="callout callout-warning">Diese Konten fehlen: {% for item in report.accounts_to_create %}{{ item.code }} {{ item.name }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
+            <p><label class="check"><input type="checkbox" name="create_accounts" value="1"{% if create_accounts %} checked{% endif %} /> Die fehlenden Konten beim Umstellen anlegen.</label></p>
+          {% endif %}
+          {% if can_write %}
+            <input type="hidden" name="checksum" value="{{ report.checksum }}" />
+            <div class="form-actions"><button type="submit" name="action" value="convert">Jetzt umstellen</button></div>
+            <p class="muted small">Umgestellt wird genau das hier Gezeigte, alles oder nichts. Nach geänderten Angaben bitte die Vorschau neu rechnen.</p>
+          {% endif %}
+        </section>
+      {% endif %}
+
+      <section class="card" id="auswahl">
+        <h2>Güter auswählen</h2>
+        {% if not groups.ready %}
+          <p class="muted">Es gibt kein Gut, das sich umstellen lässt.</p>
+        {% else %}
+          <p>Verfahren und Nutzungsdauer der Handelsbilanz legen Sie fest: Es zählt, wie lange das Gut im Betrieb voraussichtlich genutzt wird. Das Programm schlägt nichts vor.</p>
+          {% for item in groups.ready %}
+            {% set id = item.asset_id %}
+            {% set row = values[id] %}
+            <fieldset>
+              <input type="hidden" name="asset_id" value="{{ id }}" />
+              <legend><label class="check"><input type="checkbox" name="selected-{{ id }}" value="1"{% if row.selected %} checked{% endif %} /> {{ item.asset_number }} {{ item.name }}</label></legend>
+              <p class="muted">Bisher in beiden Bilanzen: {{ plan(item.current) }} · angeschafft {{ item.acquisition_date | datum }} · Kosten {{ item.acquisition_cost | betrag }} € · Buchwert {{ item.book_value | betrag }} €</p>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="method-{{ id }}">Verfahren in der Handelsbilanz</label>
+                  <select id="method-{{ id }}" name="method-{{ id }}">
+                    <option value="">Bitte wählen</option>
+                    {% for key in commercial_methods %}<option value="{{ key }}"{% if row.method == key %} selected{% endif %}>{{ method_labels[key] }}</option>{% endfor %}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="life-{{ id }}">Nutzungsdauer Handelsbilanz (Monate)</label>
+                  <input id="life-{{ id }}" name="life-{{ id }}" inputmode="numeric" value="{{ row.life }}" />
+                </div>
+                <div class="field">
+                  <label for="rate-{{ id }}">Degressiver Satz (% im Jahr)</label>
+                  <input id="rate-{{ id }}" name="rate-{{ id }}" inputmode="decimal" value="{{ row.rate }}" placeholder="nur degressiv" />
+                </div>
+                {% if item.needs_acquisition_date or row.acquisition_date %}
+                  <div class="field">
+                    <label for="acquisition_date-{{ id }}">Tag der Anschaffung</label>
+                    <input id="acquisition_date-{{ id }}" name="acquisition_date-{{ id }}" type="date" value="{{ row.acquisition_date }}" title="Betriebsbereite Lieferung (§ 9a EStDV)" />
+                  </div>
+                {% endif %}
+                <div class="field field-wide">
+                  <label for="reason-{{ id }}">Begründung der steuerlichen Werte{% if item.asset_notes %} (aus der Notiz am Anlagegut){% endif %}</label>
+                  <textarea id="reason-{{ id }}" name="reason-{{ id }}" rows="2" maxlength="4000">{{ row.reason }}</textarea>
+                </div>
+              </div>
+              {% if item.impairments %}
+                <p>Außerplanmäßig gebucht: {% for part in item.impairments %}{{ part.year }} {{ part.amount | betrag }} €{% if part.note %} ({{ part.note }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+                {{ check(row, "special", id, "Das ist die Sonderabschreibung nach § 7g Abs. 5 EStG. Sie soll nur noch in der Steuerbilanz stehen.") }}
+                {{ check(row, "profit_limit", id, "Der Gewinn im Jahr vor der Anschaffung betrug höchstens 200.000 € (§ 7g Abs. 6 Nr. 1 EStG).") }}
+                {{ check(row, "business_use", id, "Bewegliches Gut, das bis zum Ende des Folgejahres mindestens zu 90 % betrieblich genutzt oder vermietet wird (§ 7g Abs. 6 Nr. 2 EStG).") }}
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="account-{{ id }}">Aufwandskonto Sonderabschreibung</label>
+                    <input id="account-{{ id }}" name="account-{{ id }}" value="{{ row.account }}" placeholder="leer = automatisch" autocomplete="off" />
+                  </div>
+                </div>
+              {% endif %}
+            </fieldset>
+          {% endfor %}
+          {% if can_write %}<div class="form-actions"><button type="submit" name="action" value="preview" class="secondary">Vorschau rechnen</button></div>{% endif %}
+        {% endif %}
+      </section>
+    </form>
+
+    {% if groups.separate_values %}
+      <section class="card">
+        <h2>Schon getrennt</h2>
+        <ul>{% for item in groups.separate_values %}<li><a href="{{ url_for('main.asset_tax_page', asset_id=item.asset_id) }}">{{ item.asset_number }} {{ item.name }}</a>: Handelsbilanz {{ plan(item.current) }}, Buchwert {{ item.book_value | betrag }} €</li>{% endfor %}</ul>
+      </section>
+    {% endif %}
+    {% if groups.blocked %}
+      <section class="card">
+        <h2>Nicht umstellbar</h2>
+        <ul>{% for item in groups.blocked %}<li><strong>{{ item.asset_number }} {{ item.name }}</strong>: {{ item.obstacle }}</li>{% endfor %}</ul>
+      </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

@@ -4,6 +4,7 @@ Der Vordruck verlangt anders als bei der Gewerbesteuer fertige Ergebnisse: Einko
 abziehbare Spenden, Steuer und Endbestand des Einlagekontos. ERiC rechnet sie nach.
 
 * Anlage GK: Jahresergebnis und außerbilanzielle Korrekturen (§ 8 Abs. 3, § 10 KStG, § 7g EStG).
+  Mit Steuerbuch ist es das Ergebnis der Steuerbilanz (ADR-016).
 * Anlage Z: Spenden bis 20 % der Einkünfte oder 4 ‰ der Umsätze und Löhne (§ 9 Abs. 1 Nr. 2 KStG).
 * Anlage Verluste: Vortrag bis 1 Mio. € voll, darüber zu 60 %, 2024 bis 2027 zu 70 % (§ 10d EStG).
 * Anlage WA: Kapitalertragsteuer und Solidaritätszuschlag laut Steuerbescheinigung (§ 36 EStG).
@@ -30,6 +31,7 @@ from app.services.annual_declaration import (
     adjustment_total,
     amount_text,
     booked_net_income,
+    check_cost_reductions,
     check_special_cases,
     company_and_period,
     declared_inputs,
@@ -38,17 +40,21 @@ from app.services.annual_declaration import (
     latest_declaration,
     ledger_problem,
     parse_legal_form,
+    period_of,
     proposal_header,
     save_declaration,
     several_fiscal_years,
+    tax_basis_json,
+    with_tax_result,
 )
 from app.services.income_taxes import (
-    CORPORATE_TAX_RATE,
     DECLARATION_TYPE_DECLARATION,
     SOLIDARITY_SURCHARGE_RATE,
     TAX_TYPE_CORPORATE_INCOME,
     IncomeTaxError,
     IncomeTaxPeriod,
+    corporate_tax_rate,
+    period_tax_result,
 )
 from app.services.tax_profit import (
     ZERO,
@@ -72,7 +78,8 @@ USE_MEIN_ELSTER = KIND.use_mein_elster
 CORPORATE_TAX_MIN_YEAR = 2022
 # Nur dieser Vordruck fragt nach erhaltenen Corona-Hilfen.
 CORONA_AID_YEAR = 2022
-# Danach sinkt der Steuersatz (§ 23 Abs. 1 KStG), die Verlustgrenze ist neu zu prüfen.
+# Ab 2028 ist die Verlustgrenze neu zu prüfen und der Vordruck unbekannt; den Steuersatz kennt
+# corporate_tax_rate.
 CORPORATE_TAX_MAX_YEAR = 2027
 
 LOSS_BASE_AMOUNT = Decimal("1000000.00")
@@ -733,7 +740,7 @@ def calculate_corporate_tax(inputs: CorporateTaxInputs, year: int) -> CorporateT
         euro_ceil(max(income - LOSS_BASE_AMOUNT, ZERO) * loss_share_above(year)),
     )
     taxable = max(income - used_base - used_above, ZERO)
-    corporate_tax = euro_floor(taxable * CORPORATE_TAX_RATE / 100)
+    corporate_tax = euro_floor(taxable * corporate_tax_rate(year) / 100)
     # Bruchteile eines Cents bleiben außer Ansatz (§ 4 Satz 3 SolZG).
     surcharge = (corporate_tax * SOLIDARITY_SURCHARGE_RATE / 100).quantize(
         ZERO, rounding=ROUND_DOWN
@@ -891,8 +898,11 @@ def corporate_tax_declaration_proposal(
 
     Was OpenBuchhaltung nicht sicher kennt, bleibt leer; ``sources`` nennt die Herkunft.
     """
-    company, period = company_and_period(session, company_id, year, fiscal_year_id, KIND)
-    booked = booked_net_income(session, company_id, period.date_to.year, period.fiscal_year_id)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id)
+    basis = period_tax_result(session, company_id, period)
+    booked = booked_net_income(
+        session, company_id, period.date_to.year, period.fiscal_year_id, basis
+    )
     latest = latest_declaration(session, company_id, KIND, period.label)
     sources = []
     if latest:
@@ -915,8 +925,13 @@ def corporate_tax_declaration_proposal(
                 f"Jahresergebnis, Gewerbesteuer, nicht abziehbare Aufwendungen, Spenden und "
                 f"Umsätze aus der Gewerbesteuererklärung {period.date_to.year}."
             )
+    if basis is not None:
+        inputs["net_income"] = amount_text(basis.net_income)
+        if basis.previous_equity is not None:
+            inputs["equity_previous_year"] = amount_text(basis.previous_equity)
+        sources.append("Jahresergebnis und Eigenkapital des Vorjahres laut Steuerbilanz.")
     return {
-        **proposal_header(company, period, booked, latest),
+        **proposal_header(company, period, booked, latest, basis),
         "inputs": inputs,
         "sources": sources,
         "trade_tax_deviations": (
@@ -936,15 +951,6 @@ def corporate_tax_deviations(session: Session, item: IncomeTaxReturn) -> list[st
         return []
     inputs = CorporateTaxInputs.parse(values, period=period_of(item))
     return _trade_tax_deviations(session, item.company_id, item.period_label, inputs)
-
-
-def period_of(item: IncomeTaxReturn) -> IncomeTaxPeriod:
-    return IncomeTaxPeriod(
-        date_from=item.date_from,
-        date_to=item.date_to,
-        label=item.period_label,
-        fiscal_year_id=item.fiscal_year_id,
-    )
 
 
 def _trade_tax_deviations(
@@ -1009,13 +1015,19 @@ def compute_corporate_tax_declaration(
     fiscal_year_id: int | None = None,
 ) -> dict[str, object]:
     """Berechnung zu den Angaben, aufgebaut wie ``compute_income_tax_return``."""
-    company, period = company_and_period(session, company_id, year, fiscal_year_id, KIND)
+    company, period = company_and_period(session, company_id, year, fiscal_year_id)
     assessment_year = period.date_to.year
     if problem := several_fiscal_years(session, company.id, assessment_year, KIND):
         raise IncomeTaxError(problem)
-    inputs = CorporateTaxInputs.parse(values, period=period)
+    basis = period_tax_result(session, company_id, period)
+    inputs = CorporateTaxInputs.parse(
+        with_tax_result(values, basis, equity=bool(values.get("distributions"))), period=period
+    )
+    check_cost_reductions(basis, sum(inputs.investment_deduction_reversals.values(), ZERO))
     result = calculate_corporate_tax(inputs, assessment_year)
-    booked = booked_net_income(session, company_id, assessment_year, period.fiscal_year_id)
+    booked = booked_net_income(
+        session, company_id, assessment_year, period.fiscal_year_id, basis
+    )
 
     additions = [
         *((key, label, result.expenses[key]) for key, label in EXPENSE_ITEMS),
@@ -1058,7 +1070,7 @@ def compute_corporate_tax_declaration(
             "taxable_income_before_floor": amount_text(result.taxable_income),
             "taxable_income": amount_text(max(result.taxable_income, ZERO)),
         },
-        "calculation": _tax_rows(inputs, result),
+        "calculation": _tax_rows(inputs, result, assessment_year),
         "legal_basis": {
             "summary": (
                 "Berechnung zur Körperschaftsteuererklärung. Steuer, Verlustvortrag und "
@@ -1066,7 +1078,7 @@ def compute_corporate_tax_declaration(
             ),
             "references": ["KStG §§ 8 bis 10, 23, 27, 28", "EStG §§ 7g, 10d, 36", "SolZG §§ 3, 4"],
         },
-        "warnings": _warnings(inputs, result, Decimal(booked)),
+        "warnings": _warnings(inputs, result, Decimal(booked) if basis is None else None),
         "trade_tax_deviations": _trade_tax_deviations(
             session, company_id, period.label, inputs
         ),
@@ -1075,6 +1087,7 @@ def compute_corporate_tax_declaration(
             "assessment_year": assessment_year,
             "inputs": inputs.as_json(),
             "booked_net_income": booked,
+            **tax_basis_json(basis),
             "result": {
                 key: amount_text(getattr(result, key))
                 for key in (
@@ -1102,7 +1115,9 @@ def compute_corporate_tax_declaration(
     }
 
 
-def _tax_rows(inputs: CorporateTaxInputs, result: CorporateTaxResult) -> dict[str, object]:
+def _tax_rows(
+    inputs: CorporateTaxInputs, result: CorporateTaxResult, year: int
+) -> dict[str, object]:
     # Anrechenbare Kapitalertragsteuer wird auf volle Euro aufgerundet (§ 36 Abs. 3 EStG).
     credited = euro_ceil(inputs.capital_yields_tax_withheld)
     total = result.corporate_tax + result.solidarity_surcharge
@@ -1125,7 +1140,7 @@ def _tax_rows(inputs: CorporateTaxInputs, result: CorporateTaxResult) -> dict[st
     ]
     return {
         "rates": {
-            "corporate_tax_percent": str(CORPORATE_TAX_RATE),
+            "corporate_tax_percent": str(corporate_tax_rate(year)),
             "solidarity_surcharge_percent": str(SOLIDARITY_SURCHARGE_RATE),
         },
         "rows": [
@@ -1138,10 +1153,11 @@ def _tax_rows(inputs: CorporateTaxInputs, result: CorporateTaxResult) -> dict[st
 
 
 def _warnings(
-    inputs: CorporateTaxInputs, result: CorporateTaxResult, booked: Decimal
+    inputs: CorporateTaxInputs, result: CorporateTaxResult, booked: Decimal | None
 ) -> list[str]:
+    """``booked`` ist das Ergebnis der GuV; mit Steuerbuch gibt es daran nichts zu vergleichen."""
     warnings = []
-    if inputs.net_income != booked:
+    if booked is not None and inputs.net_income != booked:
         warnings.append(
             f"Das Jahresergebnis weicht von der GuV ab (dort {german_amount(booked)} €)."
         )
@@ -1210,5 +1226,5 @@ def corporate_tax_filing_problem(session: Session, item: IncomeTaxReturn) -> str
 
 
 def corporate_tax_ledger_problem(session: Session, item: IncomeTaxReturn) -> str | None:
-    """Sperre, weil die Gesellschaft für das Jahr ein Steuerbuch führt (ADR-016)."""
+    """Sperre für Prüfen und Senden in Jahren mit Steuerbuch (ADR-016)."""
     return ledger_problem(session, item, KIND)

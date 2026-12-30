@@ -14,10 +14,16 @@ from app.services.asset_tax import (
     delete_tax_valuation,
     post_tax_depreciation,
     set_tax_valuation,
+    set_tax_value_change,
     tax_valuation_detail,
 )
 from app.services.asset_tax_register import tax_asset_register
-from app.services.asset_tax_rules import METHOD_LABELS, METHOD_LEGAL_BASIS
+from app.services.asset_tax_rules import (
+    METHOD_LABELS,
+    METHOD_LEGAL_BASIS,
+    MOVEMENT_LABELS,
+    VALUE_CHANGE_LEGAL_BASIS,
+)
 from app.services.tax_ledger import TaxLedgerError, TaxLedgerNotFound, tax_ledger_status
 from app.services.tax_ledger_rules import span_for
 from app.web.blueprint import main_bp
@@ -114,12 +120,25 @@ def _numbers(values: Mapping[str, str]) -> list[tuple[str, Decimal]]:
     return [(year, Decimal(amount)) for year, amount in values.items()]
 
 
+def _accounts(session, company_id: int, *types: str):
+    return session.execute(
+        select(Account.code, Account.name)
+        .where(
+            Account.company_id == company_id,
+            Account.is_active.is_(True),
+            Account.account_type.in_(types),
+        )
+        .order_by(Account.code)
+    ).all()
+
+
 def _render(
     session,
     asset: FixedAsset,
     *,
     values: Mapping[str, object] | None = None,
     preview: Mapping[str, object] | None = None,
+    change: Mapping[str, object] | None = None,
     error: str | None = None,
 ):
     companies, _ = company_context(session)
@@ -154,17 +173,15 @@ def _render(
         special_years=[str(year) for year in special_window(acquired)],
         unit_rows=units,
         methods=METHOD_LABELS,
+        change=change or {},
+        change_kinds={
+            key: f"{MOVEMENT_LABELS[key]} ({basis})"
+            for key, basis in VALUE_CHANGE_LEGAL_BASIS.items()
+        },
         legal_basis=METHOD_LEGAL_BASIS,
         fiscal_years=open_years,
-        accounts=session.execute(
-            select(Account.code, Account.name)
-            .where(
-                Account.company_id == asset.company_id,
-                Account.is_active.is_(True),
-                Account.account_type == "expense",
-            )
-            .order_by(Account.code)
-        ).all(),
+        accounts=_accounts(session, asset.company_id, "expense"),
+        income_accounts=_accounts(session, asset.company_id, "revenue", "income"),
         ledger_enabled=bool(tax_ledger_status(session, asset.company_id)["spans"]),
         can_write=can_write(),
         error=error,
@@ -207,6 +224,56 @@ def save_asset_tax_action(asset_id: int):
         text += f" Neu berechnet: {', '.join(map(str, detail['renewed_years']))}."
     flash(text, "success")
     return redirect(_asset_url(asset_id))
+
+
+@main_bp.post("/anlagen/<int:asset_id>/steuerrecht/wertaenderung")
+def change_asset_tax_value_action(asset_id: int):
+    """Vorschau, Speichern oder Entfernen (``action``) einer Abwertung oder Zuschreibung."""
+    form = request.form
+    fiscal_year_id = form.get("fiscal_year_id", type=int)
+    if not fiscal_year_id:
+        abort(400)
+    action = form.get("action")
+    change = {
+        "fiscal_year_id": fiscal_year_id,
+        "permanent_confirmed": form.get("permanent_confirmed") == "1",
+        "create_accounts": form.get("create_accounts") == "1",
+        **{
+            key: (form.get(key) or "").strip()
+            for key in ("kind", "amount", "reason", "account_code")
+        },
+    }
+    amount = "0" if action == "remove" else plain_number(change["amount"])
+    with get_session_factory()() as session:
+        asset = _asset(session, asset_id)
+        try:
+            if action != "remove" and not amount:
+                raise TaxLedgerError("Bitte einen Betrag angeben.")
+            detail = set_tax_value_change(
+                session=session,
+                company_id=asset.company_id,
+                asset_id=asset_id,
+                changed_by=changed_by(),
+                preview=action == "preview",
+                **{
+                    **change,
+                    "amount": amount,
+                    "account_code": (change["account_code"].split() or [None])[0],
+                },
+            )
+        except TaxLedgerError as exc:
+            session.rollback()
+            return _render(session, _asset(session, asset_id), change=change, error=str(exc))
+        if action == "preview":
+            return _render(session, _asset(session, asset_id), change=change, preview=detail)
+    text = "Die Wertänderung ist " + ("entfernt." if action == "remove" else "gespeichert.")
+    if detail["accounts_created"]:
+        codes = ", ".join(f"{item['code']} {item['name']}" for item in detail["accounts_created"])
+        text += f" Angelegt: {codes}."
+    if detail["renewed_years"]:
+        text += f" Neu berechnet: {', '.join(map(str, detail['renewed_years']))}."
+    flash(text, "success")
+    return redirect(_asset_url(asset_id, _anchor="wertaenderung"))
 
 
 @main_bp.post("/anlagen/<int:asset_id>/steuerrecht/buchen")

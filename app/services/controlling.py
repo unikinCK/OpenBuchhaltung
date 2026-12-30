@@ -267,6 +267,13 @@ def _investment_figures(
     Anlagekonto liefert daher das Anlagegut. Stornos zählen über ``reversal_of_id``
     mit. AfA im Zeitraum, Buchwert = Anschaffungswert − kumulierte AfA zum Stichtag.
     """
+    # Je Buchung und Gut eine Zeile: Eine Abgangsbuchung kann zugleich die AfA des Jahres enthalten.
+    depreciations = (
+        select(DepreciationEntry.journal_entry_id, DepreciationEntry.fixed_asset_id)
+        .where(DepreciationEntry.company_id == company_id)
+        .distinct()
+        .subquery()
+    )
     depreciation_entry_ids = select(DepreciationEntry.journal_entry_id).where(
         DepreciationEntry.company_id == company_id,
         DepreciationEntry.journal_entry_id.is_not(None),
@@ -310,11 +317,11 @@ def _investment_figures(
         )
         .join(JournalEntry, JournalEntry.id == JournalEntryLine.journal_entry_id)
         .join(
-            DepreciationEntry,
-            DepreciationEntry.journal_entry_id
+            depreciations,
+            depreciations.c.journal_entry_id
             == func.coalesce(JournalEntry.reversal_of_id, JournalEntry.id),
         )
-        .join(FixedAsset, FixedAsset.id == DepreciationEntry.fixed_asset_id)
+        .join(FixedAsset, FixedAsset.id == depreciations.c.fixed_asset_id)
         .join(asset_account, asset_account.id == FixedAsset.asset_account_id)
         .join(expense_account, expense_account.id == JournalEntryLine.account_id)
         .where(

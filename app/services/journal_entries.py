@@ -31,6 +31,7 @@ from domain.models import (
     Company,
     ControllingUnit,
     DepreciationEntry,
+    DepreciationReversal,
     FiscalYear,
     FixedAsset,
     JournalEntry,
@@ -1068,6 +1069,18 @@ def _next_posting_number(*, session: Session, fiscal_year: FiscalYear) -> str:
     Transaktion sie gleichzeitig an, gewinnt der UNIQUE-Constraint und die
     Zeile wird erneut gesperrt gelesen.
     """
+    sequence = lock_posting_numbers(session, fiscal_year)
+    sequence.last_number += 1
+    session.flush()
+    return f"{posting_number_prefix(fiscal_year)}-{sequence.last_number:04d}"
+
+
+def lock_posting_numbers(session: Session, fiscal_year: FiscalYear) -> PostingNumberSequence:
+    """Sperrt den Nummernkreis des Geschäftsjahres.
+
+    Wer in einer Transaktion mehrmals bucht oder vorher anderes ins Audit-Log schreibt, ruft das
+    zuerst auf: Jede Buchung sperrt erst den Nummernkreis und dann das Audit-Log.
+    """
     prefix = posting_number_prefix(fiscal_year)
     sequence_stmt = (
         select(PostingNumberSequence)
@@ -1089,9 +1102,7 @@ def _next_posting_number(*, session: Session, fiscal_year: FiscalYear) -> str:
                 session.add(sequence)
         except IntegrityError:
             sequence = session.execute(sequence_stmt).scalar_one()
-    sequence.last_number += 1
-    session.flush()
-    return f"{prefix}-{sequence.last_number:04d}"
+    return sequence
 
 
 def _is_posting_number_conflict(exc: IntegrityError) -> bool:
@@ -1528,7 +1539,8 @@ def reverse_journal_entry(
 
     Nebenbücher werden mitgezogen (Storno-Hooks): ein aus der Buchung
     entstandener Bankumsatz geht zurück auf „open“, ein AfA-Satz wird
-    zurückgenommen (Buchwert und Anlagenstatus folgen dem Hauptbuch), ein
+    zurückgenommen (Buchwert und Anlagenstatus folgen dem Hauptbuch, der Satz im
+    Steuerbuch fällt für das Jahr des Stornos weg), ein
     gebuchter Lohnlauf wird wieder zum Entwurf und ein mit dieser Buchung
     ausgeglichener offener Posten lebt wieder auf. Alles in einer Transaktion.
 
@@ -1834,6 +1846,20 @@ def _release_subledgers(
             "amount": str(depreciation.amount),
         }
         session.delete(depreciation)
+        session.add(
+            DepreciationReversal(
+                tenant_id=original.tenant_id,
+                company_id=original.company_id,
+                fixed_asset_id=depreciation.fixed_asset_id,
+                journal_entry_id=original.id,
+                reversal_journal_entry_id=reversal.id,
+                kind=depreciation.kind,
+                amount=depreciation.amount,
+                booked_on=depreciation.depreciation_date,
+                reversed_on=reversal.entry_date,
+                created_by=changed_by,
+            )
+        )
         if asset is not None:
             if depreciation.kind == "abgang":
                 asset.disposal_date = None
@@ -1848,6 +1874,19 @@ def _release_subledgers(
                 payload={**payload, "status": asset.status},
             )
         released.setdefault("depreciation_entries", []).append(depreciation.id)
+
+    if depreciation_entries:
+        # Erst hier importiert: Die Anlagenbuchhaltung nutzt dieses Modul.
+        from app.services.asset_tax import release_tax_year
+
+        session.flush()
+        for asset_id in sorted({item.fixed_asset_id for item in depreciation_entries}):
+            asset = session.get(FixedAsset, asset_id)
+            if asset is None:
+                continue
+            session.expire(asset, ["depreciation_entries", "depreciation_reversals"])
+            if release_tax_year(session, asset, reversal.entry_date, changed_by):
+                released.setdefault("asset_tax_years", []).append(asset_id)
 
     # Lohn: gebuchter Lauf zurück auf Entwurf (kann erneut gebucht werden).
     payroll_runs = (

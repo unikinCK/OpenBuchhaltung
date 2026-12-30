@@ -14,6 +14,11 @@ bzw. handelsrechtlichen Plan, dieses den Plan für die Steuerbilanz. Zusätzlich
   Grenzen bei GWG und Sammelposten zählen. Dass eine Hinzurechnung in gleicher Höhe erklärt ist,
   kann dieses Modul nicht prüfen.
 * **Degressive AfA** (§ 7 Abs. 2 EStG) nur für die gesetzlichen Anschaffungszeiträume und Sätze.
+* **Wertänderungen:** außergewöhnliche Abnutzung (§ 7 Abs. 1 Satz 7 EStG, nicht neben degressiver
+  AfA), niedrigerer Teilwert (§ 6 Abs. 1 Nr. 1 Satz 2 EStG) und Zuschreibung (Satz 4), jeweils zum
+  Ende des Jahres. Ab dem Folgejahr verteilt sich der Restwert auf die Restnutzungsdauer. Das
+  Gesetz regelt dies nur für Gebäude (§ 11c Abs. 2 EStDV); für bewegliche Güter folgt das Programm
+  der Kommentarmeinung.
 * **Abgang:** AfA zeitanteilig bis einschließlich des Abgangsmonats, danach steht der Restbuchwert.
 
 Ohne diese Besonderheiten kommt derselbe Plan heraus wie aus ``depreciation``. Als
@@ -23,7 +28,7 @@ bestätigt der Benutzer.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
 
@@ -93,7 +98,25 @@ class TaxAssetParams:
     keep_memo_value: bool = False
     total_units: Decimal | None = None
     units_per_year: dict[int, Decimal] = field(default_factory=dict)
+    # Wertänderungen zum Jahresende {Jahr: Betrag}, siehe Modulbeschreibung.
+    extraordinary_per_year: dict[int, Decimal] = field(default_factory=dict)
+    lower_value_per_year: dict[int, Decimal] = field(default_factory=dict)
+    write_up_per_year: dict[int, Decimal] = field(default_factory=dict)
     disposal_date: date | None = None
+
+    @property
+    def value_changes(self) -> dict[int, Decimal]:
+        """Änderung des Buchwerts je Jahr durch Abwertung (−) und Zuschreibung (+)."""
+        result: dict[int, Decimal] = {}
+        for sign, amounts in (
+            (-1, self.extraordinary_per_year),
+            (-1, self.lower_value_per_year),
+            (1, self.write_up_per_year),
+        ):
+            for year, amount in amounts.items():
+                if amount:
+                    result[year] = result.get(year, ZERO) + sign * amount
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,10 +131,14 @@ class TaxScheduleRow:
     special: Decimal
     book_value_end: Decimal
     note: str = ""
+    extraordinary: Decimal = ZERO
+    lower_value: Decimal = ZERO
+    write_up: Decimal = ZERO
 
     @property
     def total(self) -> Decimal:
-        return self.cost_reduction + self.depreciation + self.special
+        decrease = self.cost_reduction + self.depreciation + self.special
+        return decrease + self.extraordinary + self.lower_value - self.write_up
 
 
 def special_window(acquisition_date: date) -> range:
@@ -173,8 +200,38 @@ def compute_tax_schedule(params: TaxAssetParams) -> list[TaxScheduleRow]:
     """
     _validate(params)
     if params.method in (LINEAR, DEGRESSIVE):
-        return _schedule_with_special(params)
-    return _schedule_from_base_method(params)
+        rows = _schedule_with_special(params)
+    elif params.method == LEISTUNG:
+        rows = _schedule_by_units(params)
+    else:
+        rows = _schedule_from_base_method(params)
+    _validate_write_ups(params, rows)
+    return rows
+
+
+def write_up_limits(params: TaxAssetParams) -> dict[int, Decimal]:
+    """Buchwert je Jahr ohne Wertänderungen: Darüber geht keine Zuschreibung."""
+    plain = replace(
+        params, extraordinary_per_year={}, lower_value_per_year={}, write_up_per_year={}
+    )
+    return {row.year: row.book_value_end for row in compute_tax_schedule(plain)}
+
+
+def _validate_write_ups(params: TaxAssetParams, rows: list[TaxScheduleRow]) -> None:
+    if not any(params.write_up_per_year.values()):
+        return
+    limits = write_up_limits(params)
+    cost = params.acquisition_cost - params.cost_reduction
+    for row in rows:
+        reached = [year for year in limits if year <= row.year]
+        limit = limits[max(reached)] if reached else cost
+        if row.write_up and row.book_value_end > limit:
+            allowed = max(limit - (row.book_value_end - row.write_up), ZERO)
+            raise DepreciationError(
+                f"Die Zuschreibung {row.year} darf höchstens {allowed} betragen: Der Wert steigt "
+                "nicht über den Betrag, der ohne die frühere Abwertung stünde "
+                "(§ 6 Abs. 1 Nr. 1 Satz 4 EStG)."
+            )
 
 
 def _percent_of(amount: Decimal, percent: Decimal) -> Decimal:
@@ -208,6 +265,41 @@ def _validate(params: TaxAssetParams) -> None:
     _validate_thresholds(params)
     _validate_degressive(params)
     _validate_special(params)
+    _validate_value_changes(params)
+
+
+def _validate_value_changes(params: TaxAssetParams) -> None:
+    groups = {
+        "Außergewöhnliche Abnutzung": params.extraordinary_per_year,
+        "Niedrigerer Teilwert": params.lower_value_per_year,
+        "Zuschreibung": params.write_up_per_year,
+    }
+    for label, amounts in groups.items():
+        for year, amount in amounts.items():
+            _require_cents(f"{label} {year}", amount)
+            if amount and year < params.acquisition_date.year:
+                raise DepreciationError(f"{label} {year}: Das Jahr liegt vor der Anschaffung.")
+    if not params.value_changes:
+        return
+    if params.method == SAMMELPOSTEN:
+        raise DepreciationError(
+            "Der Sammelposten wird nur mit einem Fünftel im Jahr aufgelöst. Wertänderungen "
+            "einzelner Güter zählen nicht (§ 6 Abs. 2a EStG, R 6.13 Abs. 6 EStR)."
+        )
+    if params.method in (GWG, DIGITAL):
+        raise DepreciationError(
+            "Das Gut ist steuerlich schon im Jahr der Anschaffung voll abgeschrieben; "
+            "Wertänderungen sind nicht möglich."
+        )
+    if any(params.extraordinary_per_year.values()):
+        require_extraordinary_allowed(params.method)
+    for year, amount in params.write_up_per_year.items():
+        if amount and (
+            params.extraordinary_per_year.get(year) or params.lower_value_per_year.get(year)
+        ):
+            raise DepreciationError(
+                f"{year}: Abwertung und Zuschreibung im selben Jahr schließen sich aus."
+            )
 
 
 def _validate_thresholds(params: TaxAssetParams) -> None:
@@ -292,7 +384,7 @@ def _base_params(params: TaxAssetParams) -> AssetParams:
 
 
 def _schedule_from_base_method(params: TaxAssetParams) -> list[TaxScheduleRow]:
-    """GWG, Sammelposten, digitale Güter und Leistungs-AfA wie im gemeinsamen Rechenkern."""
+    """GWG, Sammelposten und digitale Güter wie im gemeinsamen Rechenkern."""
     last_year = None
     if params.disposal_date is not None and params.method != SAMMELPOSTEN:
         last_year = params.disposal_date.year
@@ -316,6 +408,68 @@ def _schedule_from_base_method(params: TaxAssetParams) -> list[TaxScheduleRow]:
     return rows
 
 
+def _apply_value_change(
+    params: TaxAssetParams, year: int, book_value: Decimal
+) -> tuple[Decimal, dict[str, Decimal]]:
+    """Buchwert nach den Wertänderungen des Jahres und deren Beträge für die Planzeile."""
+    changed = book_value + params.value_changes.get(year, ZERO)
+    if changed < ZERO:
+        raise DepreciationError(
+            f"Die Abwertung {year} darf höchstens den Buchwert von {book_value} betragen."
+        )
+    return changed, {
+        "extraordinary": params.extraordinary_per_year.get(year, ZERO),
+        "lower_value": params.lower_value_per_year.get(year, ZERO),
+        "write_up": params.write_up_per_year.get(year, ZERO),
+    }
+
+
+def _schedule_by_units(params: TaxAssetParams) -> list[TaxScheduleRow]:
+    """AfA nach Leistung; nach einer Wertänderung aus Restwert und restlicher Leistung."""
+    total = params.total_units
+    if not total or total <= ZERO:
+        raise DepreciationError("Für die Leistungs-AfA ist die Gesamtleistung erforderlich.")
+    floor = floor_value(_base_params(params))
+    book_value = params.acquisition_cost - params.cost_reduction
+    if book_value <= floor:
+        raise DepreciationError("Restwert darf die Anschaffungskosten nicht erreichen.")
+
+    used = {year: units for year, units in params.units_per_year.items() if units > ZERO}
+    changes = params.value_changes
+    last_year = params.disposal_date.year if params.disposal_date is not None else None
+    per_unit = (book_value - floor) / total
+    left = total
+    rows: list[TaxScheduleRow] = []
+    for year in sorted({*used, *changes}):
+        if last_year is not None and year > last_year:
+            break
+        if book_value <= floor and year not in changes:
+            continue
+        units = used.get(year, ZERO)
+        depreciation = min(_q(per_unit * units), max(book_value - floor, ZERO))
+        reduction = params.cost_reduction if not rows else ZERO
+        opening = book_value + reduction
+        left -= units
+        book_value, amounts = _apply_value_change(params, year, book_value - depreciation)
+        if year in changes:
+            per_unit = max(book_value - floor, ZERO) / left if left > ZERO else ZERO
+        rows.append(
+            TaxScheduleRow(
+                year=year,
+                months=0,
+                book_value_start=opening,
+                cost_reduction=reduction,
+                depreciation=depreciation,
+                special=ZERO,
+                book_value_end=book_value,
+                note=f"{units} Einheiten" if units else "",
+                **amounts,
+            )
+        )
+    _require_changes_used(changes, rows)
+    return rows
+
+
 def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
     """Lineare und degressive AfA, daneben Sonderabschreibung nach § 7g Abs. 5 EStG."""
     remaining_months = _useful_life(params)
@@ -334,13 +488,18 @@ def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
     # Sonderabschreibungen seit dem Wechsel: Sie mindern die lineare AfA erst nach Ablauf des
     # Begünstigungszeitraums.
     special_since_switch = ZERO
+    # Alle Sonderabschreibungen im Begünstigungszeitraum; gebraucht, wenn die lineare AfA nach
+    # einer Wertänderung neu aus dem Restwert gebildet wird.
+    special_in_window = ZERO
+    changes = params.value_changes
+    last_change = max(changes, default=0)
 
     rows: list[TaxScheduleRow] = []
     book_value = cost
     special_taken = False
     year = params.acquisition_date.year
     first_month = params.acquisition_date.month
-    while remaining_months > 0 and book_value > floor:
+    while remaining_months > 0 and (book_value > floor or year <= last_change):
         last_month = 12
         if params.disposal_date is not None and params.disposal_date.year == year:
             last_month = params.disposal_date.month
@@ -349,7 +508,8 @@ def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
         note = ""
         if special_taken and year == window_end + 1:
             degressive = False
-            monthly = (book_value - floor) / Decimal(remaining_months)
+            monthly = max(book_value - floor, ZERO) / Decimal(remaining_months)
+            special_since_switch = special_in_window = ZERO
         if special_taken and year > window_end:
             note = "Restwert und Restnutzungsdauer (§ 7a Abs. 9 EStG)"
 
@@ -357,7 +517,7 @@ def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
             planned = _q(monthly * Decimal(months))
         else:
             linear = _q(
-                (book_value + special_since_switch - floor)
+                max(book_value + special_since_switch - floor, ZERO)
                 / Decimal(remaining_months)
                 * Decimal(months)
             )
@@ -365,12 +525,17 @@ def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
             if not degressive or linear >= planned:
                 degressive = False
                 planned = linear
-                note = "linear (Übergang)"
+                note = (
+                    "linear (Übergang)"
+                    if params.method == DEGRESSIVE
+                    else "Rest neu verteilt"
+                )
             else:
                 note = "degressiv"
 
         remaining_months -= months
-        available = book_value - floor
+        # Nach einer Abwertung kann der Buchwert unter dem Restwert liegen.
+        available = max(book_value - floor, ZERO)
         depreciation = available if remaining_months == 0 else min(planned, available)
         special = specials.pop(year, ZERO)
         if special > available - depreciation:
@@ -380,12 +545,18 @@ def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
             )
         if special:
             special_taken = True
+            special_in_window += special
             if monthly is None and not degressive:
                 special_since_switch += special
 
         reduction = params.cost_reduction if not rows else ZERO
         opening = book_value + reduction
-        book_value -= depreciation + special
+        book_value, amounts = _apply_value_change(
+            params, year, book_value - depreciation - special
+        )
+        if year in changes and monthly is not None:
+            # Ab dem Folgejahr Restwert durch Restnutzungsdauer.
+            monthly, special_since_switch = None, special_in_window
         rows.append(
             TaxScheduleRow(
                 year=year,
@@ -396,6 +567,7 @@ def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
                 special=special,
                 book_value_end=book_value,
                 note=note,
+                **amounts,
             )
         )
         if params.disposal_date is not None and params.disposal_date.year == year:
@@ -407,4 +579,13 @@ def _schedule_with_special(params: TaxAssetParams) -> list[TaxScheduleRow]:
         raise DepreciationError(
             f"Für die Sonderabschreibung {min(specials)} ist kein Buchwert mehr vorhanden."
         )
+    _require_changes_used(changes, rows)
     return rows
+
+
+def _require_changes_used(changes: dict[int, Decimal], rows: list[TaxScheduleRow]) -> None:
+    if left := sorted(set(changes) - {row.year for row in rows}):
+        raise DepreciationError(
+            f"{left[0]}: Eine Wertänderung ist nicht mehr möglich, weil die Nutzungsdauer "
+            "abgelaufen oder das Gut abgegangen ist."
+        )

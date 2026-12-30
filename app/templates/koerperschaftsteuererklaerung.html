@@ -11,6 +11,15 @@
     </div>
   {% endmacro %}
 
+  {# Mit Steuerbuch rechnet das Programm den Wert; abweichende Angaben lehnt es ab. #}
+  {% macro computed(name, label, value) %}
+    <div class="field">
+      <label for="{{ name }}">{{ label }}</label>
+      <input id="{{ name }}" name="{{ name }}" value="{{ value | betrag }}" readonly />
+      <small class="muted">Aus der Steuerbilanz berechnet</small>
+    </div>
+  {% endmacro %}
+
   {% macro cell(list, key, label, index, item, type="text", numeric=False, width="") %}
     <td><input type="{{ type }}" name="{{ list }}-{{ key }}" aria-label="{{ label }}, Zeile {{ index + 1 }}" value="{{ item[key] or '' }}"{% if numeric %} inputmode="decimal"{% endif %} style="width:{{ width or '100%' }};" /></td>
   {% endmacro %}
@@ -42,7 +51,9 @@
     <section class="card">
       <h2>Festgehaltener Stand</h2>
       <p>Fassung {{ proposal.latest_version }}{% if proposal.latest_status == "uebermittelt" %} <span class="badge badge-success">abgegeben</span>. Eine Berichtigung geben Sie in Mein ELSTER ab.{% else %} ist festgehalten, aber nicht abgegeben. Festhalten mit geänderten Angaben ersetzt sie.{% endif %}</p>
-      <a class="button-secondary btn-sm" href="{{ url_for('main.corporate_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>
+      {% if proposal.latest_is_outdated %}<p class="callout callout-warning">Hauptbuch oder Steuerbuch passen nicht mehr zu dieser Fassung. Bitte die Angaben prüfen und neu festhalten.</p>{% endif %}
+      {% if proposal.tax_basis %}<p class="muted">Prüfen mit ERiC und Senden sind für Jahre mit Steuerbuch noch nicht freigegeben.</p>
+      {% else %}<a class="button-secondary btn-sm" href="{{ url_for('main.corporate_tax_elster_send_page', income_tax_return_id=proposal.latest_return_id) }}">{{ "Protokoll ansehen" if proposal.latest_status == "uebermittelt" else "Mit ELSTER prüfen und senden" }}</a>{% endif %}
     </section>
   {% endif %}
 
@@ -133,9 +144,9 @@
 
     <section class="card">
       <h2>Steuerlicher Gewinn</h2>
-      <p>Laut GuV mit Abschlussbuchungen beträgt das Jahresergebnis {{ proposal.booked_net_income | betrag }} €. Prüfen Sie den Vorschlag, etwa bei einer abweichenden Steuerbilanz. Steuern und andere nicht abziehbare Aufwendungen werden wieder hinzugerechnet.</p>
+      {% with purpose = "Steuern und andere nicht abziehbare Aufwendungen werden wieder hinzugerechnet." %}{% include "_steuerergebnis.html" %}{% endwith %}
       <div class="form-grid">
-        {{ amount("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", "", True) }}
+        {% if proposal.tax_basis %}{{ computed("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", proposal.tax_basis.net_income) }}{% else %}{{ amount("net_income", "Jahresüberschuss, Fehlbetrag mit Minus", "", True) }}{% endif %}
         {{ amount("corporate_tax_expense", "Körperschaftsteuer im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
         {{ amount("solidarity_surcharge_expense", "Solidaritätszuschlag im Aufwand", "Auch der auf Zinsen. 0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
         {{ amount("trade_tax_expense", "Gewerbesteuer im Aufwand", "0 wenn nichts gebucht ist, Erstattung mit Minus", True) }}
@@ -241,7 +252,7 @@
         </tbody>
       </table>
       <div class="form-grid" style="margin-top:1rem;">
-        {{ amount("equity_previous_year", "Eigenkapital zum Vorjahresende", "Nur bei Ausschüttungen, laut Steuerbilanz") }}
+        {% if proposal.tax_basis and proposal.tax_basis.previous_equity is not none %}{{ computed("equity_previous_year", "Eigenkapital zum Vorjahresende", proposal.tax_basis.previous_equity) }}{% else %}{{ amount("equity_previous_year", "Eigenkapital zum Vorjahresende", "Nur bei Ausschüttungen, laut Steuerbilanz") }}{% endif %}
         {{ amount("nominal_capital_previous_year", "Stamm- oder Grundkapital zum Vorjahresende", "Nur bei Ausschüttungen") }}
       </div>
     </section>
