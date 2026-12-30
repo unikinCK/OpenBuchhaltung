@@ -29,6 +29,14 @@ from urllib.request import Request, urlopen
 logger = logging.getLogger(__name__)
 
 
+# Leere Antworten je Zug, die nachgefordert werden, bevor der Zug scheitert.
+MAX_EMPTY_REPLIES = 2
+EMPTY_REPLY_TEXT = (
+    "Deine letzte Antwort war leer. Mach dort weiter, wo du warst: Rufe das nächste Werkzeug "
+    "auf oder schreibe die Antwort."
+)
+
+
 class ChatLLMError(ValueError):
     """Raised when the chat LLM endpoint cannot be used."""
 
@@ -527,6 +535,10 @@ def _format_minutes(seconds: float) -> str:
     return f"{round(seconds / 60)} Minuten"
 
 
+def _user_item(text: str) -> dict[str, Any]:
+    return {"role": "user", "content": [{"type": "input_text", "text": text}]}
+
+
 def run_chat_turn(
     *,
     endpoint_url: str,
@@ -541,6 +553,9 @@ def run_chat_turn(
     post_json: Callable[..., dict[str, Any]] | None = None,
     requires_confirmation: Callable[[str, dict[str, Any]], bool] | None = None,
     on_progress: Callable[[dict[str, Any]], None] | None = None,
+    review_reply: Callable[[str], str | None] | None = None,
+    executed: list[ChatToolCall] | None = None,
+    finished: Callable[[], bool] | None = None,
 ) -> ChatTurnResult:
     """Führt einen Chat-Zug inklusive Tool-Calling-Schleife aus.
 
@@ -562,6 +577,14 @@ def run_chat_turn(
     der Zug :class:`ChatLLMReasoningLimit`, ``0`` schaltet beides ab.
     ``idle_timeout`` greift, wenn der Endpoint so lange keine Daten liefert; eine
     Höchstdauer des ganzen Zuges gibt es nicht.
+
+    Eine leere Antwort (weder Text noch Tool-Aufruf, kommt bei lokalen Modellen
+    vereinzelt vor) wird bis zu :data:`MAX_EMPTY_REPLIES`-mal nachgefordert.
+    ``review_reply(text)`` prüft die fertige Antwort und liefert höchstens einmal
+    eine Rückfrage an das Modell, sonst ``None``. In ``executed`` sammeln sich die
+    Tool-Aufrufe; der Aufrufer behält sie so auch, wenn der Zug scheitert.
+    ``finished()`` beendet den Zug nach einer Tool-Runde ohne weitere Antwort, etwa
+    wenn das Ergebnis selbst über ein Tool abgegeben wurde.
     """
     report = on_progress or (lambda _event: None)
     poster = post_json or _post_json
@@ -569,8 +592,9 @@ def run_chat_turn(
     output_limit = (
         max_reasoning_tokens + ANSWER_TOKEN_ALLOWANCE if max_reasoning_tokens else None
     )
-    executed: list[ChatToolCall] = []
+    executed = [] if executed is None else executed
     limit_reached = False
+    empty_replies = 0
 
     # Harte Obergrenze an Runden, damit ein Modell, das trotz Limit-Hinweis
     # weiter Tools anfordert, die Schleife nicht endlos hält.
@@ -617,7 +641,28 @@ def run_chat_turn(
         if not calls:
             reply = _collect_message_text(body)
             if not reply.strip():
-                raise ChatLLMError("Chat-LLM lieferte keine Antwort.")
+                logger.warning(
+                    "Chat-LLM: leere Antwort in Runde %s (status=%s, Struktur=%s)",
+                    _round,
+                    body.get("status"),
+                    _output_shape(body),
+                )
+                empty_replies += 1
+                if empty_replies > MAX_EMPTY_REPLIES:
+                    raise ChatLLMError("Chat-LLM lieferte keine Antwort.")
+                input_items.append(_user_item(EMPTY_REPLY_TEXT))
+                continue
+            # Nach dem Tool-Limit gibt es keine Tools mehr, mit denen es nachbessern könnte.
+            follow_up = (
+                review_reply(reply) if review_reply is not None and not limit_reached else None
+            )
+            if follow_up:
+                review_reply = None
+                input_items.append(
+                    {"role": "assistant", "content": [{"type": "output_text", "text": reply}]}
+                )
+                input_items.append(_user_item(follow_up))
+                continue
             return ChatTurnResult(reply_text=reply, tool_calls=executed)
 
         pending_found = False
@@ -681,6 +726,10 @@ def run_chat_turn(
                 reply_text=_collect_message_text(body),
                 tool_calls=executed,
                 pending_confirmation=True,
+            )
+        if finished is not None and finished():
+            return ChatTurnResult(
+                reply_text=_collect_message_text(body), tool_calls=executed
             )
 
     raise ChatLLMError("Chat-LLM hat die Tool-Schleife nicht abgeschlossen.")

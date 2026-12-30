@@ -63,6 +63,14 @@ class Company(Base):
             "fiscal_year_start_month BETWEEN 1 AND 12",
             name="ck_company_fiscal_year_start_month",
         ),
+        CheckConstraint(
+            "vat_filing_period IN ('monthly', 'quarterly', 'yearly')",
+            name="ck_company_vat_filing_period",
+        ),
+        CheckConstraint(
+            "wage_tax_filing_period IN ('monthly', 'quarterly', 'yearly')",
+            name="ck_company_wage_tax_filing_period",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -108,6 +116,13 @@ class Company(Base):
     is_small_business: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Voranmeldungs- und Anmeldungszeitraum: monthly, quarterly, yearly; leer = nicht angegeben.
+    vat_filing_period: Mapped[str | None] = mapped_column(String(10))
+    # Dauerfristverlängerung (§ 46 UStDV): UStVA einen Monat später, ZM und Lohnsteuer nicht.
+    vat_deadline_extension: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    wage_tax_filing_period: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )

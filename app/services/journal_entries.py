@@ -273,7 +273,9 @@ def create_journal_entry(
         account = accounts.get(line.account_id)
         if account is None:
             raise JournalEntryCreationError("Konto für Buchungszeile nicht gefunden.")
-        if not account.is_active:
+        # Ein Storno spiegelt eine vorhandene Buchung und bleibt auch dann möglich, wenn eines
+        # ihrer Konten inzwischen abgeschaltet ist.
+        if not account.is_active and payload.reversal_of_id is None:
             raise JournalEntryCreationError("Inaktive Konten dürfen nicht bebucht werden.")
         try:
             validate_controlling_assignment(
@@ -1535,7 +1537,8 @@ def reverse_journal_entry(
 
     Die Originalbuchung bleibt unverändert; die Stornobuchung spiegelt alle
     Zeilen (Soll/Haben vertauscht) und verweist über ``reversal_of_id`` auf das
-    Original. Die Stornobuchung wird sofort festgeschrieben.
+    Original. Die Stornobuchung wird sofort festgeschrieben. Das geht auch, wenn ein Konto
+    der Buchung inzwischen inaktiv ist.
 
     Nebenbücher werden mitgezogen (Storno-Hooks): ein aus der Buchung
     entstandener Bankumsatz geht zurück auf „open“, ein AfA-Satz wird

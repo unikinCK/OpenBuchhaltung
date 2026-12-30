@@ -20,8 +20,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.services.asset_tax import (
     _default_acquisition_date,
@@ -48,6 +48,7 @@ from app.services.fixed_assets import (
     depreciation_schedule,
     post_planned_depreciation,
     set_commercial_plan,
+    set_depreciation_account,
 )
 from app.services.journal_entries import (
     JournalEntryCreationError,
@@ -63,7 +64,15 @@ from app.services.tax_ledger import (
 )
 from app.services.tax_ledger_rules import ASSET_KIND
 from domain.formatting import format_amount
-from domain.models import Company, DepreciationEntry, FiscalYear, FixedAsset, JournalEntry
+from domain.models import (
+    Account,
+    Company,
+    DepreciationEntry,
+    FiscalYear,
+    FixedAsset,
+    JournalEntry,
+    JournalEntryLine,
+)
 from domain.services.depreciation import (
     DEGRESSIVE,
     LEISTUNG,
@@ -78,6 +87,7 @@ ITEM_FIELDS = (
     "commercial_method",
     "commercial_useful_life_months",
     "commercial_degressive_rate",
+    "depreciation_account_code",
     "impairment_is_special_7g",
     "profit_limit_confirmed",
     "business_use_confirmed",
@@ -120,6 +130,8 @@ class _Job:
     values: dict[str, Any]
     entries: list[DepreciationEntry]
     book_values: dict[int, Decimal]
+    # Konto für die neu gebuchten Abschreibungen.
+    account: Account
 
 
 def _asset_plan(asset: FixedAsset) -> dict[str, Any]:
@@ -155,6 +167,64 @@ def _entries(session: Session, asset: FixedAsset) -> list[DepreciationEntry]:
     )
 
 
+def _account_name(account: Account) -> str:
+    return f"{account.code} {account.name}"
+
+
+def _check_not_moved(session: Session, entries: Sequence[DepreciationEntry]) -> None:
+    """Bricht ab, wenn die Abschreibung von einem abgeschalteten Konto umgebucht wurde.
+
+    Der Storno liefe dann auf das leere alte Konto und die neue Abschreibung käme zur Umbuchung
+    hinzu: Beide Konten wären falsch, nur ihre Summe stimmte.
+    """
+    line_sum = func.sum(JournalEntryLine.debit_amount - JournalEntryLine.credit_amount)
+    booked = session.execute(
+        select(JournalEntryLine.account_id, JournalEntry.fiscal_year_id, line_sum)
+        .join(JournalEntry, JournalEntry.id == JournalEntryLine.journal_entry_id)
+        .join(Account, Account.id == JournalEntryLine.account_id)
+        .where(
+            JournalEntry.id.in_({entry.journal_entry_id for entry in entries}),
+            Account.is_active.is_(False),
+            Account.account_type == "expense",
+        )
+        .group_by(JournalEntryLine.account_id, JournalEntry.fiscal_year_id)
+    ).all()
+    for account_id, fiscal_year_id, amount in booked:
+        on_account = (
+            JournalEntryLine.account_id == account_id,
+            JournalEntry.fiscal_year_id == fiscal_year_id,
+        )
+        balance = session.scalar(
+            select(line_sum)
+            .join(JournalEntry, JournalEntry.id == JournalEntryLine.journal_entry_id)
+            .where(*on_account)
+        )
+        if balance >= amount:
+            continue
+        reversal = aliased(JournalEntry)
+        moves = session.scalars(
+            select(JournalEntry.posting_number)
+            .join(JournalEntryLine, JournalEntryLine.journal_entry_id == JournalEntry.id)
+            .where(
+                *on_account,
+                JournalEntryLine.credit_amount > 0,
+                JournalEntry.reversal_of_id.is_(None),
+                ~exists().where(reversal.reversal_of_id == JournalEntry.id),
+            )
+            .distinct()
+            .order_by(JournalEntry.posting_number)
+        ).all()
+        account = session.get(Account, account_id)
+        hint = f" ({', '.join(moves)})" if moves else ""
+        year = session.get(FiscalYear, fiscal_year_id).label
+        raise TaxLedgerError(
+            f"Die Abschreibung steht nicht mehr auf dem inaktiven Konto {_account_name(account)}, "
+            f"sie wurde umgebucht. Bitte zuerst die Umbuchung stornieren{hint}, mit einem "
+            f"Stornodatum im Wirtschaftsjahr {year}. Der Assistent bucht die Abschreibung danach "
+            "auf dem neuen Konto."
+        )
+
+
 def _check_convertible(
     session: Session, company: Company, asset: FixedAsset, entries: Sequence[DepreciationEntry]
 ) -> None:
@@ -165,6 +235,11 @@ def _check_convertible(
         raise TaxLedgerError(
             "Bei Abschreibung nach Leistung oder von Hand steht der steuerliche Plan nicht am "
             "Anlagegut. Der Assistent kann ihn deshalb nicht übernehmen."
+        )
+    if not asset.asset_account.is_active:
+        raise TaxLedgerError(
+            f"Das Anlagekonto {_account_name(asset.asset_account)} ist inaktiv. Der Assistent "
+            "kann darauf keine Abschreibung buchen."
         )
     check_first_year(session, company, _default_acquisition_date(asset) or asset.acquisition_date)
     check_manual_adjustments(session, asset)
@@ -186,6 +261,7 @@ def _check_convertible(
             )
     if not entries:
         return
+    _check_not_moved(session, entries)
     last = entries[-1].fiscal_year
     planned = {entry.fiscal_year for entry in entries if entry.kind == "planmaessig"}
     for row in depreciation_schedule(asset):
@@ -232,6 +308,8 @@ def list_conversion_candidates(session: Session, company_id: int) -> dict[str, A
                     if entry.kind == SPECIAL_KIND
                 ],
                 "needs_acquisition_date": _default_acquisition_date(asset) is None,
+                "depreciation_account": _account_name(asset.depreciation_account),
+                "needs_depreciation_account": not asset.depreciation_account.is_active,
                 "state": state,
                 "obstacle": obstacle,
             }
@@ -265,6 +343,28 @@ def _plan(item: Mapping[str, object]) -> _Plan:
                 "Bitte für die Handelsbilanz einen degressiven Satz unter 100 % angeben."
             )
     return _Plan(method, life, rate)
+
+
+def _depreciation_account(
+    session: Session, asset: FixedAsset, item: Mapping[str, object]
+) -> Account:
+    """Das bisherige Abschreibungskonto oder das angegebene; ein inaktives reicht nicht."""
+    code = str(item.get("depreciation_account_code") or "").strip()
+    if not code:
+        if not asset.depreciation_account.is_active:
+            raise TaxLedgerError(
+                f"Das Abschreibungskonto {_account_name(asset.depreciation_account)} ist inaktiv. "
+                "Bitte ein aktives Aufwandskonto für die Abschreibung angeben."
+            )
+        return asset.depreciation_account
+    account = session.scalar(
+        select(Account).where(Account.company_id == asset.company_id, Account.code == code)
+    )
+    if account is None:
+        raise TaxLedgerError(f"Das Abschreibungskonto {code} gibt es nicht.")
+    if not account.is_active or account.account_type != "expense":
+        raise TaxLedgerError(f"{_account_name(account)} ist kein aktives Aufwandskonto.")
+    return account
 
 
 def _tax_values(
@@ -351,7 +451,8 @@ def _job(session: Session, company: Company, item: Mapping[str, object]) -> _Job
     with _errors_for(asset):
         plan = _plan(item)
         if has_tax_valuation(session, asset.id):
-            if plan.matches(asset):
+            code = str(item.get("depreciation_account_code") or "").strip()
+            if plan.matches(asset) and code in ("", asset.depreciation_account.code):
                 return asset
             raise TaxLedgerError(
                 "Es gibt schon eigene steuerliche Werte. Änderungen bitte unter Steuerrecht."
@@ -359,6 +460,7 @@ def _job(session: Session, company: Company, item: Mapping[str, object]) -> _Job
         entries = _entries(session, asset)
         _check_convertible(session, company, asset, entries)
         values = _tax_values(asset, entries, item)
+        account = _depreciation_account(session, asset, item)
         if plan.matches(asset) and not values["special_per_year"]:
             raise TaxLedgerError(
                 "Die Angaben für die Handelsbilanz sind dieselben wie bisher. Eigene steuerliche "
@@ -366,7 +468,8 @@ def _job(session: Session, company: Company, item: Mapping[str, object]) -> _Job
             )
         last = entries[-1].fiscal_year if entries else None
         first = asset.acquisition_date.year
-        return _Job(asset, plan, values, entries, _book_values(session, asset, first, last))
+        book_values = _book_values(session, asset, first, last)
+        return _Job(asset, plan, values, entries, book_values, account)
 
 
 def _lock_rows(session: Session, jobs: Sequence[_Job]) -> None:
@@ -402,6 +505,7 @@ def _convert(
     session: Session, company: Company, job: _Job, changed_by: str, create_accounts: bool
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     asset, before = job.asset, _asset_plan(job.asset)
+    old_account = _account_name(asset.depreciation_account)
     old_entries = [
         {
             "journal_entry_id": entry.journal_entry_id,
@@ -418,6 +522,8 @@ def _convert(
         for entry in job.entries
         if entry.kind == "planmaessig"
     }
+    # Zuerst das Konto: Danach richten sich auch die Konten der steuerlichen Werte.
+    set_depreciation_account(session, asset, job.account, changed_by=changed_by)
     # 1. und 2.: bisherige Werte als steuerliche Bewertung, Behelfsbuchung als Sonderabschreibung.
     valuation, accounts, _ = store_valuation(
         session, company, asset, job.values, changed_by, create_accounts=create_accounts
@@ -484,6 +590,8 @@ def _convert(
         **_head(asset, "converted"),
         "before": before,
         "commercial": _asset_plan(asset),
+        "depreciation_account_before": old_account,
+        "depreciation_account": _account_name(asset.depreciation_account),
         "tax": {**detail["valuation"], "legal_basis": detail["legal_basis"]},
         "reversals": old_entries,
         "bookings": bookings,
@@ -600,7 +708,10 @@ def _run(
     lock_company_for_snapshot(session, company_id)
     company = _company(session, company_id)
     jobs = [_job(session, company, item) for item in wanted]
-    _lock_rows(session, [job for job in jobs if isinstance(job, _Job)])
+    open_jobs = [job for job in jobs if isinstance(job, _Job)]
+    _lock_rows(session, open_jobs)
+    # Gemeinsam, denn mehrere Güter können sich den Rest auf dem alten Konto teilen.
+    _check_not_moved(session, [entry for job in open_jobs for entry in job.entries])
     assets, accounts = [], []
     for job in jobs:
         if isinstance(job, FixedAsset):

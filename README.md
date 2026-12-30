@@ -1893,7 +1893,12 @@ Steuerrecht in beiden Bilanzen steht.
 
 1. Güter auswählen und für jedes Verfahren und Nutzungsdauer der **Handelsbilanz** angeben. Das Programm schlägt keine vor.
    Die Notiz am Anlagegut wird als Begründung übernommen. Ist eine Sonderabschreibung nach § 7g Abs. 5 EStG als
-   außerplanmäßig gebucht, bestätigen Sie das; sie steht danach nur noch in der Steuerbilanz.
+   außerplanmäßig gebucht, bestätigen Sie das; sie steht danach nur noch in der Steuerbilanz. Ist das bisherige
+   Abschreibungskonto inaktiv, etwa nach einer Bereinigung des Kontenrahmens, geben Sie ein neues Aufwandskonto an
+   (`depreciation_account_code`). Wurde die gebuchte Abschreibung schon von Hand auf ein anderes Konto umgebucht, nennt das
+   Programm die Umbuchung. Stornieren Sie diese zuerst, das geht auch bei inaktivem Konto. Das Stornodatum muss im selben
+   Wirtschaftsjahr liegen. Es ist neben dem Knopf „Stornieren“ auf der Buchungsseite wählbar; REST
+   `POST /api/v1/journal-entries/<id>/reverse` und MCP `reverse_journal_entry` nehmen `reversal_date`.
 2. **Vorschau rechnen** (REST `POST /api/v1/fixed-assets/conversion/preview`, MCP `preview_fixed_asset_conversion`): Stornos,
    neue Abschreibungen, Buchwerte vorher und nachher und eine Prüfsumme. Gespeichert wird nichts.
 3. **Umstellen** (REST `POST /api/v1/fixed-assets/conversion`, MCP `convert_fixed_assets`) mit denselben Angaben und der
@@ -2208,6 +2213,13 @@ Basis-Endpunkte:
   `get_dashboard`. Geldkonten sind Konten mit Kontoauszugsimport oder Bankverbindung
   sowie – bei erkennbarem Kontenrahmen – bebuchte Kassen- und Bankkonten (SKR03
   1000–1299, SKR04 1600–1899), etwa Tages- oder Festgeld ohne Import
+- `GET /api/v1/liquidity-forecast` — voraussichtlicher Kontostand je Woche (`weeks` 1–26, Standard 8; optional `as_of`)
+  aus Buchsaldo, noch nicht gebuchten Umsätzen, offenen Posten, Löhnen samt Abgaben, Umsatzsteuer und monatlich
+  wiederkehrenden Zahlungen. Überfällige Forderungen und andere unsichere Eingänge stehen getrennt in `uncertain`; UI
+  **Liquidität**, MCP `get_liquidity_forecast`
+- `GET /api/v1/tax-deadlines` — Fristen der letzten zwölf Monate und des laufenden Zeitraums für UStVA, ZM und
+  Lohnsteuer-Anmeldung mit Zahllast und Stand (optional `as_of`). Zeiträume und Dauerfristverlängerung stehen in den
+  Firmendaten, bundesweite Feiertage sind berücksichtigt; UI **Fristen**, MCP `list_tax_deadlines`
 
 Bank & FinTS:
 
@@ -2750,6 +2762,10 @@ Freigebenden ausgeführt. Details: [ADR-017](docs/adr/ADR-017-agenten.md).
 - **Zeitplan:** täglich, wöchentlich oder monatlich, Uhrzeit in Europe/Berlin. Geplante Läufe startet
   `flask agents --loop` (Compose-Dienst `agents`), mit dem KI-Zugang des Benutzers, der den Zeitplan eingestellt hat.
 - **Vorschläge:** Ein neuer fertiger Lauf ersetzt die offenen Vorschläge des vorigen. Abgelehnte wiederholt der Agent nicht.
+- **Prüfung:** OpenBuchhaltung prüft jeden Vorschlag (abweichender Betrag, deutsche Vorsteuer bei ausländischen Lieferanten,
+  doppelte Vorschläge und mehr). Der Agent kann nachbessern; bleibt er dabei, steht der Hinweis an der Freigabe.
+- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen
+  und Liquidität rechnet das Programm, nicht das Sprachmodell.
 - **Grenzen:** Es gilt die Sperrliste des KI-Chats, an ELSTER sendet nur der Mensch. Werkzeuge externer MCP-Server bekommen
   Agenten nicht. Obi kann Agenten weder starten noch freigeben.
 
@@ -3637,9 +3653,10 @@ PDFs und sind bei einem neuen Kontenrahmen neu zu erzeugen.
 
 - Deaktivierte Konten ohne Saldo gelten als erledigt und verschwinden aus der
   Prüfung.
-- Inaktive Konten lassen sich nicht bebuchen: Konten, die Anlagen (Anlage- oder
-  AfA-Konto), Bankregeln oder Buchungsvorlagen noch verwenden, erst deaktivieren,
-  wenn sie dort nicht mehr gebraucht werden.
+- Inaktive Konten lassen sich nicht bebuchen; nur vorhandene Buchungen darauf
+  lassen sich noch stornieren. Konten, die Anlagen (Anlage- oder AfA-Konto),
+  Bankregeln oder Buchungsvorlagen noch verwenden, erst deaktivieren, wenn sie
+  dort nicht mehr gebraucht werden.
 - **Konto 4240 „Gas“ mit Kontoart „Strom“** zuerst unter **Konten** auf die
   Kontoart `expense` (und die Bezeichnung „Gas, Strom, Wasser“) korrigieren. Dann
   zählen die bisherigen Buchungen in der GuV ihrer jeweiligen Periode. Im SKR04

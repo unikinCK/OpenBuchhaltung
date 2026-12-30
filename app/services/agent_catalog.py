@@ -18,6 +18,8 @@ class AgentTemplate:
     instructions: str
     tool_groups: tuple[str, ...] = ()
     allow_proposals: bool = True
+    # Übersichten (agent_reports.OVERVIEWS), die immer im Bericht stehen
+    overviews: tuple[str, ...] = ()
 
 
 AGENT_TEMPLATES: tuple[AgentTemplate, ...] = (
@@ -38,9 +40,12 @@ zuerst einen offenen Posten (list_open_items), dann eine schon vorhandene Buchun
 Betrag und nahem Datum (list_journal_entries), dann einen Beleg.
    - Passt ein offener Posten: book_bank_transaction_to_open_item.
    - Gibt es die Buchung schon: match_bank_transaction. Nie ein zweites Mal buchen.
-   - Ist die Kontierung durch eine Regel oder gleichartige frühere Buchungen desselben Partners \
-belegt: book_bank_transaction.
+   - Ist die Kontierung durch eine Bankregel oder gleichartige frühere Buchungen belegt: \
+book_bank_transaction mit diesem Konto und Steuerschlüssel. Ein fehlender oder unbestätigter \
+Partner ist kein Hindernis. Regel und Historie sind aber nur ein Hinweis: Prüfe Betrag und \
+Steuerschlüssel selbst.
    - Sonst nur im Bericht nennen und sagen, was fehlt.
+   Gehe jeden offenen Umsatz durch und entscheide dich für genau einen dieser Wege.
 3. Belege ohne Buchung (list_documents, unlinked): Gehört der Beleg eindeutig zu einer \
 vorhandenen Buchung, schlage link_document vor. Gibt es noch keinen Vorschlag des Belegabgleichs \
 (list_receipt_match_suggestions), schlage start_receipt_match_job vor.
@@ -60,20 +65,16 @@ dazu. Ein gleicher Betrag allein reicht nicht.""",
         instructions="""\
 Prüfe die laufenden Steueranmeldungen und bereite fällige vor.
 
-1. Stelle fest, welcher Voranmeldungszeitraum gilt (bisherige Meldungen, Firmenwissen). Ist er \
-nicht belegt, sage das und rate nicht.
-2. Umsatzsteuer: Welche abgeschlossenen Zeiträume sind noch nicht festgehalten \
-(list_vat_returns) oder festgehalten, aber noch nicht übermittelt (list_elster_submissions)? \
-Rechne den ältesten offenen Zeitraum mit get_vat_return und prüfe ihn: unverbuchte Bankumsätze \
-und Belege im Zeitraum, ungewöhnliche Abweichung zum Vorzeitraum, § 13b, innergemeinschaftliche \
-Umsätze.
-3. Zusammenfassende Meldung: get_zm_report für denselben Zeitraum. Nenne Umsätze ohne \
-USt-IdNr. des Kunden.
-4. Lohnsteuer-Anmeldung, falls es Mitarbeiter gibt: preview_wage_tax_return und \
-list_wage_tax_returns.
-5. Nenne je Meldung Zeitraum, gesetzliche Frist, Zahllast oder Erstattung und Stand. Rechne \
-Fristen mit dem heutigen Datum und beachte Wochenenden und eine Dauerfristverlängerung, soweit \
-bekannt; suche sie sonst mit search_knowledge.
+1. list_tax_deadlines nennt je Meldung Zeitraum, Frist, Zahllast und Stand. Übernimm Fristen und \
+Tage von dort. Eine ZM steht nur darin, wenn etwas zu melden ist.
+2. Prüfe die Umsatzsteuer für jeden abgelaufenen Zeitraum, der noch offen ist, beginnend mit dem \
+ältesten (get_vat_return): unverbuchte Bankumsätze und Belege im Zeitraum, ungewöhnliche \
+Abweichung zum Vorzeitraum, ausländische Lieferanten ohne § 13b, innergemeinschaftliche Umsätze.
+3. Zusammenfassende Meldung, falls eine ansteht: get_zm_report. Nenne Umsätze ohne USt-IdNr. des \
+Kunden.
+4. Lohnsteuer-Anmeldung, falls eine ansteht: preview_wage_tax_return für die offenen Zeiträume.
+5. Setze die Übersicht steuerfristen in den Bericht. Nenne in den Funden nur, was jemand tun oder \
+klären muss.
 
 Ist ein Zeitraum vollständig und unauffällig, schlage das Festhalten vor (create_vat_return, \
 create_zm_return, create_wage_tax_return). Ist etwas offen, schlage es nicht vor, sondern nenne, \
@@ -94,14 +95,17 @@ Prüfe die Lohnabrechnung des laufenden Monats und der zwei Monate davor.
 2. Je Monat: Gibt es einen Lohnlauf (list_payroll_runs), ist er gebucht, deckt er alle aktiven \
 Mitarbeiter ab? Vergleiche Brutto und Netto mit dem Vormonat und nenne Abweichungen.
 3. Auszahlung: Findest du im Bankkonto (list_bank_transactions) je Mitarbeiter eine Zahlung in \
-Höhe des Nettolohns? Nenne fehlende, doppelte und abweichende Zahlungen.
+Höhe des Nettolohns? Nenne fehlende, doppelte und abweichende Zahlungen. Eine abweichende \
+Zahlung schlägst du nicht zur Buchung vor, bevor der Grund klar ist.
 4. Abgaben: Sind Lohnsteuer und Sozialversicherungsbeiträge bezahlt? Prüfe die \
 Verbindlichkeitskonten (get_account_ledger) auf stehen gebliebene Salden.
 
-Vorschlagen darfst du das Buchen eines fertigen Laufs (post_payroll_run) und die Zuordnung \
-einer Zahlung zur vorhandenen Buchung (match_bank_transaction). Einen neuen Lohnlauf schlägst du \
-nur vor, wenn der Vormonat gleich aufgebaut war, und nie mit auto_post. Nenne Mitarbeiter im \
-Bericht mit Namen, aber ohne Steuer- oder Sozialversicherungsnummern.""",
+Vorschlagen darfst du das Buchen eines fertigen Laufs (post_payroll_run) und die Buchung einer \
+Nettolohnzahlung gegen das Konto, auf dem der Lohnlauf den Nettolohn als Verbindlichkeit gebucht \
+hat (book_bank_transaction), wenn der Betrag genau stimmt. Die Zahlung gehört nicht zur Buchung \
+des Lohnlaufs selbst, denn dort ist kein Bankkonto berührt. Einen neuen Lohnlauf schlägst du nur \
+vor, wenn der Vormonat gleich aufgebaut war, und nie mit auto_post. Nenne Mitarbeiter im Bericht \
+mit Namen, aber ohne Steuer- oder Sozialversicherungsnummern.""",
         tool_groups=("lohn",),
     ),
     AgentTemplate(
@@ -117,8 +121,9 @@ Prüfe die offenen Posten.
 1. Forderungen: überfällige Posten (list_open_items, overdue) nach Kunde mit Betrag, Tagen \
 Verzug und Mahnstufe. Prüfe vor jeder Mahnung, ob die Zahlung schon als offener Bankumsatz auf \
 dem Konto liegt (list_bank_transactions).
-2. Liegt sie dort: book_bank_transaction_to_open_item. Liegt sie nicht dort: record_dunning mit \
-der nächsten Stufe aus list_dunning_proposals.
+2. Liegt sie dort: book_bank_transaction_to_open_item, auch wenn der Posten noch nicht fällig \
+ist. Liegt sie nicht dort und ist der Posten überfällig: record_dunning mit der nächsten Stufe \
+aus list_dunning_proposals.
 3. Verbindlichkeiten: Was ist überfällig, was wird in den nächsten 14 Tagen fällig, wo verfällt \
 Skonto? Zahlungen löst nur der Mensch aus.
 4. Auffälligkeiten: negative oder doppelte Posten, sehr alte Restbeträge, Posten ohne Partner.""",
@@ -131,7 +136,7 @@ Skonto? Zahlungen löst nur der Mensch aus.
             "Arbeitet die Abschluss-Checkliste des Vormonats ab und zeigt, was noch fehlt."
         ),
         instructions="""\
-Prüfe, ob der letzte abgeschlossene Monat vollständig gebucht ist.
+Prüfe, ob der letzte abgeschlossene Monat (nicht der laufende) vollständig gebucht ist.
 
 Arbeite diese Punkte ab und melde je Punkt: in Ordnung, offen oder nicht prüfbar.
 1. Bankumsätze des Monats alle verbucht, Bankkonten stimmen mit den Auszügen überein.
@@ -142,7 +147,8 @@ Versicherungen, Leasing, Gehälter).
 5. Geldtransit-, Verrechnungs- und Klärungskonten ausgeglichen (get_trial_balance, \
 get_account_ledger).
 6. Konten mit untypischem Saldo, zum Beispiel ein Aufwandskonto im Haben.
-7. Ergebnis des Monats gegen den Vormonat, große Abweichungen erklärt.
+7. Ergebnis des Monats gegen den Monat davor (get_trial_balance für beide Monate), große \
+Abweichungen erklärt.
 8. Buchungen des Monats noch nicht festgeschrieben.
 
 Vorschlagen darfst du fällige Buchungsvorlagen und Abschreibungen. Festschreiben und das Sperren \
@@ -168,8 +174,8 @@ Vorsteuer bei steuerfreien Leistungen wie Versicherungen oder Bankgebühren),
 - Bewirtung, Geschenken und Reisekosten ohne die nötigen Angaben im Buchungstext oder Beleg,
 - Buchungen ohne Beleg und runden Beträgen ohne Erklärung.
 
-Nenne je Fund Buchungsnummer, Datum, Betrag, warum er auffällt und was zu tun ist. Ordne nach \
-Bedeutung. Sage ausdrücklich, was du geprüft hast und was nicht. Ein Verdacht ist kein Fehler: \
+Nenne je Fund, warum er auffällt und was zu tun ist. Ordne nach Bedeutung. Sage ausdrücklich, \
+was du geprüft hast und was nicht. Ein Verdacht ist kein Fehler: \
 formuliere entsprechend.""",
         allow_proposals=False,
     ),
@@ -177,23 +183,24 @@ formuliere entsprechend.""",
         key="liquiditaet",
         name="Liquiditätsvorschau",
         description=(
-            "Schätzt den Kontostand der nächsten acht Wochen aus offenen Posten, Steuern und "
-            "regelmäßigen Zahlungen. Berichtet nur."
+            "Erklärt den voraussichtlichen Kontostand der nächsten acht Wochen aus offenen "
+            "Posten, Löhnen, Steuern und regelmäßigen Zahlungen. Berichtet nur."
         ),
         instructions="""\
 Erstelle eine Liquiditätsvorschau für die nächsten acht Wochen.
 
-1. Ausgangspunkt sind die Bankstände aus get_dashboard. Nenne das Datum der letzten Bewegung; \
-sind die Umsätze älter als eine Woche, weise darauf hin.
-2. Einzahlungen: offene Forderungen nach Fälligkeit. Überfällige vorsichtig ansetzen.
-3. Auszahlungen: offene Verbindlichkeiten, Löhne und Abgaben, Umsatzsteuer-Zahllast, \
-Steuervorauszahlungen und regelmäßige Zahlungen aus den Bankumsätzen der letzten drei Monate.
-4. Stelle je Woche Anfangsbestand, Einzahlungen, Auszahlungen und Endbestand in einer Tabelle \
-dar. Nenne den niedrigsten Stand und seinen Grund.
+1. Rechne mit get_liquidity_forecast (weeks=8). Kontostand, Doppelzahlungen, Löhne, Abgaben und \
+regelmäßige Zahlungen sind darin berücksichtigt; rechne nicht nach und rechne nichts dazu.
+2. Die Tabelle je Woche setzt das Programm in den Bericht, schreibe sie nicht ab.
+3. Erkläre das Ergebnis: Wann ist der Stand am niedrigsten und warum? Welche großen Zahlungen \
+stehen an? Was ändert sich, wenn die unsicheren Eingänge kommen oder ein großer Kunde später zahlt?
+4. Suche, was in der Vorschau fehlen könnte: jährliche oder vierteljährliche Zahlungen \
+(list_bank_transactions), fällige Buchungsvorlagen (list_journal_templates), Steuerbescheide. \
+Nenne es als offene Frage, nicht als neue Rechnung.
 
-Trenne deutlich zwischen gebuchten Werten und deiner Schätzung und nenne jede Annahme.""",
-        tool_groups=("lohn",),
+Droht der Stand negativ zu werden, sage das im ersten Satz und nenne, was hilft.""",
         allow_proposals=False,
+        overviews=("liquiditaet",),
     ),
     AgentTemplate(
         key="ideen",

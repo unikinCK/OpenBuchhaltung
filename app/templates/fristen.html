@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Fristen – OpenBuchhaltung{% endblock %}
+
+{% macro deadline_table(rows) %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Frist</th><th>Meldung</th><th>Zeitraum</th><th class="num">Zahllast</th><th>Stand</th></tr>
+      </thead>
+      <tbody>
+        {% for item in rows %}
+          <tr>
+            <td>{{ item.due_date | datum }}{% if item.overdue %}<br /><span class="negative small">{{ -item.days_left }} {{ 'Tag' if item.days_left == -1 else 'Tage' }} überfällig</span>{% endif %}</td>
+            <td><a href="{{ url_for(pages[item.kind], company_id=selected_company_id) }}">{{ item.title }}</a></td>
+            <td>{{ item.period }}</td>
+            <td class="num">{% if item.amount is not none %}{{ item.amount | betrag }} €{% else %}–{% endif %}</td>
+            <td>{{ status_labels[item.status] }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
+{% block content %}
+  <h1 class="page-title">Fristen</h1>
+  <p class="page-subtitle">Laufende Steueranmeldungen. Jahreserklärungen sind nicht enthalten.</p>
+
+  <section class="card">
+    <h2>Offen</h2>
+    {% if not company %}
+      <p class="muted">Bitte zuerst eine Gesellschaft anlegen.</p>
+    {% elif pending %}
+      {{ deadline_table(pending) }}
+    {% else %}
+      <p class="muted">Keine offenen Meldungen.</p>
+    {% endif %}
+    {% if company %}
+      <ul class="muted small">
+        {% for note in notes %}<li>{{ note }}</li>{% endfor %}
+      </ul>
+      <p><a href="{{ url_for('main.company_master_data_page', company_id=selected_company_id) }}#anmeldungen">Zeiträume in den Firmendaten ändern</a></p>
+    {% endif %}
+  </section>
+
+  {% if filed %}
+    <section class="card">
+      <h2>Übermittelt</h2>
+      {{ deadline_table(filed) }}
+    </section>
+  {% endif %}
+{% endblock %}
