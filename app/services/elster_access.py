@@ -52,8 +52,15 @@ class ElsterAccess:
 
 
 def open_elster_access(
-    session: Session, company_id: int, changed_by: str, config: Mapping[str, object]
+    session: Session,
+    company_id: int,
+    changed_by: str,
+    config: Mapping[str, object],
+    *,
+    notice_user: str | None = None,
 ) -> ElsterAccess:
+    """``notice_user``: wessen Bestätigung der ELSTER-Hinweise gilt, wenn ``changed_by`` kein
+    Benutzername ist (automatischer Abruf im Namen dessen, der ihn eingeschaltet hat)."""
     company = session.get(Company, company_id)
     if company is None:
         raise ElsterError("Gesellschaft nicht gefunden.")
@@ -65,7 +72,7 @@ def open_elster_access(
         raise ElsterError(
             "Der Abruf braucht ERiC und die Hersteller-ID; beides richtet der Betreiber ein."
         )
-    if eric_notice_missing(session, changed_by, config):
+    if eric_notice_missing(session, notice_user or changed_by, config):
         raise ElsterNoticeRequiredError(NOTICE_REQUIRED_MESSAGE)
     if not readiness["certificate_exists"]:
         raise ElsterError("Für diese Gesellschaft fehlt ein gültiges ELSTER-Zertifikat.")

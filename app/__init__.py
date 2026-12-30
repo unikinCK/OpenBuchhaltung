@@ -232,6 +232,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         ELSTER_CERTIFICATE_ALIAS=os.environ.get("ELSTER_CERTIFICATE_ALIAS"),
         ELSTER_ERIC_COMMAND=os.environ.get("ELSTER_ERIC_COMMAND"),
         ELSTER_ERIC_TIMEOUT_SECONDS=int(os.environ.get("ELSTER_ERIC_TIMEOUT_SECONDS", "60")),
+        # Uhrzeit (Europe/Berlin), ab der `flask elster-postbox-fetch --loop` täglich abruft.
+        ELSTER_POSTBOX_FETCH_TIME=os.environ.get("ELSTER_POSTBOX_FETCH_TIME", "07:00"),
         # Lohn: externe Runner für Lohnsteuer-PAP, ELStAM und DEÜV – optional.
         PAYROLL_PAP_COMMAND=os.environ.get("PAYROLL_PAP_COMMAND"),
         PAYROLL_PAP_TIMEOUT_SECONDS=int(os.environ.get("PAYROLL_PAP_TIMEOUT_SECONDS", "30")),

@@ -8,6 +8,25 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER-Postfach: täglicher automatischer Abruf mit Einspruchsfrist (ADR-011)
+- **Neu:** Unter Steuern & Berichte → „ELSTER-Postfach“ lässt sich je Gesellschaft ein täglicher automatischer Abruf
+  einschalten. Ab 2027 gilt ein elektronisch bereitgestellter Bescheid am vierten Tag nach der Bereitstellung als bekannt
+  gegeben, auch ohne Abruf (§ 122a Abs. 4 AO); der Abruf auf Knopfdruck reicht dafür nicht. Der Lauf nutzt denselben
+  Abruf wie der Knopf: Dokumente werden als Belege abgelegt, erst danach bestätigt OpenBuchhaltung den Empfang. Ein
+  gescheiterter Lauf bestätigt nichts, steht mit Grund auf der Seite und im Dashboard und wird nach drei Stunden
+  wiederholt.
+- **Neu:** Zu jedem Bescheid stehen Bekanntgabe und Ende der Einspruchsfrist, am Postfach-Eintrag und unter „Fristen“
+  mit verbleibenden Tagen und Verweis auf einen vorhandenen Einspruch. Gerechnet wird ab dem Bescheiddatum, das ELSTER
+  mitliefert, mit derselben Fristberechnung wie beim Einspruch. Die Angabe ist eine Orientierung ohne Gewähr.
+- **Neu:** Dokumente aus dem Postfach gelten als neu, bis sie jemand als gelesen markiert. Das Dashboard zählt sie; die
+  iOS-App bekommt nach dem automatischen Abruf die Push-Mitteilung `elster_postbox`.
+- **Neu:** REST `GET`/`POST /api/v1/companies/<id>/elster-postbox/auto-fetch` und `POST …/elster-postbox/seen`,
+  `notice_deadlines` in `GET /api/v1/tax-deadlines`, `deadline` je Bescheid in `GET …/elster-postbox`; MCP
+  `get_elster_postbox_auto_fetch`, `set_elster_postbox_auto_fetch`, `mark_elster_postbox_seen`.
+- **Betrieb:** Migration 0089. Neuer Compose-Dienst `elster-postbox` im Overlay `docker-compose.eric.yml`
+  (`flask elster-postbox-fetch --loop`), neue Variable `ELSTER_POSTBOX_FETCH_TIME` (Standard 07:00). Der Abruf läuft im
+  Namen des Benutzers, der ihn einschaltet, und braucht dessen bestätigte ELSTER-Hinweise.
+
 ### Steuerkonto: Ablehnung der Zertifikatsdatei erklärt (ADR-011)
 - **Behoben:** Lehnt ELSTER den Abruf des Steuerkontos mit Code 130025001 ab, riet OpenBuchhaltung zu einem späteren
   Versuch. Jetzt steht dort der Grund: ELSTER lässt die Zertifikatsdatei eines Organisationskontos für diese Abfrage im

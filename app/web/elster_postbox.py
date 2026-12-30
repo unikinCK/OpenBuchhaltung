@@ -18,7 +18,14 @@ from app.services.elster_postbox import (
     confirm_postbox,
     fetch_postbox,
     list_postbox_items,
+    mark_postbox_items_seen,
 )
+from app.services.elster_postbox_auto import (
+    auto_fetch_status,
+    disable_postbox_auto_fetch,
+    enable_postbox_auto_fetch,
+)
+from app.services.elster_postbox_deadlines import notice_deadlines
 from app.services.elster_postbox_xml import DOCUMENT_TYPES
 from app.services.tax_office_messages import OBJECTABLE_NOTICES
 from app.web.blueprint import main_bp
@@ -66,6 +73,18 @@ def elster_postbox_page():
             readiness=elster_readiness(current_app.config, certificate),
             notice_missing=eric_notice_missing(session, changed_by(), current_app.config),
             can_write=user is None or user["role"] in WRITE_ROLES,
+            auto_fetch=(
+                auto_fetch_status(session, company_id, current_app.config) if company_id else None
+            ),
+            deadlines=(
+                {
+                    entry.item_id: entry
+                    for entry in notice_deadlines(session, company_id, items=items)
+                }
+                if company_id
+                else {}
+            ),
+            unseen=sum(item.seen_at is None for item in items),
             stored=[item for item in items if item.status == "stored"],
             review=[item for item in items if item.status == "review"],
             messages=[item for item in items if item.status == "message"],
@@ -131,3 +150,54 @@ def elster_postbox_fetch_action():
         except ElsterError as exc:
             flash(f"Abruf nicht möglich: {exc}", "error")
     return page
+
+
+@main_bp.post("/elster-postfach/automatik")
+def elster_postbox_auto_fetch_action():
+    """Schaltet den täglichen automatischen Abruf der Gesellschaft ein oder aus."""
+    company_id = request.form.get("company_id", type=int)
+    page = redirect(
+        url_for("main.elster_postbox_page", company_id=company_id, _anchor="automatik")
+    )
+    with get_session_factory()() as session:
+        require_company_access(session, company_id)
+        try:
+            if request.form.get("action") == "disable":
+                disable_postbox_auto_fetch(
+                    session=session, company_id=company_id, changed_by=changed_by()
+                )
+                flash("Der automatische Abruf ist ausgeschaltet.", "success")
+            else:
+                enable_postbox_auto_fetch(
+                    session=session,
+                    company_id=company_id,
+                    user_id=(current_user() or {}).get("id"),
+                    changed_by=changed_by(),
+                    config=current_app.config,
+                )
+                flash(
+                    "Der automatische Abruf ist eingeschaltet. Er läuft täglich in Ihrem Namen.",
+                    "success",
+                )
+        except ElsterNoticeRequiredError as exc:
+            flash(str(exc), "warning")
+            return redirect(url_for("main.elster_notices_page", company_id=company_id))
+        except ElsterError as exc:
+            flash(f"Einschalten nicht möglich: {exc}", "error")
+    return page
+
+
+@main_bp.post("/elster-postfach/gelesen")
+def elster_postbox_seen_action():
+    """Markiert einzelne oder alle neuen Dokumente als gelesen."""
+    company_id = request.form.get("company_id", type=int)
+    with get_session_factory()() as session:
+        require_company_access(session, company_id)
+        count = mark_postbox_items_seen(
+            session=session,
+            company_id=company_id,
+            changed_by=changed_by(),
+            item_ids=request.form.getlist("item_id", type=int),
+        )
+    flash(f"{count} Dokument(e) als gelesen markiert.", "success")
+    return redirect(url_for("main.elster_postbox_page", company_id=company_id))

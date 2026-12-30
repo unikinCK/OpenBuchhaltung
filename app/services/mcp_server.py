@@ -3064,7 +3064,11 @@ TOOLS: list[ToolSpec] = [
             "(Wochenenden, bundesweite Feiertage und Dauerfristverlängerung berücksichtigt), "
             "verbleibende Tage (negativ = überfällig), Zahllast und Stand (laeuft, offen, "
             "festgehalten, uebermittelt). Eine ZM steht nur darin, wenn es etwas zu melden gibt. "
-            "notes nennt Annahmen. Zeiträume ändert update_company_master_data."
+            "notes nennt Annahmen. Zeiträume ändert update_company_master_data. "
+            "notice_deadlines nennt die Einspruchsfristen der Bescheide aus dem ELSTER-Postfach: "
+            "Bereitstellung, Bekanntgabe am vierten Tag danach (§ 122a Abs. 4 AO), Fristende, "
+            "verbleibende Tage und Stand (laeuft, einspruch_entwurf, einspruch_uebermittelt, "
+            "abgelaufen) mit objection_id des vorhandenen Einspruchs. Orientierung ohne Gewähr."
         ),
         input_schema={
             "type": "object",
@@ -7694,7 +7698,11 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Listet die aus dem ELSTER-Postfach bekannten Dokumente einer Gesellschaft, ohne "
             "ELSTER abzufragen: stored (als Beleg abgelegt, document_ids), review (Steuernummer "
-            "unklar, wartet auf Übernahme), message (Nachricht ohne Datei)."
+            "unklar, wartet auf Übernahme), message (Nachricht ohne Datei). Bescheide tragen "
+            "deadline: Tag der Bereitstellung, Bekanntgabe (vierter Tag danach, § 122a Abs. 4 AO), "
+            "Ende der Einspruchsfrist, verbleibende Tage und ein vorhandener Einspruch "
+            "(objection_id). seen=false heißt neu; unseen zählt sie. auto_fetch zeigt den "
+            "täglichen automatischen Abruf mit dem letzten Lauf."
         ),
         input_schema=_company_id_schema(),
         http_method="GET",
@@ -7730,6 +7738,66 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/companies/{company_id}/elster-postbox/fetch",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="get_elster_postbox_auto_fetch",
+        description=(
+            "Zeigt den täglichen automatischen Abruf des ELSTER-Postfachs einer Gesellschaft: "
+            "enabled, in wessen Namen er läuft (user), Uhrzeit, last_run mit status (ok, error) "
+            "und message, last_success_at und die letzten Läufe (runs). stale=true: "
+            "eingeschaltet, aber seit über einem Tag kein Lauf; dann läuft der Dienst nicht."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="GET",
+        path="/companies/{company_id}/elster-postbox/auto-fetch",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="set_elster_postbox_auto_fetch",
+        description=(
+            "Schaltet den täglichen automatischen Abruf des ELSTER-Postfachs ein oder aus. "
+            "Eingeschaltet holt OpenBuchhaltung neue Bescheide jeden Tag ab, legt sie als Belege "
+            "ab und bestätigt danach den Empfang; so fällt ein Bescheid auf, bevor die "
+            "Einspruchsfrist läuft. Der Abruf läuft im Namen des aufrufenden Benutzers und "
+            "braucht dessen bestätigte ELSTER-Hinweise, ERiC, ein gültiges Zertifikat und die "
+            "Steuernummer der Gesellschaft."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "enabled": {"type": "boolean", "description": "true einschalten, false aus."},
+            },
+            "required": ["company_id", "enabled"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/companies/{company_id}/elster-postbox/auto-fetch",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="mark_elster_postbox_seen",
+        description=(
+            "Markiert Dokumente aus dem ELSTER-Postfach als gelesen; danach meldet das Dashboard "
+            "sie nicht mehr als neu. Ohne item_ids alle neuen. Die Einspruchsfrist bleibt in "
+            "list_tax_deadlines sichtbar."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "item_ids": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "IDs aus list_elster_postbox; ohne Angabe alle neuen.",
+                },
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/companies/{company_id}/elster-postbox/seen",
         arg_location="json",
     ),
     ToolSpec(

@@ -23,9 +23,33 @@
   </div>
 {% endmacro %}
 
+{% macro notice_table(rows) %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Fristende</th><th>Bescheid</th><th>Bereitgestellt</th><th>Bekannt gegeben</th><th>Stand</th></tr>
+      </thead>
+      <tbody>
+        {% for item in rows %}
+          <tr>
+            <td style="white-space:nowrap;">{{ item.ends_on | datum }}{% if item.running %}<br /><span class="small {{ 'negative' if item.days_left <= 7 else 'muted' }}">{% if item.days_left == 0 %}endet heute{% elif item.days_left == 1 %}noch 1 Tag{% else %}noch {{ item.days_left }} Tage{% endif %}</span>{% endif %}</td>
+            <td><a href="{{ url_for('main.elster_postbox_page', company_id=selected_company_id) }}">{{ item.title }}</a>{% if item.item_status == "review" %}<br /><span class="muted small">Zuordnung zur Gesellschaft noch offen</span>{% endif %}</td>
+            <td style="white-space:nowrap;">{{ item.provided_on | datum }}{% if item.provided_on_estimated %}<br /><span class="muted small">geschätzt</span>{% endif %}</td>
+            <td style="white-space:nowrap;">{{ item.notified_on | datum }}</td>
+            <td>{{ notice_status_labels[item.status] }}
+              {% if item.objection_id %}<br /><a class="small" href="{{ url_for('main.tax_office_message_page', message_id=item.objection_id) }}">Einspruch öffnen</a>
+              {% elif item.running and item.objection_possible and item.document_id and can_write %}<br /><a class="small" href="{{ url_for('main.new_tax_office_message_page', company_id=selected_company_id, kind='einspruch', document_id=item.document_id) }}">Einspruch vorbereiten</a>
+              {% elif item.running and not item.objection_possible %}<br /><span class="muted small">Rechtsbehelf laut Belehrung im Bescheid</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
 {% block content %}
   <h1 class="page-title">Fristen</h1>
-  <p class="page-subtitle">Laufende Steueranmeldungen. Jahreserklärungen sind nicht enthalten.</p>
+  <p class="page-subtitle">Laufende Steueranmeldungen und Einspruchsfristen der Bescheide aus dem ELSTER-Postfach. Jahreserklärungen sind nicht enthalten.</p>
 
   <section class="card">
     <h2>Offen</h2>
@@ -43,6 +67,24 @@
       <p><a href="{{ url_for('main.company_master_data_page', company_id=selected_company_id) }}#anmeldungen">Zeiträume in den Firmendaten ändern</a></p>
     {% endif %}
   </section>
+
+  {% if company %}
+    <section class="card" id="einspruchsfristen">
+      <h2>Einspruchsfristen</h2>
+      {% if notices_running %}
+        {{ notice_table(notices_running) }}
+      {% else %}
+        <p class="muted">Keine laufende Einspruchsfrist.</p>
+      {% endif %}
+      {% if notices_done %}
+        <details>
+          <summary>Abgelaufen oder Einspruch eingelegt ({{ notices_done | length }})</summary>
+          {{ notice_table(notices_done) }}
+        </details>
+      {% endif %}
+      <p class="muted small">{{ notice_note }} Grundlage sind die Bescheide, die OpenBuchhaltung aus dem <a href="{{ url_for('main.elster_postbox_page', company_id=selected_company_id) }}">ELSTER-Postfach</a> kennt; dort lässt sich der tägliche automatische Abruf einschalten.</p>
+    </section>
+  {% endif %}
 
   {% if filed %}
     <section class="card">

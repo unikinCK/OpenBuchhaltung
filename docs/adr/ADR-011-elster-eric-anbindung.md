@@ -179,6 +179,31 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
      er sich wiederherstellen.
    - **Frist:** Die Einspruchsfrist folgt §§ 108, 122, 122a, 355 AO mit bundesweiten Feiertagen. Sie ist eine
      Orientierung und sperrt das Senden nicht.
+20. **Täglicher automatischer Abruf des Postfachs mit Fristanzeige** (Migration 0089). Ab 2027 ist der elektronische
+   Bescheid der Regelfall; er gilt am vierten Tag nach der Bereitstellung als bekannt gegeben, auch ohne Abruf
+   (§ 122a Abs. 4 AO). Ein Abruf nur auf Knopfdruck reicht deshalb nicht.
+   - **Schalter je Gesellschaft** (`elster_postbox_auto_fetch`). Der Lauf hat keinen Benutzer am Bildschirm. Er läuft
+     im Namen dessen, der ihn eingeschaltet hat, und stützt sich auf dessen Bestätigung der Pflichthinweise (Punkt 9);
+     ohne aktiven Benutzer mit Bestätigung läuft er nicht. Beim Einschalten wird geprüft, was der Lauf braucht.
+   - **Ein eigener Prozess** (`flask elster-postbox-fetch --loop`, Compose-Dienst `elster-postbox`) nach dem Vorbild
+     des Bankabrufs: einmal täglich ab `ELSTER_POSTBOX_FETCH_TIME`, verpasste Läufe werden nachgeholt, ein gescheiterter
+     nach drei Stunden wiederholt. Der Dienst steht im Overlay `docker-compose.eric.yml`, weil nur dort ERiC
+     eingebunden ist.
+   - **Derselbe Abruf wie der Knopf** (`fetch_postbox`, Punkt 11): ablegen, committen, dann bestätigen. Ein Lauf, der
+     vorher scheitert, bestätigt nichts. Jeder Lauf steht mit Ergebnis in `elster_postbox_run`; unvollständig
+     (Dokument nicht abgelegt, Empfang nicht bestätigt) zählt als Fehler. Oberfläche und Dashboard zeigen den letzten
+     Fehler und warnen, wenn trotz Schalter seit über einem Tag kein Lauf stattfand. Im Audit-Protokoll stehen
+     Ein- und Ausschalten und wie bisher jedes abgelegte Dokument, nicht die täglichen Läufe.
+   - **Frist aus dem Bescheiddatum.** Die Postfach-Antwort hat kein Feld für die Bereitstellung. `bescheiddatum` ist
+     laut Schnittstellenbeschreibung das Versanddatum; vorher ist der Bescheid nicht abrufbar (Status `EINGESTELLT`).
+     Es gilt deshalb als Tag der Bereitstellung. Fehlt es, steht am Eintrag das Erstelldatum, das nie nach der
+     Bereitstellung liegt; die Frist endet dann eher zu früh als zu spät. Ohne jedes Datum zählt der Tag des ersten
+     Abrufs, als Schätzung gekennzeichnet. `app.services.elster_postbox_deadlines` rechnet Bekanntgabe und Fristende
+     mit der Funktion des Einspruchs (Punkt 19) und nur für Verwaltungsakte, nicht für Mitteilungen. Gespeichert wird
+     die Frist nicht.
+   - **Neu bis gelesen.** Ein Dokument gilt als neu, bis es jemand als gelesen markiert (`seen_at`); das Dashboard
+     zählt diese Dokumente, der automatische Lauf löst die Push-Mitteilung `elster_postbox` aus. Die Frist bleibt
+     davon unberührt in der Fristenübersicht.
 
 ## Konsequenzen
 - Positiv: Der Datensatz ist gegen das echte ERiC geprüft – lokal mit der macOS-Bibliothek, im Preflight mit der
@@ -210,7 +235,6 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - Berichtigte Voranmeldung (Kennzahl 10).
-  - Automatischer Abruf des ELSTER-Postfachs und Erinnerung an offene Empfangsbestätigungen.
   - Zusammenfassende Meldung: berichtigte Meldung (Umfang der Zeilen klären), Anzeige und Widerruf der monatlichen
     Abgabe, Zweimonatsmeldung.
   - Lohnsteuer-Anmeldung: nicht berechnete Kennzahlen (ADR-013), Verrechnungswunsch, Widerruf des Lastschriftmandats
@@ -232,6 +256,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
     - Eine Vorgabe zur Aufbewahrung abgerufener Daten fand sich in Handbuch und Lizenz nicht. Löschen lassen sich
       einzelne Abrufe bisher nicht.
     - Sollstellungen zu Körperschaft- und Gewerbesteuer werden nicht mit den Erklärungen verglichen.
+  - Postfach: Fristen der Bescheide in den Berichten der Agenten, Erinnerung per Push kurz vor Fristende, Rücknahme
+    eines Einspruchs in der Fristanzeige.
   - Nachrichten: Stundung ohne Verrechnung (Fragebogen), Einspruch ergänzen oder einschränken (`EinspruchNachtrag`),
     Landesfeiertage in der Fristberechnung. Stundungsanträge nimmt ELSTER im Echtbetrieb laut Unterlagen ab 01.06.2026
     zunächst nur für Niedersachsen an.

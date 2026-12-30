@@ -56,9 +56,16 @@ from app.services.elster_postbox import (
     confirm_postbox,
     fetch_postbox,
     list_postbox_items,
+    mark_postbox_items_seen,
     serialize_postbox_item,
     serialize_postbox_result,
 )
+from app.services.elster_postbox_auto import (
+    auto_fetch_status,
+    disable_postbox_auto_fetch,
+    enable_postbox_auto_fetch,
+)
+from app.services.elster_postbox_deadlines import notice_deadlines
 from app.services.elster_tax_account import fetch_tax_account, serialize_tax_account
 from app.services.vat_returns import VAT_RETURN_KIND_ANNUAL, vat_return_kind_from_label
 from domain.models import (
@@ -657,9 +664,79 @@ def list_elster_postbox_via_api(company_id: int):
         if api_scoped_company(session, company_id) is None:
             return jsonify({"error": "Company not found."}), 404
         items = list_postbox_items(session, company_id=company_id)
+        deadlines = {
+            entry.item_id: entry.as_dict()
+            for entry in notice_deadlines(session, company_id, items=items)
+        }
         return jsonify(
-            {"company_id": company_id, "items": [serialize_postbox_item(item) for item in items]}
+            {
+                "company_id": company_id,
+                "items": [serialize_postbox_item(item, deadlines.get(item.id)) for item in items],
+                "unseen": sum(item.seen_at is None for item in items),
+                "auto_fetch": auto_fetch_status(session, company_id, current_app.config),
+            }
         )
+
+
+@api_bp.get("/companies/<int:company_id>/elster-postbox/auto-fetch")
+def get_elster_postbox_auto_fetch_via_api(company_id: int):
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        return jsonify(auto_fetch_status(session, company_id, current_app.config))
+
+
+@api_bp.post("/companies/<int:company_id>/elster-postbox/auto-fetch")
+def set_elster_postbox_auto_fetch_via_api(company_id: int):
+    """Täglichen automatischen Abruf ein- oder ausschalten (``enabled``)."""
+    if not api_can_write():
+        return forbidden()
+    enabled = (request.get_json(silent=True) or {}).get("enabled")
+    if not isinstance(enabled, bool):
+        return jsonify({"error": "enabled must be a boolean."}), 400
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        try:
+            if enabled:
+                enable_postbox_auto_fetch(
+                    session=session,
+                    company_id=company_id,
+                    user_id=(current_api_user() or {}).get("id"),
+                    changed_by=_api_changed_by(),
+                    config=current_app.config,
+                )
+            else:
+                disable_postbox_auto_fetch(
+                    session=session, company_id=company_id, changed_by=_api_changed_by()
+                )
+        except ElsterError as exc:
+            return jsonify({"error": str(exc)}), 422
+        return jsonify(auto_fetch_status(session, company_id, current_app.config))
+
+
+@api_bp.post("/companies/<int:company_id>/elster-postbox/seen")
+def mark_elster_postbox_seen_via_api(company_id: int):
+    """Dokumente als gelesen markieren (``item_ids``; ohne Angabe alle neuen)."""
+    if not api_can_write():
+        return forbidden()
+    item_ids = (request.get_json(silent=True) or {}).get("item_ids")
+    if item_ids is not None and (
+        not isinstance(item_ids, list)
+        or not item_ids
+        or not all(type(item) is int for item in item_ids)
+    ):
+        return jsonify({"error": "item_ids must be a non-empty list of integers."}), 400
+    with get_session_factory()() as session:
+        if api_scoped_company(session, company_id) is None:
+            return jsonify({"error": "Company not found."}), 404
+        marked = mark_postbox_items_seen(
+            session=session,
+            company_id=company_id,
+            changed_by=_api_changed_by(),
+            item_ids=item_ids,
+        )
+        return jsonify({"company_id": company_id, "marked": marked})
 
 
 @api_bp.post("/companies/<int:company_id>/elster-postbox/fetch")

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from flask import jsonify, request
+from flask import current_app, jsonify, request
 
 from app.api.blueprint import api_bp
 from app.api.helpers import DateArgError, api_scoped_company, date_arg, get_session_factory
+from app.services.elster import elster_readiness
+from app.services.elster_postbox_deadlines import NOTE as NOTICE_NOTE
+from app.services.elster_postbox_deadlines import recent_notice_deadlines
 from app.services.liquidity import DEFAULT_WEEKS, LiquidityError, liquidity_forecast
 from app.services.tax_deadlines import serialize_tax_deadlines, tax_deadlines
 
@@ -31,7 +34,19 @@ def list_tax_deadlines_via_api():
         company, as_of, error = _company_and_date(session)
         if error:
             return error
-        return jsonify(serialize_tax_deadlines(tax_deadlines(session, company, as_of=as_of)))
+        result = serialize_tax_deadlines(tax_deadlines(session, company, as_of=as_of))
+        # Einspruchsfristen der Bescheide aus dem ELSTER-Postfach (§ 122a Abs. 4 AO).
+        result["notice_deadlines"] = [
+            entry.as_dict()
+            for entry in recent_notice_deadlines(
+                session,
+                company.id,
+                as_of=as_of,
+                environment=str(elster_readiness(current_app.config)["environment"]),
+            )
+        ]
+        result["notes"] = [*result["notes"], NOTICE_NOTE]
+        return jsonify(result)
 
 
 @api_bp.get("/liquidity-forecast")

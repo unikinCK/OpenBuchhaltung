@@ -448,6 +448,53 @@ def register_cli_commands(app: Flask) -> None:
                 logging.getLogger(__name__).exception("Automatischer Bankabruf fehlgeschlagen")
             time.sleep(CHECK_INTERVAL_SECONDS)
 
+    @app.cli.command("elster-postbox-fetch")
+    @click.option(
+        "--loop",
+        is_flag=True,
+        help="Dauerbetrieb: täglich ab ELSTER_POSTBOX_FETCH_TIME, verpasste Läufe werden "
+        "nachgeholt.",
+    )
+    @click.option("--company-id", type=int, default=None, help="Nur diese Gesellschaft.")
+    def elster_postbox_fetch(loop: bool, company_id: int | None):
+        """Ruft das ELSTER-Postfach aller Gesellschaften mit eingeschaltetem Abruf ab."""
+        import time
+
+        from app.services.elster_postbox_auto import (
+            CHECK_INTERVAL_SECONDS,
+            PostboxAutoFetchError,
+            due_now,
+            fetch_time,
+            run_postbox_auto_fetches,
+        )
+
+        try:
+            start = fetch_time(app.config)
+        except PostboxAutoFetchError as exc:
+            raise click.ClickException(str(exc)) from exc
+        session_factory = app.extensions["db_session_factory"]
+
+        def run(only_due: bool) -> None:
+            runs = run_postbox_auto_fetches(
+                session_factory, config=app.config, company_id=company_id, only_due=only_due
+            )
+            for item in runs:
+                click.echo(
+                    f"Gesellschaft {item['company_id']}: {item['status']} – {item['message']}"
+                )
+
+        if not loop:
+            run(only_due=False)
+            return
+        click.echo(f"Automatischer ELSTER-Postfachabruf: täglich ab {start:%H:%M} (Europe/Berlin).")
+        while True:
+            try:
+                if due_now(app.config):
+                    run(only_due=True)
+            except Exception:  # Dauerbetrieb: Fehler protokollieren, weiterlaufen
+                logging.getLogger(__name__).exception("Automatischer ELSTER-Abruf fehlgeschlagen")
+            time.sleep(CHECK_INTERVAL_SECONDS)
+
     @app.cli.command("agents")
     @click.option("--loop", is_flag=True, help="Dauerbetrieb: prüft jede Minute auf Termine.")
     def agents(loop: bool):

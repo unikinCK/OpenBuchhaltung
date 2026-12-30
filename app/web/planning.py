@@ -1,9 +1,14 @@
-"""Seiten „Fristen“ (Steueranmeldungen) und „Liquidität“ (Vorschau je Woche)."""
+"""Seiten „Fristen“ (Steueranmeldungen, Einspruchsfristen) und „Liquidität“ (Vorschau je Woche)."""
 
 from __future__ import annotations
 
-from flask import render_template, request
+from flask import current_app, render_template, request
 
+from app.auth import WRITE_ROLES, current_user
+from app.services.elster import elster_readiness
+from app.services.elster_postbox_deadlines import NOTE as NOTICE_NOTE
+from app.services.elster_postbox_deadlines import STATUS_LABELS as NOTICE_STATUS_LABELS
+from app.services.elster_postbox_deadlines import recent_notice_deadlines
 from app.services.liquidity import DEFAULT_WEEKS, MAX_WEEKS, liquidity_forecast
 from app.services.tax_deadlines import (
     KIND_VAT,
@@ -31,6 +36,16 @@ def tax_deadlines_page():
         company = session.get(Company, company_id) if company_id else None
         result = tax_deadlines(session, company) if company else None
         deadlines = result["deadlines"] if result else []
+        user = current_user()
+        notices = (
+            recent_notice_deadlines(
+                session,
+                company.id,
+                environment=str(elster_readiness(current_app.config)["environment"]),
+            )
+            if company
+            else []
+        )
         return render_template(
             "fristen.html",
             companies=companies,
@@ -39,6 +54,11 @@ def tax_deadlines_page():
             pending=[item for item in deadlines if item.status != STATUS_FILED],
             filed=[item for item in reversed(deadlines) if item.status == STATUS_FILED],
             notes=result["notes"] if result else [],
+            notices_running=[item for item in notices if item.running],
+            notices_done=[item for item in reversed(notices) if not item.running],
+            notice_note=NOTICE_NOTE,
+            notice_status_labels=NOTICE_STATUS_LABELS,
+            can_write=user is None or user["role"] in WRITE_ROLES,
             status_labels=STATUS_LABELS,
             pages=_PAGES,
         )

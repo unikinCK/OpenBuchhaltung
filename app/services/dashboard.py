@@ -13,6 +13,8 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.services.account_chart_check import detect_company_chart
+from app.services.elster_postbox import unseen_postbox_count
+from app.services.elster_postbox_auto import auto_fetch_failing
 from app.services.journal_entries import SOURCE_CARRYFORWARD
 from app.services.journal_templates import due_templates
 from app.services.reports import (
@@ -85,6 +87,10 @@ def open_task_counts(session: Session, company_id: int) -> dict[str, int]:
             ),
         ),
         "due_templates": len(due_templates(session=session, company_id=company_id)),
+        # Dokumente aus dem ELSTER-Postfach, die noch niemand als gelesen markiert hat.
+        "elster_new_documents": unseen_postbox_count(session, company_id),
+        # 1: Der tägliche Abruf des ELSTER-Postfachs ist eingeschaltet, läuft aber nicht.
+        "elster_auto_fetch_failing": int(auto_fetch_failing(session, company_id)),
     }
 
 
