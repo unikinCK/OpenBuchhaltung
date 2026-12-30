@@ -3053,6 +3053,62 @@ TOOLS: list[ToolSpec] = [
         arg_location="query",
     ),
     ToolSpec(
+        name="list_tax_deadlines",
+        description=(
+            "Fristen der laufenden Steueranmeldungen (UStVA, ZM, Lohnsteuer-Anmeldung) der "
+            "letzten zwölf Monate und des laufenden Zeitraums, vom Programm gerechnet: Frist "
+            "(Wochenenden, bundesweite Feiertage und Dauerfristverlängerung berücksichtigt), "
+            "verbleibende Tage (negativ = überfällig), Zahllast und Stand (laeuft, offen, "
+            "festgehalten, uebermittelt). Eine ZM steht nur darin, wenn es etwas zu melden gibt. "
+            "notes nennt Annahmen. Zeiträume ändert update_company_master_data."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "as_of": {
+                    "type": "string",
+                    "description": "Stichtag (JJJJ-MM-TT), optional; Standard heute.",
+                },
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/tax-deadlines",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_liquidity_forecast",
+        description=(
+            "Liquiditätsvorschau je Woche, vom Programm gerechnet: Kontostand heute (Buchsaldo "
+            "und noch nicht gebuchte Umsätze, ohne Doppelzählung), Ein- und Auszahlungen aus "
+            "offenen Posten, Löhnen samt Abgaben, Umsatzsteuer und monatlich wiederkehrenden "
+            "Zahlungen, Endstand je Woche und niedrigster Stand. basis: gebucht oder geschaetzt. "
+            "uncertain sind unsichere Eingänge und unscheduled_payables Lieferantenschulden ohne "
+            "Fälligkeit, beide nicht eingerechnet; notes nennt Annahmen und Lücken."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "weeks": {
+                    "type": "integer",
+                    "description": "Zahl der Wochen, 1 bis 26 (Standard 8).",
+                },
+                "as_of": {
+                    "type": "string",
+                    "description": "Stichtag (JJJJ-MM-TT), optional; Standard heute.",
+                },
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/liquidity-forecast",
+        arg_location="query",
+    ),
+    ToolSpec(
         name="get_dashboard",
         description=(
             "Kompakte Übersicht einer Gesellschaft: offene Aufgaben (unverbuchte "
@@ -4598,6 +4654,20 @@ TOOLS: list[ToolSpec] = [
                 },
                 "invoice_prefix": {"type": "string"},
                 "is_small_business": {"type": "boolean"},
+                "vat_filing_period": {
+                    "type": ["string", "null"],
+                    "enum": ["monthly", "quarterly", "yearly", None],
+                    "description": "Voranmeldungszeitraum; yearly = nur Jahreserklärung.",
+                },
+                "vat_deadline_extension": {
+                    "type": "boolean",
+                    "description": "Dauerfristverlängerung für die Umsatzsteuer-Voranmeldung.",
+                },
+                "wage_tax_filing_period": {
+                    "type": ["string", "null"],
+                    "enum": ["monthly", "quarterly", "yearly", None],
+                    "description": "Zeitraum der Lohnsteuer-Anmeldung.",
+                },
             },
             "required": ["company_id"],
             "additionalProperties": False,

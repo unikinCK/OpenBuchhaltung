@@ -44,6 +44,7 @@ from app.api import (  # noqa: F401
     payment_runs,
     payroll,
     periods,
+    planning,
     push,
     receipt_matching,
     receipt_ocr,

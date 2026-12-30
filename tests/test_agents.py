@@ -33,8 +33,15 @@ from domain.models import (
 )
 
 
+class Plain(str):
+    """Antwort als Text, ohne den Bericht über das Werkzeug abzugeben."""
+
+
 class FakeModel:
-    """Spielt vorgegebene Antworten ab: Text oder Liste von ``(werkzeug, argumente)``."""
+    """Spielt vorgegebene Antworten ab: Bericht als Text oder Liste von ``(werkzeug, argumente)``.
+
+    Ein Text geht als Bericht über ``submit_report``; ``Plain`` und Leeres als reine Textantwort.
+    """
 
     def __init__(self, *steps):
         self.steps = list(steps)
@@ -47,6 +54,8 @@ class FakeModel:
             raise step
         if callable(step):
             step = step()
+        if isinstance(step, str) and step.strip() and not isinstance(step, Plain):
+            step = [("submit_report", {"summary": step})]
         if isinstance(step, str):
             content = [{"type": "output_text", "text": step}]
             return {"output": [{"type": "message", "role": "assistant", "content": content}]}
@@ -194,6 +203,7 @@ def test_templates_name_only_tools_the_agent_can_see(app, template):
         toolbox = service.AgentToolbox(
             session_factory=app.extensions["db_session_factory"],
             company_id=1,
+            agent_id=0,
             tool_groups=template.tool_groups,
             allow_proposals=template.allow_proposals,
             read_user={"id": None, "username": "x", "role": "Pruefer", "tenant_id": 1},
@@ -237,6 +247,7 @@ def test_run_reads_collects_proposals_and_changes_nothing(app):
     ]
     assert "Telefon AG" in result["steps"][0]["result_text"]
     assert "NICHT ausgeführt" in model.tool_outputs()[1]
+    assert not model.steps  # nach dem Bericht wird nicht weitergefragt
 
     (proposal,) = result["proposals"]
     assert proposal["status"] == "open"
@@ -341,13 +352,61 @@ def test_duplicate_proposals_are_noted_once(app):
     assert len(result["proposals"]) == 1
 
 
+def test_empty_reply_is_asked_again_and_steps_survive_a_failure(app):
+    model = FakeModel([("list_accounts", {"company_id": 1})], "", "Bericht.")
+    result = run(app, model)
+    assert result["status"] == "done" and result["report"] == "Bericht."
+    assert "war leer" in model.payloads[-1]["input"][-1]["content"][0]["text"]
+
+    failed = run(app, FakeModel([("list_accounts", {"company_id": 1})], "", " ", ""))
+    assert failed["status"] == "failed" and "keine Antwort" in failed["error"]
+    assert [step["name"] for step in failed["steps"]] == ["list_accounts"]
+
+
+def test_proposals_only_written_in_the_report_are_requested_once(app):
+    report = "Vorschlag: Umsatz auf 4920 buchen."
+    model = FakeModel(report, [booking()], "Ein Vorschlag eingereicht.")
+    result = run(app, model)
+    assert len(result["proposals"]) == 1
+    assert result["report"] == "Ein Vorschlag eingereicht."
+    assert "nicht eingereicht" in model.payloads[1]["input"][-1]["output"]
+    # Höchstens eine Rückfrage, auch wenn der Bericht gleich bleibt.
+    assert run(app, FakeModel(report, report))["report"] == report
+
+
+def test_report_without_open_proposals_is_not_questioned(app):
+    assert run(app, FakeModel("Nichts zu tun."))["status"] == "done"
+    assert run(app, FakeModel([booking()], "Ein Vorschlag."))["status"] == "done"
+    # Nur-Bericht-Agenten dürfen von Vorschlägen sprechen.
+    assert run(app, FakeModel("Mein Vorschlag: sparen."), agent="ideen")["status"] == "done"
+
+
+def test_prompt_names_the_last_closed_month(app):
+    model = FakeModel("Nichts zu tun.")
+    now = datetime(2027, 1, 1, 12, tzinfo=timezone.utc)
+    with patch.object(service, "_now", return_value=now):
+        run(app, model)
+    system = model.payloads[0]["input"][0]["content"][0]["text"]
+    assert "2027-01-01 (Freitag). Letzter abgeschlossener Monat: 2026-12." in system
+
+
 def test_output_budget_ends_reading(app, monkeypatch):
     monkeypatch.setattr(service, "TOOL_OUTPUT_BUDGET_CHARS", 10)
     model = FakeModel(
         [("list_accounts", {"company_id": 1})], [("list_accounts", {"company_id": 1})], "Ende."
     )
     run(app, model)
-    assert "schreibe jetzt den Bericht" in model.tool_outputs()[1]
+    assert "gib jetzt den Bericht" in model.tool_outputs()[1]
+
+
+def test_call_limit_still_leaves_room_for_the_report(app):
+    app.config["AGENT_MAX_TOOL_CALLS"] = 1
+    call = ("list_accounts", {})  # die einzige mögliche Gesellschaft wird ergänzt
+    model = FakeModel([call, call], "Ende.")
+    result = run(app, model)
+    first, second = model.tool_outputs()
+    assert "4920" in first and "Grenze dieses Laufs" in second
+    assert result["report"] == "Ende."
 
 
 def test_global_admin_run_reads_only_the_companys_tenant(app):

@@ -906,6 +906,8 @@ Danach:
 ## Phase 12 – Agenten (Stand 2026-12-29)
 - [x] **Agenten mit Freigabe (ADR-017):** acht vordefinierte und eigene Agenten, Bericht und Vorschläge, Zeitplan über den
       Compose-Dienst `agents`; UI/API/MCP *(2026-12-29, Migration 0086)*.
+- [x] **Geprüfte Fakten:** Berichte mit Verweisen, Prüfung der Vorschläge, Fristen und Liquidität vom Programm gerechnet
+      *(2026-12-30, Migration 0088)*.
 - [ ] Push-Nachricht nach einem geplanten Lauf.
 
 ## 8. Priorisierte Backlog-Tasks (sofort umsetzbar)

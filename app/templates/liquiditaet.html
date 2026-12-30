@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Liquidität – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <h1 class="page-title">Liquidität</h1>
+  {% if not forecast %}
+    <section class="card"><p class="muted">Bitte zuerst eine Gesellschaft anlegen.</p></section>
+  {% else %}
+    {% set currency = '€' if forecast.currency_code == 'EUR' else forecast.currency_code %}
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-label">Kontostand heute</div>
+        <div class="stat-value{% if forecast.start_balance | float < 0 %} negative{% endif %}">{{ forecast.start_balance | betrag }} {{ currency }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Niedrigster Stand (Woche {{ forecast.lowest.week }})</div>
+        <div class="stat-value{% if forecast.lowest.balance | float < 0 %} negative{% endif %}">{{ forecast.lowest.balance | betrag }} {{ currency }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Am {{ forecast.date_to | datum }}</div>
+        <div class="stat-value{% if forecast.end_balance | float < 0 %} negative{% endif %}">{{ forecast.end_balance | betrag }} {{ currency }}</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>Verlauf</h2>
+      <form method="get" class="filter-row">
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <label for="weeks">Wochen</label>
+        <select id="weeks" name="weeks">
+          {% for value in [4, 8, 13, 26] %}<option value="{{ value }}"{% if value == weeks %} selected{% endif %}>{{ value }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="secondary btn-sm">Anzeigen</button>
+      </form>
+      <div class="table-scroll">
+        <table data-no-sort>
+          <thead>
+            <tr><th>Zeitraum</th><th>Zahlungen</th><th class="num">Ein</th><th class="num">Aus</th><th class="num">Endstand</th></tr>
+          </thead>
+          <tbody>
+            {% for week in forecast.weeks %}
+              <tr>
+                <td>{{ week.date_from | datum }} bis {{ week.date_to | datum }}</td>
+                <td>
+                  {% for flow in week.flows %}
+                    <div class="small">{{ flow.due_date | datum }} {{ flow.text }}: {{ flow.amount | betrag }} {{ currency }}{% if flow.basis == 'geschaetzt' %} <span class="muted">(geschätzt)</span>{% endif %}</div>
+                  {% else %}<span class="muted">–</span>{% endfor %}
+                </td>
+                <td class="num">{{ week.receipts | betrag }}</td>
+                <td class="num">{{ week.payments | betrag }}</td>
+                <td class="num"><strong{% if week.closing_balance | float < 0 %} class="negative"{% endif %}>{{ week.closing_balance | betrag }}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {% if forecast.uncertain %}
+      <section class="card">
+        <h2>Nicht eingerechnet</h2>
+        <p class="muted">Diese Eingänge sind unsicher. Kommen sie, steht mehr auf dem Konto.</p>
+        <ul>
+          {% for flow in forecast.uncertain %}<li>{{ flow.text }}, {{ flow.due_date | datum }}: {{ flow.amount | betrag }} {{ currency }}</li>{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>So wird gerechnet</h2>
+      <p>Buchsaldo {{ forecast.book_balance | betrag }} {{ currency }}
+        {%- if forecast.unbooked_transactions.count %} und {{ forecast.unbooked_transactions.count }} noch nicht gebuchte {{ 'Kontobewegung' if forecast.unbooked_transactions.count == 1 else 'Kontobewegungen' }} über {{ forecast.unbooked_transactions.total | betrag }} {{ currency }}{% endif %} ergeben den Kontostand heute.</p>
+      <ul class="muted small">
+        {% for note in forecast.notes %}<li>{{ note }}</li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

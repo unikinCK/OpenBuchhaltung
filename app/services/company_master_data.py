@@ -43,7 +43,11 @@ UPDATABLE_FIELDS = (
     "email",
     "invoice_prefix",
     "is_small_business",
+    "vat_filing_period",
+    "vat_deadline_extension",
+    "wage_tax_filing_period",
 )
+FILING_PERIODS = {"monthly": "monatlich", "quarterly": "vierteljährlich", "yearly": "jährlich"}
 
 _COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -76,6 +80,9 @@ def serialize_company_master_data(company: Company) -> dict[str, Any]:
         "bank_name": company.bank_name,
         "invoice_prefix": company.invoice_prefix,
         "is_small_business": company.is_small_business,
+        "vat_filing_period": company.vat_filing_period,
+        "vat_deadline_extension": company.vat_deadline_extension,
+        "wage_tax_filing_period": company.wage_tax_filing_period,
         # Nur lesend: geändert über set_company_bank_details.
         "iban": company.iban,
         "bic": company.bic,
@@ -143,6 +150,14 @@ def _invoice_prefix(value: Any) -> str:
     return value.strip()
 
 
+def _filing_period(value: Any, field: str) -> str | None:
+    if value in (None, ""):
+        return None
+    if value not in FILING_PERIODS:
+        raise CompanyMasterDataError(f"{field} muss monthly, quarterly oder yearly sein.")
+    return value
+
+
 def update_company_master_data(
     *, session: Session, company: Company, changed_by: str, **changes: Any
 ) -> bool:
@@ -170,10 +185,14 @@ def update_company_master_data(
         company.email = _email(changes["email"])
     if "invoice_prefix" in changes:
         company.invoice_prefix = _invoice_prefix(changes["invoice_prefix"])
-    if "is_small_business" in changes:
-        if not isinstance(changes["is_small_business"], bool):
-            raise CompanyMasterDataError("is_small_business muss true oder false sein.")
-        company.is_small_business = changes["is_small_business"]
+    for field in ("is_small_business", "vat_deadline_extension"):
+        if field in changes:
+            if not isinstance(changes[field], bool):
+                raise CompanyMasterDataError(f"{field} muss true oder false sein.")
+            setattr(company, field, changes[field])
+    for field in ("vat_filing_period", "wage_tax_filing_period"):
+        if field in changes:
+            setattr(company, field, _filing_period(changes[field], field))
 
     after = serialize_company_master_data(company)
     if before == after:
