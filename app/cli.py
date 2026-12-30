@@ -448,6 +448,27 @@ def register_cli_commands(app: Flask) -> None:
                 logging.getLogger(__name__).exception("Automatischer Bankabruf fehlgeschlagen")
             time.sleep(CHECK_INTERVAL_SECONDS)
 
+    @app.cli.command("agents")
+    @click.option("--loop", is_flag=True, help="Dauerbetrieb: prüft jede Minute auf Termine.")
+    def agents(loop: bool):
+        """Führt Agenten aus, deren geplanter Termin erreicht ist."""
+        import time
+
+        from app.services.agents import CHECK_INTERVAL_SECONDS, run_due_agents
+
+        session_factory = app.extensions["db_session_factory"]
+        if not loop:
+            for run_id, status in run_due_agents(session_factory):
+                click.echo(f"Lauf {run_id}: {status}")
+            return
+        click.echo("Agenten: geplante Läufe werden jede Minute geprüft.")
+        while True:
+            try:
+                run_due_agents(session_factory)
+            except Exception:  # Dauerbetrieb: Fehler protokollieren, weiterlaufen
+                logging.getLogger(__name__).exception("Geplante Agenten fehlgeschlagen")
+            time.sleep(CHECK_INTERVAL_SECONDS)
+
     @app.cli.command("seed-demo")
     def seed_demo():
         """Legt Demo-Mandant, SKR03-Konten, Steuercodes, Benutzer und Buchungen an (idempotent)."""

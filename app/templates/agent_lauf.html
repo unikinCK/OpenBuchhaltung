@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "_agenten.html" import run_badge with context %}
+
+{% block title %}{{ run.agent_name }}, Lauf {{ run.id }} – OpenBuchhaltung{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='chat.css') }}" />
+  <script src="{{ url_for('static', filename='chat_markdown.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='agents.js') }}" defer></script>
+{% endblock %}
+
+{% macro proposal_body(proposal) %}
+  <div class="agent-proposal-head">
+    <strong>{{ proposal.title }}</strong>
+    {% set kinds = {'done': 'badge-success', 'failed': 'badge-danger', 'executing': 'badge-info'} %}
+    {% if proposal.status != 'open' %}<span class="badge {{ kinds.get(proposal.status, '') }}">{{ proposal.status_label }}</span>{% endif %}
+  </div>
+  {% if proposal.reason %}<p class="agent-proposal-reason">{{ proposal.reason }}</p>{% endif %}
+  {% if proposal.summary.fields %}
+    <dl class="chat-action-fields">
+      {% for label, value in proposal.summary.fields %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}
+    </dl>
+  {% endif %}
+  {% for table in proposal.summary.tables %}
+    <div class="chat-action-table">
+      <div class="chat-tool-call-label">{{ table.label }}</div>
+      <div class="chat-md-table-scroll">
+        <table data-no-sort>
+          <thead><tr>{% for column in table.columns %}<th{% if table.numeric[loop.index0] %} class="align-right"{% endif %}>{{ column }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for row in table.rows %}
+              <tr>{% for cell in row %}<td{% if table.numeric[loop.index0] %} class="align-right"{% endif %}>{{ cell }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endfor %}
+  {% if proposal.status == 'failed' and proposal.result %}<p class="negative small">{{ proposal.result }}</p>{% endif %}
+  {% if proposal.status == 'executing' %}<p class="muted small">Bleibt dieser Stand stehen, bitte prüfen, ob die Änderung erfolgt ist.</p>{% endif %}
+  {% if proposal.decided_by %}<p class="muted small">{{ proposal.decided_by }}, {{ proposal.decided_at | datum_zeit }}</p>{% endif %}
+{% endmacro %}
+
+{% block content %}
+  <a class="back-link" href="{{ url_for('main.agent_page', ref=ref, company_id=run.company_id) if ref else url_for('main.agents_page', company_id=run.company_id) }}">← {{ run.agent_name if ref else 'Agenten' }}</a>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ run.agent_name }}</h1>
+      <p class="page-subtitle">
+        Lauf {{ run.id }} vom {{ run.created_at | datum_zeit }}, gestartet von {{ run.started_by }} {{ run_badge(run) }}
+      </p>
+    </div>
+    {% if can_write and run.status != 'running' %}
+      <div class="page-actions">
+        {% if run.report %}
+          <form method="post" action="{{ url_for('main.discuss_agent_run_action', run_id=run.id) }}" class="inline-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="secondary btn-sm">Mit Obi besprechen</button>
+          </form>
+        {% endif %}
+        {% if ref %}
+          <form method="post" action="{{ url_for('main.start_agent_action', ref=ref) }}" class="inline-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="company_id" value="{{ run.company_id }}" />
+            <button type="submit" class="secondary btn-sm">Erneut starten</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  {% if run.status == 'running' %}
+    <section class="card" data-agent-run-status="{{ url_for('main.agent_run_status', run_id=run.id) }}">
+      <p><strong role="status" data-agent-progress>{{ run.progress or 'Läuft …' }}</strong></p>
+      <p class="muted">Das kann einige Minuten dauern. Sie können die Seite verlassen; der Bericht erscheint hier.</p>
+      {% if can_write %}
+        <form method="post" action="{{ url_for('main.cancel_agent_run_action', run_id=run.id) }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="secondary btn-sm">Abbrechen</button>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if run.error %}<div class="callout callout-warning">{{ run.error }}</div>{% endif %}
+
+  {% if run.report %}
+    <section class="card">
+      <h2>Bericht</h2>
+      <div class="chat-content chat-markdown" data-markdown>{{ run.report }}</div>
+    </section>
+  {% endif %}
+
+  {% if run.proposals %}
+    <section class="card">
+      <h2>Vorschläge</h2>
+      {% if decidable and can_write %}
+        <p class="muted">Ausgeführt wird nur, was Sie anhaken und freigeben.</p>
+        <form method="post" action="{{ url_for('main.decide_agent_proposals_action', run_id=run.id) }}" data-agent-proposals>
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          {% for proposal in run.proposals if proposal.decidable %}
+            <div class="agent-proposal">
+              <input type="checkbox" name="proposal_id" value="{{ proposal.id }}" id="proposal-{{ proposal.id }}"
+                     aria-label="{{ proposal.title }} auswählen" />
+              <div>{{ proposal_body(proposal) }}</div>
+            </div>
+          {% endfor %}
+          <div class="form-actions">
+            <button type="submit" class="button" name="decision" value="confirm">Ausgewählte ausführen</button>
+            <button type="submit" class="secondary" name="decision" value="reject">Ausgewählte ablehnen</button>
+            <button type="button" class="secondary" data-select-all hidden>Alle anhaken</button>
+          </div>
+        </form>
+      {% endif %}
+      {% for proposal in run.proposals if not (proposal.decidable and can_write) %}
+        <div class="agent-proposal agent-proposal-decided"><div>{{ proposal_body(proposal) }}</div></div>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if run.steps %}
+    <section class="card">
+      <details>
+        <summary>{{ run.steps | length }} {{ 'Arbeitsschritt' if run.steps | length == 1 else 'Arbeitsschritte' }}</summary>
+        {% for step in run.steps %}
+          <details class="chat-tool-call{% if step.is_error %} error{% endif %}">
+            <summary>
+              <span class="chat-tool-title">{{ step.title }}</span>
+              {% if step.is_error %}<span class="chat-tool-status status-error">Fehler</span>{% endif %}
+              <code class="chat-tool-name">{{ step.name }}</code>
+            </summary>
+            <div class="chat-tool-call-body">
+              <div class="chat-tool-call-label">Argumente</div>
+              <pre>{{ step.arguments | tojson(indent=2) }}</pre>
+              <div class="chat-tool-call-label">Ergebnis</div>
+              <pre>{{ step.result_display }}</pre>
+            </div>
+          </details>
+        {% endfor %}
+      </details>
+    </section>
+  {% endif %}
+{% endblock %}

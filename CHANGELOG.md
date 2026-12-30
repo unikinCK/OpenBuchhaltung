@@ -29,6 +29,16 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Neu:** Aktuelle Aufnahmen der Oberfläche, dazu eine Ansicht der E-Bilanz. Quellcode und README sind wieder verlinkt, da
   das Repository öffentlich ist.
 
+### Agenten (ADR-017)
+- **Neu:** Agenten arbeiten Aufträge im Hintergrund ab und liefern Bericht und Vorschläge. Vordefiniert sind Belege, Buchungen,
+  Konto; Steueranmeldungen; Lohnzahlungen; Offene Posten und Mahnungen; Monatsabschluss; Buchungsprüfung;
+  Liquiditätsvorschau; Ideen. Eigene Agenten legt man in der Oberfläche, per REST `/agents` oder MCP `create_agent` an.
+- **Neu:** Agenten ändern nichts selbst. Schreibende Schritte erscheinen als Vorschläge und werden erst nach Freigabe mit den
+  Rechten des Freigebenden ausgeführt. Offene Vorschläge stehen auch im Dashboard.
+- **Neu:** Zeitplan je Agent (täglich, wöchentlich, monatlich) über den neuen Compose-Dienst `agents`
+  (`flask agents --loop`). Grenze je Lauf: `AGENT_MAX_TOOL_CALLS` (Standard 40).
+- **Migration 0086:** Tabellen `agent`, `agent_run` und `agent_proposal`.
+
 ### Körperschaftsteuer, Gewerbesteuer und Steuerrückstellung aus der Steuerbilanz (ADR-016)
 - **Geändert:** In Jahren mit Steuerbuch rechnen beide Erklärungen und die Schätzung mit dem Jahresergebnis laut
   Steuerbilanz, statt gesperrt zu sein. Ein abweichendes Jahresergebnis wird abgelehnt. Prüfen mit ERiC und Senden bleiben

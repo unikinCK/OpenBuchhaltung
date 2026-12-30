@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Agent bearbeiten' if ref else 'Eigener Agent' }} – OpenBuchhaltung{% endblock %}
+
+{% block content %}
+  <a class="back-link" href="{{ url_for('main.agent_page', ref=ref, company_id=selected_company_id) if ref else url_for('main.agents_page', company_id=selected_company_id) }}">← {{ agent.name if ref else 'Agenten' }}</a>
+  <div class="page-header">
+    <h1 class="page-title">{{ 'Agent bearbeiten' if ref else 'Eigener Agent' }}</h1>
+  </div>
+
+  <section class="card">
+    <form method="post" action="{{ url_for('main.update_agent_action', ref=ref) if ref else url_for('main.create_agent_action') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+      <div class="form-grid">
+        <div class="field">
+          <label for="agent-name">Name</label>
+          <input id="agent-name" name="name" maxlength="80" required value="{{ agent.name or '' }}" />
+        </div>
+        <div class="field field-wide">
+          <label for="agent-description">Kurzbeschreibung</label>
+          <input id="agent-description" name="description" maxlength="300" value="{{ agent.description or '' }}" />
+        </div>
+        <div class="field field-full">
+          <label for="agent-instructions">Auftrag</label>
+          <textarea id="agent-instructions" name="instructions" rows="14" maxlength="{{ max_instructions }}" required
+                    placeholder="Prüfe, ob alle Reisekosten der letzten sieben Tage einen Beleg haben. Nenne fehlende Belege mit Datum und Betrag.">{{ agent.instructions or '' }}</textarea>
+          <span class="hint">Was soll der Agent prüfen, in welchem Zeitraum, und wann darf er etwas vorschlagen?</span>
+        </div>
+      </div>
+      <fieldset>
+        <legend>Was der Agent darf</legend>
+        <label class="inline"><input type="radio" name="allow_proposals" value="1" {% if agent.allow_proposals %}checked{% endif %} />
+          berichten und Änderungen vorschlagen</label>
+        <label class="inline"><input type="radio" name="allow_proposals" value="0" {% if not agent.allow_proposals %}checked{% endif %} />
+          nur berichten</label>
+      </fieldset>
+      <fieldset>
+        <legend>Fachgebiete</legend>
+        <p class="muted small">Konten, Buchungen, Belege, Bank, offene Posten und Umsatzsteuer kennt jeder Agent. Weitere
+          Gebiete lädt er bei Bedarf selbst nach; was er sicher braucht, hier anhaken.</p>
+        <div class="agent-groups">
+          {% for group in tool_groups %}
+            <label class="inline"><input type="checkbox" name="tool_groups" value="{{ group.key }}" {% if group.key in agent.tool_groups %}checked{% endif %} />
+              {{ group.title }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <div class="form-actions">
+        <button type="submit" class="button">{{ 'Speichern' if ref else 'Agent anlegen' }}</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

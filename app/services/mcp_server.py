@@ -1115,6 +1115,59 @@ def _consolidation_report_schema() -> dict[str, Any]:
     }
 
 
+def _agent_schema(required: tuple[str, ...] = (), **more: Any) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+            "agent": {"type": "string", "description": "ref aus list_agents."},
+            **more,
+        },
+        "required": ["company_id", "agent", *required],
+        "additionalProperties": False,
+    }
+
+
+def _agent_field_properties() -> dict[str, Any]:
+    return {
+        "name": {"type": "string", "description": "Name, höchstens 80 Zeichen."},
+        "description": {"type": "string", "description": "Kurzbeschreibung."},
+        "instructions": {"type": "string", "description": "Auftrag in Worten."},
+        "tool_groups": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Zusätzliche Fachgebiete (tool_groups aus list_agents).",
+        },
+        "allow_proposals": {
+            "type": "boolean",
+            "description": "false: Der Agent berichtet nur und schlägt nichts vor.",
+        },
+    }
+
+
+def _agent_run_schema(**more: Any) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "run_id": {"type": "integer", "description": "ID des Laufs."},
+            **more,
+        },
+        "required": ["run_id"],
+        "additionalProperties": False,
+    }
+
+
+def _agent_proposal_schema() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "proposal_id": {"type": "integer", "description": "ID aus get_agent_run."}
+        },
+        "required": ["proposal_id"],
+        "additionalProperties": False,
+    }
+
+
 def _chat_action_schema() -> dict[str, Any]:
     return {
         "type": "object",
@@ -2977,9 +3030,10 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Kompakte Übersicht einer Gesellschaft: offene Aufgaben (unverbuchte "
             "Bankumsätze, unverknüpfte Belege, überfällige OPOS, offene "
-            "Abgleich-Vorschläge, fällige Vorlagen), Bankstände je Geldkonto (Konten "
-            "mit Kontoauszugsimport oder Bankverbindung sowie bebuchte Kassen- und "
-            "Bankkonten des Kontenrahmens, mit letzter Buchung und letztem Umsatz), "
+            "Abgleich-Vorschläge, fällige Vorlagen, Vorschläge der Agenten), "
+            "Bankstände je Geldkonto (Konten mit Kontoauszugsimport oder Bankverbindung "
+            "sowie bebuchte Kassen- und Bankkonten des Kontenrahmens, mit "
+            "letzter Buchung und letztem Umsatz), "
             "Ergebnis des laufenden Geschäftsjahres bis as_of (Format JJJJ-MM-TT, "
             "optional; Standard heute) und Bilanzsumme."
         ),
@@ -8945,6 +8999,176 @@ TOOLS: list[ToolSpec] = [
         input_schema=_chat_action_schema(),
         http_method="POST",
         path="/chat/actions/{message_id}/reject",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="list_agents",
+        description=(
+            "Listet die Agenten einer Gesellschaft, vordefinierte (z. B. belegabgleich, "
+            "steueranmeldungen, lohnzahlungen) und eigene: Auftrag, Zeitplan, letzter Lauf, "
+            "Zahl offener Vorschläge. ref ist der Verweis für die übrigen Agenten-Tools."
+        ),
+        input_schema=_company_id_schema(),
+        http_method="GET",
+        path="/agents",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_agent",
+        description="Zeigt einen Agenten mit vollem Auftrag, Fachgebieten und Zeitplan.",
+        input_schema=_agent_schema(),
+        http_method="GET",
+        path="/agents/{agent}",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="create_agent",
+        description=(
+            "Legt einen eigenen Agenten an. Der Auftrag (instructions) beschreibt in Worten, was "
+            "geprüft und was vorgeschlagen werden soll. Agenten ändern nie selbst etwas: "
+            "Schreibende Schritte werden Vorschläge, die ein Mensch freigibt."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                **_agent_field_properties(),
+            },
+            "required": ["company_id", "name", "instructions"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/agents",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="update_agent",
+        description=(
+            "Ändert einen eigenen Agenten. Bei vordefinierten Agenten geht nur "
+            "extra_instructions: Hinweise dieser Gesellschaft, die den Auftrag ergänzen."
+        ),
+        input_schema=_agent_schema(
+            **_agent_field_properties(),
+            extra_instructions={
+                "type": "string",
+                "description": "Nur vordefinierte Agenten: eigene Hinweise, leer entfernt sie.",
+            },
+        ),
+        http_method="PATCH",
+        path="/agents/{agent}",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="delete_agent",
+        description=(
+            "Löscht einen eigenen Agenten. Läufe bleiben nachlesbar, offene Vorschläge verfallen."
+        ),
+        input_schema=_agent_schema(),
+        http_method="POST",
+        path="/agents/{agent}/delete",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="set_agent_schedule",
+        description=(
+            "Stellt den Zeitplan eines Agenten ein oder mit schedule=none aus. Geplante Läufe "
+            "nutzen den KI-Zugang des aufrufenden Benutzers; mit dem globalen Token geht das nicht."
+        ),
+        input_schema=_agent_schema(
+            ("schedule",),
+            schedule={"type": "string", "enum": ["none", "daily", "weekly", "monthly"]},
+            weekday={"type": "integer", "description": "weekly: 0 = Montag bis 6 = Sonntag."},
+            day={"type": "integer", "description": "monthly: Tag des Monats, 1 bis 28."},
+            time={
+                "type": "string",
+                "description": "Uhrzeit HH:MM (Europe/Berlin), Standard 06:30.",
+            },
+        ),
+        http_method="POST",
+        path="/agents/{agent}/schedule",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="run_agent",
+        description=(
+            "Startet einen Agenten im Hintergrund und liefert sofort die ID des Laufs. Ein Lauf "
+            "dauert oft einige Minuten; Stand und Bericht liefert get_agent_run."
+        ),
+        input_schema=_agent_schema(),
+        http_method="POST",
+        path="/agents/{agent}/run",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="list_agent_runs",
+        description="Listet die Läufe der Agenten einer Gesellschaft, neueste zuerst.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "agent": {"type": "string", "description": "Optional: ref aus list_agents."},
+                "limit": {"type": "integer", "description": "Höchstens so viele (max. 100)."},
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/agent-runs",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_agent_run",
+        description=(
+            "Liefert Stand, Bericht (Markdown) und Vorschläge eines Agentenlaufs. status: "
+            "running, done, failed, cancelled."
+        ),
+        input_schema=_agent_run_schema(
+            include_steps={
+                "type": "boolean",
+                "description": "Auch die einzelnen Werkzeugaufrufe des Agenten liefern.",
+            }
+        ),
+        http_method="GET",
+        path="/agent-runs/{run_id}",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="cancel_agent_run",
+        description="Bricht einen laufenden Agentenlauf vor dem nächsten Schritt ab.",
+        input_schema=_agent_run_schema(),
+        http_method="POST",
+        path="/agent-runs/{run_id}/cancel",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="discuss_agent_run",
+        description=(
+            "Legt eine Unterhaltung im KI-Chat an, die mit dem Bericht eines Laufs beginnt, und "
+            "liefert ihre conversation_id (weiter mit send_chat_message)."
+        ),
+        input_schema=_agent_run_schema(),
+        http_method="POST",
+        path="/agent-runs/{run_id}/discuss",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="confirm_agent_proposal",
+        description=(
+            "Gibt einen Vorschlag eines Agenten frei und führt ihn aus. Nur auf ausdrücklichen "
+            "Wunsch des Benutzers zu genau diesem Vorschlag aufrufen."
+        ),
+        input_schema=_agent_proposal_schema(),
+        http_method="POST",
+        path="/agent-proposals/{proposal_id}/confirm",
+        arg_location="json",
+        timeout=120,
+    ),
+    ToolSpec(
+        name="reject_agent_proposal",
+        description="Lehnt einen Vorschlag eines Agenten ab; er wird nicht erneut vorgeschlagen.",
+        input_schema=_agent_proposal_schema(),
+        http_method="POST",
+        path="/agent-proposals/{proposal_id}/reject",
         arg_location="json",
     ),
     ToolSpec(

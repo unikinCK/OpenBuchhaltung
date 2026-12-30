@@ -58,6 +58,10 @@ services:
   bank-sync:
     profiles: ["bank-sync"]
 
+  # Zeitpläne sind in der Demo gesperrt, Agenten starten dort nur auf Knopfdruck.
+  agents:
+    profiles: ["agents"]
+
   mcp:
     environment:
       # Kein Server-Token: Der Eingangstoken MCP_HTTP_AUTH_TOKEN öffnet so keinen

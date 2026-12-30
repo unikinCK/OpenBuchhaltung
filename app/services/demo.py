@@ -123,6 +123,8 @@ _DEMO_BLOCKED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^/verwaltung/fints-bankenliste$", "Bankverbindungen"),
         (r"^/api/v1/mcp-servers(/|$)", "Externe MCP-Server"),
         (r"^/(verwaltung/mcp-server|obi-verbindungen)(/|$)", "Externe MCP-Server"),
+        (r"^/api/v1/agents/[^/]+/schedule$", "Zeitpläne für Agenten"),
+        (r"^/agenten/[^/]+/zeitplan$", "Zeitpläne für Agenten"),
         (r"^/api/v1/elster/.*(submit|retry)$", "ELSTER-Übermittlung"),
         (r"^/api/v1/companies/\d+/elster-postbox(/|$)", "ELSTER-Postfach"),
         (r"^/elster-postfach(/|$)", "ELSTER-Postfach"),

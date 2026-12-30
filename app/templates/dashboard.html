@@ -52,7 +52,7 @@
       <h2>Offene Aufgaben</h2>
       {% if tasks.open_bank_transactions or tasks.unlinked_documents
             or tasks.overdue_open_items or tasks.pending_match_suggestions
-            or tasks.due_templates %}
+            or tasks.due_templates or tasks.agent_proposals %}
         <div class="stat-grid" style="margin-bottom:0;">
           <a class="stat-card task-card {% if tasks.open_bank_transactions %}task-open{% endif %}"
              href="{{ url_for('main.bank_page', company_id=selected_company_id, status='open') }}">
@@ -78,6 +78,11 @@
              href="{{ url_for('main.journal_page', company_id=selected_company_id) }}#vorlagen">
             <div class="stat-label">Fällige Buchungsvorlagen</div>
             <div class="stat-value">{{ tasks.due_templates }}</div>
+          </a>
+          <a class="stat-card task-card {% if tasks.agent_proposals %}task-open{% endif %}"
+             href="{{ url_for('main.agents_page', company_id=selected_company_id) }}">
+            <div class="stat-label">Vorschläge der Agenten</div>
+            <div class="stat-value">{{ tasks.agent_proposals }}</div>
           </a>
         </div>
       {% else %}

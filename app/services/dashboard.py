@@ -23,6 +23,7 @@ from app.services.reports import (
 from app.services.scoping import scoped_select
 from domain.models import (
     Account,
+    AgentProposal,
     BankTransaction,
     Company,
     Document,
@@ -75,6 +76,12 @@ def open_task_counts(session: Session, company_id: int) -> dict[str, int]:
             session,
             scoped_select(ReceiptMatchSuggestion, company_id=company_id).where(
                 ReceiptMatchSuggestion.status == "offen"
+            ),
+        ),
+        "agent_proposals": count_rows(
+            session,
+            scoped_select(AgentProposal, company_id=company_id).where(
+                AgentProposal.status == "open"
             ),
         ),
         "due_templates": len(due_templates(session=session, company_id=company_id)),

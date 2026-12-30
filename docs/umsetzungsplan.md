@@ -901,6 +901,11 @@ Danach:
 - [ ] Rechenhilfen für Rückstellungen, immaterielle Werte und Fremdwährung; latente Steuern; Handelsbilanz
       mit Überleitungsrechnung; DATEV-Stapel für Steueranpassungen; Übermittlung der Verzeichnisse ab 2028.
 
+## Phase 12 – Agenten (Stand 2026-12-29)
+- [x] **Agenten mit Freigabe (ADR-017):** acht vordefinierte und eigene Agenten, Bericht und Vorschläge, Zeitplan über den
+      Compose-Dienst `agents`; UI/API/MCP *(2026-12-29, Migration 0086)*.
+- [ ] Push-Nachricht nach einem geplanten Lauf.
+
 ## 8. Priorisierte Backlog-Tasks (sofort umsetzbar)
 1. **Architektur-ADR 001** (Monolith + modulare Schichten)
 2. **Datenmodell v0** inkl. ER-Diagramm

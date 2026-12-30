@@ -177,6 +177,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         CHAT_LLM_MAX_REASONING_TOKENS=int(
             os.environ.get("CHAT_LLM_MAX_REASONING_TOKENS", "16000")
         ),
+        # Agenten (ADR-017): Werkzeugaufrufe je Lauf. Mehr als im Chat, weil ein Agent ohne
+        # Rückfragen einen ganzen Auftrag abarbeitet.
+        AGENT_MAX_TOOL_CALLS=int(os.environ.get("AGENT_MAX_TOOL_CALLS", "40")),
         # FinTS-Produktkennung: 25-stellige Registrierungsnummer der Deutschen
         # Kreditwirtschaft (HKVVB „Produktbezeichnung“), Voraussetzung für den
         # Direktabruf. Sie ist an den Betreiber gebunden und gehört nur in die

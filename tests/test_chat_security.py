@@ -21,13 +21,13 @@ from app.services.chat import (
     CHAT_TOOL_NAMES,
     REDACTED_VALUE,
     UNTRUSTED_NOTICE,
-    _stored_tool_call,
     chat_tool_blocked,
     chat_tool_definitions,
     chat_tool_requires_confirmation,
     compact_json_text,
     redact_secret_text,
     redact_secrets,
+    stored_tool_call,
     truncate_tool_result,
 )
 from app.services.chat_llm import (
@@ -42,6 +42,20 @@ from app.services.mcp_server import TOOLS, ApiResponse, MCPServer
 from domain.models import Account, ChatMessage, Tenant, User
 
 EXPECTED_BLOCKED_TOOLS = {
+    # Agenten: Obi startet keine und gibt nichts frei
+    "list_agents",
+    "get_agent",
+    "create_agent",
+    "update_agent",
+    "delete_agent",
+    "set_agent_schedule",
+    "run_agent",
+    "list_agent_runs",
+    "get_agent_run",
+    "cancel_agent_run",
+    "discuss_agent_run",
+    "confirm_agent_proposal",
+    "reject_agent_proposal",
     # Übernimmt eine IBAN in den Partnerstamm
     "apply_partner_takeover",
     "set_company_vat_method",
@@ -619,8 +633,8 @@ def test_redact_secret_text_masks_json_pairs_but_keeps_last4() -> None:
     assert "obk_abc" not in redacted
 
 
-def test_stored_tool_call_is_redacted_and_truncated() -> None:
-    stored = _stored_tool_call(
+def teststored_tool_call_is_redacted_and_truncated() -> None:
+    stored = stored_tool_call(
         {
             "name": "sync_fints_transactions",
             "arguments": {"connection_id": 1, "pin": "12345"},

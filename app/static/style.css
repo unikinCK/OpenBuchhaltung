@@ -1577,6 +1577,16 @@ fieldset {
   .topbar {
     gap: 0.6rem;
   }
+  /* Engeres Menü, damit es bei 1024 px in eine Zeile passt. */
+  .topbar .brand {
+    margin-right: 0;
+  }
+  .topbar nav a,
+  .nav-group-label {
+    padding-left: 0.32rem;
+    padding-right: 0.32rem;
+    font-size: 0.88rem;
+  }
   main,
   .flash-list {
     padding-left: 1rem;
@@ -1730,3 +1740,37 @@ details.line-details > summary {
 .filter-bar a.active { font-weight: 600; text-decoration: none; }
 /* Konsolidierung: Aufrechnungsdifferenz bleibt sichtbar */
 tr.consolidation-difference td { background: var(--warning-bg); }
+
+/* Agenten */
+.agent-section { margin: 1.5rem 0 0.6rem; font-size: 1.1rem; }
+.agent-section-note { margin: 0 0 1rem; }
+.agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.agent-card { display: flex; flex-direction: column; margin: 0; }
+.agent-card h3 { margin: 0 0 0.35rem; }
+.agent-card p { margin: 0 0 0.6rem; }
+.agent-card .agent-description { flex: 1; }
+.agent-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.agent-instructions { white-space: pre-line; line-height: 1.5; max-width: 80ch; }
+.agent-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.35rem 1rem; }
+.agent-groups label.inline { align-items: flex-start; }
+.agent-schedule { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+.agent-schedule .field[hidden] { display: none; }
+.agent-proposal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--border);
+}
+[data-agent-proposals] .form-actions { margin: 0.25rem 0 1rem; }
+[data-agent-proposals] .form-actions button { margin-top: 0; }
+.agent-proposal > input { align-self: start; margin-top: 0.25rem; }
+.agent-proposal > div { min-width: 0; }
+.agent-proposal-decided { grid-template-columns: 1fr; }
+.agent-proposal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.agent-proposal-reason { margin: 0.25rem 0 0.5rem; }
