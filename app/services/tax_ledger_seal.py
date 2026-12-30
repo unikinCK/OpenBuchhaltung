@@ -254,8 +254,16 @@ def closing_problems(session: Session, closing: TaxLedgerClosing) -> list[SealPr
         for adjustment_id in current
         if adjustment_id not in stored
     ]
-    movements = movement_list(session, closing.company_id, closing.fiscal_year_id)
-    if movements != closing.content.get("movements"):
+    sealed_movements = closing.content.get("movements") or []
+    known = {item["id"] for item in sealed_movements}
+    # Ohne Satz ändert eine Bewegung die Steuerbilanz nicht: Sie entsteht, wenn ein Gut erst später
+    # eigene steuerliche Werte bekommt, die in diesem Jahr noch gleich waren.
+    movements = [
+        item
+        for item in movement_list(session, closing.company_id, closing.fiscal_year_id)
+        if item["id"] in known or item["tax_adjustment_id"] is not None
+    ]
+    if movements != sealed_movements:
         problems.append(
             SealProblem("movements_changed", "Tax depreciation of a sealed year was changed.")
         )

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
+from app.auth import generate_api_token, hash_api_token
 from app.services import ebilanz_taxonomy
 from app.services.audit_export import build_audit_export_package
 from app.services.audit_log import verify_audit_log_integrity
@@ -42,6 +43,7 @@ from domain.models import ElsterSubmission, TaxAdjustment, TaxLedgerClosing, Use
 from tests.ebilanz_cases import Books, profit
 from tests.test_ebilanz_tax import _inputs
 from tests.test_elster_ebilanz import _save as save_sheet
+from tests.test_elster_gewst import _login as _filing_login
 from tests.test_elster_gewst import _user
 from tests.test_tax_ledger import (
     CHECK,
@@ -222,6 +224,44 @@ def test_filed_year_stays_sealed(app, db, tmp_path: Path, name: str) -> None:
     assert _transmitted(db) == 3
     assert _states(books, 2025)["filings"] == "done"
     assert _codes(books) == set()
+
+
+def test_failed_filing_is_named_before_reopening(app, db, tmp_path: Path) -> None:
+    """Ein gescheiterter verbindlicher Versuch kann trotzdem angekommen sein."""
+    books = _filing_books(app, db, tmp_path)
+    _finish(books, 2025)
+    _close(books, 2025)
+    assert _status(books, 2025)["reopen_notices"] == []
+    command = Path(app.config["ELSTER_ERIC_COMMAND"])
+    working = command.read_text(encoding="utf-8")
+    command.write_text("#!/bin/sh\nexit 9\n", encoding="utf-8")
+    with pytest.raises(ElsterError, match="recorded as failed"):
+        _submit(app, books, "trade", books.items["trade"])
+    notices = _status(books, 2025)["reopen_notices"]
+    assert len(notices) == 1 and "Mein ELSTER prüfen" in notices[0]
+    command.write_text(working, encoding="utf-8")
+    # Wiederholen ist ebenso verbindlich und braucht über REST und MCP die Bestätigung.
+    failed = db.scalars(select(ElsterSubmission)).one().id
+    path = f"/api/v1/elster/submissions/{failed}/retry"
+    token = generate_api_token()
+    db.scalars(select(User).where(User.username == "anna")).one().api_token_hash = (
+        hash_api_token(token)
+    )
+    db.commit()
+    client = app.test_client()
+    client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+    refused = client.post(path, json={})
+    assert refused.status_code == 422 and "confirmed=true" in refused.json["error"]
+    page = _filing_login(app).post(
+        f"/ustva/elster-submissions/{failed}/retry", follow_redirects=True
+    )
+    assert "dort senden" in page.get_data(as_text=True)
+    assert _transmitted(db) == 0
+    repeated = client.post(path, json={"confirmed": True})
+    assert repeated.status_code == 201, repeated.json
+    db.expire_all()
+    assert _transmitted(db) == 1
+    assert _status(books, 2025)["reopen_obstacles"]
 
 
 # --- Ganzer Ablauf ------------------------------------------------------------------------------

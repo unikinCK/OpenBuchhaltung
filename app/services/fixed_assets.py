@@ -384,6 +384,9 @@ def update_fixed_asset(
             except afa.DepreciationError as exc:
                 raise FixedAssetError(str(exc)) from exc
 
+        with _tax_ledger(session) as tax:
+            tax.check_master_data(session, asset)
+
     if notes is not None:
         new_notes = notes.strip() or None
         if new_notes and len(new_notes) > NOTES_MAX_LENGTH:

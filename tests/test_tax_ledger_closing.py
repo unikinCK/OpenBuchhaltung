@@ -14,8 +14,9 @@ from sqlalchemy.exc import DBAPIError
 from app.services.asset_tax import delete_tax_valuation
 from app.services.audit_log import verify_audit_log_integrity
 from app.services.compliance_integrity import verify_compliance_integrity
+from app.services.document_signatures import signature_block_reason
 from app.services.documents import DocumentReplaceError, replace_document_version
-from app.services.fixed_assets import dispose_fixed_asset
+from app.services.fixed_assets import FixedAssetError, dispose_fixed_asset, update_fixed_asset
 from app.services.periods import close_fiscal_year
 from app.services.tax_ledger import (
     TaxLedgerError,
@@ -28,8 +29,10 @@ from app.services.tax_ledger import (
 from app.services.tax_ledger_closing import (
     close_tax_ledger_year,
     closing_status,
+    ledger_drift,
     reopen_tax_ledger_year,
 )
+from app.services.tax_ledger_seal import release_problem
 from domain.models import AuditLog, Document, TaxAdjustment, TaxLedgerClosing
 from tests.ebilanz_cases import Books
 from tests.test_asset_tax import DIGITAL, _asset, _depreciate, _post, _value
@@ -264,7 +267,7 @@ SEALED = {
         "obk_tax_adjustment_line_no_delete",
     ),
     "result": (
-        "UPDATE tax_ledger_closing SET content = replace(content, '2026', '2027')",
+        "UPDATE tax_ledger_closing SET content = '{}'",
         "obk_tax_ledger_closing_no_update",
     ),
     "closing_removed": (
@@ -463,3 +466,81 @@ def test_later_years_go_on_after_closing(books: Books) -> None:
     _depreciate(books, tool, 2027)
     _post(books, 2027)
     assert _codes(books) == set()
+
+
+def test_pool_asset_can_leave_after_closing(db, tmp_path: Path) -> None:
+    """Ohne eigene steuerliche Werte festgeschrieben: Der Abgang bleibt danach möglich."""
+    books = Books(db, year=2026)
+    books.uploads = tmp_path / "belege"
+    books.open_with_capital()
+    _switch(books, 2026)
+    pool = _asset(books, "P", "900", date(2026, 3, 1), None, method="sammelposten")
+    late = _asset(books, "L", "3600", date(2026, 1, 1))
+    for asset in (pool, late):
+        _depreciate(books, asset, 2026)
+    _finish(books, 2026)
+    before = _close(books)["result"]
+    with pytest.raises(FixedAssetError, match="Sammelposten erfassen"):
+        dispose_fixed_asset(
+            session=db, fixed_asset_id=pool.id, disposal_date=date(2027, 6, 30),
+            changed_by="pytest",
+        )
+    _value(books, pool, method="sammelposten", independently_usable=True)
+    # Andere Werte für das festgeschriebene Jahr gehen nicht, gleiche schon.
+    with pytest.raises(TaxLedgerError, match="festgeschriebene Steuerbuch 2026"):
+        _value(books, late, **DIGITAL)
+    db.rollback()
+    _value(books, late, method="linear", useful_life_months=36)
+    dispose_fixed_asset(
+        session=db, fixed_asset_id=pool.id, disposal_date=date(2027, 6, 30), changed_by="pytest"
+    )
+    _depreciate(books, late, 2027)
+    _post(books, 2027)
+    assert _codes(books) == set()
+    assert _status(books)["result"] == before
+    sealed = db.scalars(select(TaxLedgerClosing)).one()
+    assert not ledger_drift(db, sealed)
+    assert release_problem(db, sealed.fiscal_year_id, sealed.content["fingerprint"]) is None
+    assert all(
+        "nicht gemindert" in problem
+        for problem in tax_reconciliation(db, books.company.id, _year(books, 2027).id)["problems"]
+    )
+
+
+def test_master_data_of_a_sealed_year_stay(db, tmp_path: Path) -> None:
+    """Handelsrechtlich beginnt die Abschreibung erst 2027, steuerlich ist 2026 festgeschrieben."""
+    books = Books(db, year=2026)
+    books.uploads = tmp_path / "belege"
+    books.open_with_capital()
+    _switch(books, 2026)
+    asset = _asset(
+        books, "N", "2400", date(2026, 12, 20), in_service_date=date(2027, 1, 5)
+    )
+    _value(books, asset, acquisition_date=date(2026, 12, 28), **DIGITAL)
+    _post(books, 2026)
+    _finish(books, 2026)
+    _close(books)
+    for changes in ({"acquisition_cost": D("2300")}, {"in_service_date": date(2026, 12, 22)}):
+        with pytest.raises(FixedAssetError, match="festgeschriebene Steuerbuch 2026"):
+            update_fixed_asset(
+                session=db, fixed_asset_id=asset.id, changed_by="pytest", **changes
+            )
+    update_fixed_asset(
+        session=db, fixed_asset_id=asset.id, changed_by="pytest", useful_life_months=48,
+        name="Notebook",
+    )
+    assert _codes(books) == set()
+
+
+def test_reports_of_the_closing_are_not_signed(books: Books) -> None:
+    _close(books)
+    documents = books.db.scalars(select(Document)).all()
+    assert len(documents) == 3
+    assert all("unveränderlich" in signature_block_reason(item) for item in documents)
+
+
+def test_sealed_ledger_is_not_switched_off(books: Books) -> None:
+    _close(books)
+    _reopen(books)
+    with pytest.raises(TaxLedgerError, match="ab einem späteren Jahr"):
+        _switch(books, 2026, enabled=False)

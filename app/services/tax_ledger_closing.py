@@ -56,6 +56,7 @@ from domain.models import (
     Company,
     Document,
     EBalanceSheet,
+    ElsterSubmission,
     FiscalYear,
     IncomeTaxReturn,
     TaxAdjustment,
@@ -209,6 +210,7 @@ def closing_status(session: Session, company_id: int, fiscal_year_id: int) -> di
         "result": None,
         "can_reopen": False,
         "reopen_obstacles": [],
+        "reopen_notices": [],
         "closings": [_serialize(item) for item in closings],
     }
     if not enabled:
@@ -218,6 +220,7 @@ def closing_status(session: Session, company_id: int, fiscal_year_id: int) -> di
         status["checksum"] = closing.content_hash
         status["reopen_obstacles"] = _reopen_obstacles(session, fiscal_year)
         status["can_reopen"] = not status["reopen_obstacles"]
+        status["reopen_notices"] = _uncertain_filings(session, fiscal_year)
         return status
     obstacles = _obstacles(session, fiscal_year)
     try:
@@ -431,6 +434,34 @@ def _reopen_obstacles(session: Session, fiscal_year: FiscalYear) -> list[str]:
             f"Bitte zuerst die späteren Jahre wieder öffnen: {', '.join(reversed(later))}."
         )
     return obstacles
+
+
+def _uncertain_filings(session: Session, fiscal_year: FiscalYear) -> list[str]:
+    """Gescheiterte verbindliche Versuche: Manche können trotzdem angekommen sein."""
+    notices = []
+    for model, key in (
+        (IncomeTaxReturn, ElsterSubmission.income_tax_return_id),
+        (EBalanceSheet, ElsterSubmission.e_balance_sheet_id),
+    ):
+        for submission in session.scalars(
+            select(ElsterSubmission)
+            .join(model, model.id == key)
+            .where(
+                model.company_id == fiscal_year.company_id,
+                model.date_to >= fiscal_year.start_date,
+                model.status != "uebermittelt",
+                ElsterSubmission.status != "transmitted",
+                ElsterSubmission.transport == "eric",
+                ElsterSubmission.environment == "production",
+            )
+            .order_by(ElsterSubmission.id)
+        ):
+            notices.append(
+                f"Die verbindliche Übermittlung {submission.id} für {submission.period_label} vom "
+                f"{submission.created_at:%d.%m.%Y} ist gescheitert. Bitte vor dem Öffnen in Mein "
+                "ELSTER prüfen, ob sie trotzdem angekommen ist."
+            )
+    return notices
 
 
 def _lock_filings(session: Session, fiscal_year: FiscalYear) -> None:

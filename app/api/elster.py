@@ -340,6 +340,10 @@ def retry_elster_submission_via_api(submission_id: int):
             or api_scoped_company(session, submission.company_id) is None
         ):
             return jsonify({"error": "ELSTER submission not found."}), 404
+        if (
+            submission.income_tax_return_id or submission.e_balance_sheet_id
+        ) and _unconfirmed_filing(submission.environment):
+            return jsonify({"error": CONFIRMATION_REQUIRED}), 422
         try:
             retry = retry_elster_submission(
                 session=session,
@@ -372,6 +376,19 @@ def preflight_vat_annual_return_elster_via_api():
     return _preflight_vat_return_elster_response(require_annual=True)
 
 
+CONFIRMATION_REQUIRED = (
+    "Verbindlich senden geht nur mit confirmed=true, also nachdem der Benutzer die geprüften Werte "
+    "ausdrücklich bestätigt hat."
+)
+
+
+def _unconfirmed_filing(environment: str | None) -> bool:
+    """Ob eine verbindliche Abgabe ohne Bestätigung verlangt wird."""
+    if str(environment or "").strip().lower() != "production":
+        return False
+    return (request.get_json(silent=True) or {}).get("confirmed") is not True
+
+
 def _return_elster_response(model, reference: str, name: str, *, check=None, submit=None):
     """Prüft oder (mit ``submit``) übermittelt eine festgehaltene Meldung außer der USt."""
     if submit is not None and not api_can_write():
@@ -383,6 +400,12 @@ def _return_elster_response(model, reference: str, name: str, *, check=None, sub
         record = session.get(model, record_id)
         if record is None or api_scoped_company(session, record.company_id) is None:
             return jsonify({"error": f"{name} not found."}), 404
+        if (
+            submit is not None
+            and model in (IncomeTaxReturn, EBalanceSheet)
+            and _unconfirmed_filing(environment)
+        ):
+            return jsonify({"error": CONFIRMATION_REQUIRED}), 422
         arguments = {
             "session": session,
             reference: record.id,

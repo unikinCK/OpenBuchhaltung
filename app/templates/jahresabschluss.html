@@ -83,6 +83,7 @@
           {{ result_table(closing.result) }}
           <p>Abgelegt unter <a href="{{ url_for('main.documents_page', company_id=selected_company_id) }}">Belege</a>: {% for item in current.documents %}<a href="{{ url_for('main.download_document', document_id=item.id) }}">{{ item.file_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
           <h3>Wieder öffnen</h3>
+          {% if closing.reopen_notices %}<div class="callout callout-warning"><ul>{% for item in closing.reopen_notices %}<li>{{ item }}</li>{% endfor %}</ul></div>{% endif %}
           {% if closing.can_reopen and is_admin %}
             <p>Nur wenn etwas falsch ist. E-Bilanz, Körperschaftsteuer und Gewerbesteuer sind danach wieder gesperrt. Festgeschriebene Sätze lassen sich nicht ändern, nur stornieren und neu erfassen. Das Wirtschaftsjahr im Hauptbuch bleibt abgeschlossen.</p>
             <form method="post" action="{{ url_for('main.reopen_tax_ledger_year_action') }}" data-confirm="Steuerbuch {{ closing.period_label }} wirklich wieder öffnen?">

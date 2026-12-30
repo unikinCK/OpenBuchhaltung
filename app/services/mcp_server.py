@@ -409,6 +409,18 @@ def _return_elster_schema(reference: str, source: str) -> dict[str, Any]:
     }
 
 
+def _confirmed_filing_schema(reference: str, source: str) -> dict[str, Any]:
+    schema = _return_elster_schema(reference, source)
+    return {**schema, "properties": {**schema["properties"], "confirmed": _CONFIRMED_FILING}}
+
+
+_CONFIRMED_FILING = {
+    "type": "boolean",
+    "description": "Pflicht bei environment=production: true erst, wenn der Benutzer die geprüften "
+    "Werte ausdrücklich bestätigt hat.",
+}
+
+
 def _tax_office_message_schema(*, change: bool = False, create: bool = False) -> dict[str, Any]:
     """Nachricht ans Finanzamt: Verweis und (mit ``change``) die Angaben des Entwurfs."""
     if create:
@@ -7473,7 +7485,12 @@ TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         name="retry_elster_submission",
-        description="Versucht eine fehlgeschlagene ELSTER-Übermittlung erneut.",
+        description=(
+            "Versucht eine fehlgeschlagene ELSTER-Übermittlung mit denselben Angaben erneut. War "
+            "sie verbindlich (environment=production), ist es auch der neue Versuch: vorher "
+            "prüfen, ob sie nicht doch angekommen ist, und vom Benutzer ausdrücklich bestätigen "
+            "lassen."
+        ),
         input_schema={
             "type": "object",
             "properties": {
@@ -7481,6 +7498,7 @@ TOOLS: list[ToolSpec] = [
                     "type": "integer",
                     "description": "ID der fehlgeschlagenen ELSTER-Übermittlung.",
                 },
+                "confirmed": _CONFIRMED_FILING,
             },
             "required": ["submission_id"],
             "additionalProperties": False,
@@ -7898,7 +7916,7 @@ TOOLS: list[ToolSpec] = [
             "preflight_trade_tax_return_elster aufrufen und die Werte vom Benutzer ausdrücklich "
             "bestätigen lassen. Eine Berichtigung geht nur in Mein ELSTER."
         ),
-        input_schema=_return_elster_schema(
+        input_schema=_confirmed_filing_schema(
             "income_tax_return_id", "create_trade_tax_declaration oder list_income_tax_returns"
         ),
         http_method="POST",
@@ -7927,7 +7945,7 @@ TOOLS: list[ToolSpec] = [
             "preflight_corporate_tax_return_elster aufrufen und die Werte vom Benutzer "
             "ausdrücklich bestätigen lassen. Eine Berichtigung geht nur in Mein ELSTER."
         ),
-        input_schema=_return_elster_schema(
+        input_schema=_confirmed_filing_schema(
             "income_tax_return_id", "create_corporate_tax_declaration oder list_income_tax_returns"
         ),
         http_method="POST",
@@ -7955,7 +7973,7 @@ TOOLS: list[ToolSpec] = [
             "Wirtschaftsjahr nur einmal möglich: vorher preflight_e_balance_sheet_elster aufrufen "
             "und die Werte vom Benutzer ausdrücklich bestätigen lassen."
         ),
-        input_schema=_return_elster_schema(
+        input_schema=_confirmed_filing_schema(
             "e_balance_sheet_id", "create_e_balance_sheet oder list_e_balance_sheets"
         ),
         http_method="POST",

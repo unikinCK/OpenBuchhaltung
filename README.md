@@ -1838,10 +1838,12 @@ nicht beurteilen; dort steht „selbst prüfen“. Ohne Steuerbuch entfallen die
   weder E-Bilanz noch Körperschaft- oder Gewerbesteuer dieses oder eines späteren Jahres verbindlich abgegeben sind. Spätere
   festgeschriebene Jahre werden zuerst geöffnet. Die Siegel bleiben: Ein falscher Satz wird storniert (`POST /api/v1/tax-ledger/adjustments/<id>/reverse`, MCP
   `reverse_tax_adjustment`) und neu erfasst, dann wird erneut festgeschrieben. Das Wirtschaftsjahr im Hauptbuch bleibt
-  abgeschlossen; dafür gibt es kein Wiederöffnen.
+  abgeschlossen; dafür gibt es kein Wiederöffnen. Ist eine verbindliche Übermittlung gescheitert, weist die Seite darauf hin:
+  Bitte zuerst in Mein ELSTER prüfen, ob sie trotzdem angekommen ist.
 - **Freigabe der Steuermeldungen:** E-Bilanz, Körperschaft- und Gewerbesteuer lassen sich nur prüfen und senden, wenn das
   Steuerbuch festgeschrieben ist, alle Siegel stimmen und die Fassung aus demselben Stand stammt. Festschreiben sendet nichts;
-  ELSTER-Hinweise und Bestätigung vor dem Senden bleiben. Körperschaft- und Gewerbesteuer ab 2026 brauchen eine neuere
+  ELSTER-Hinweise und Bestätigung vor dem Senden bleiben. Über REST und MCP verlangt `environment=production` für diese drei
+  Meldungen `confirmed: true`, auch beim Wiederholen eines gescheiterten Versuchs. Körperschaft- und Gewerbesteuer ab 2026 brauchen eine neuere
   ERiC-Version und werden bis dahin abgelehnt.
 - Obi und andere KI-Werkzeuge im Chat führen Festschreiben, Öffnen und Stornieren erst aus, wenn der Benutzer den Knopf
   bestätigt.

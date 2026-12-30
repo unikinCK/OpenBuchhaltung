@@ -133,7 +133,10 @@ ist ein späterer zusätzlicher Weg auf denselben Daten.
 - **Eine Freigabe für alle Meldungen:** E-Bilanz, KSt und GewSt fragen dieselbe Funktion. Sie gibt nur frei, wenn das
   Steuerbuch festgeschrieben ist, alle Siegel bis zu diesem Jahr stimmen und die Prüfsumme der Fassung die des
   Festschreibens ist. Die übrigen Sperren (Hinweise, Bestätigung, neueste Fassung, abgeschlossenes Jahr, ERiC-Grenzen) gelten
-  zusätzlich.
+  zusätzlich. Verbindliches Senden dieser drei Meldungen verlangt auch über REST und MCP eine ausdrückliche Bestätigung.
+- **Anlagegüter nach dem Festschreiben:** Weder steuerliche Werte noch Stammdaten dürfen ein festgeschriebenes Jahr ändern.
+  Eigene steuerliche Werte lassen sich noch nachtragen, wenn beide Bilanzen dort gleich waren (etwa für den Abgang eines
+  Sammelpostens); das Jahr bekommt dann nur den Vermerk ohne Satz.
 - Die Integritätsprüfung und der Prüferexport umfassen die neuen Tabellen ab dem ersten PR.
 
 ### 9. Aus bis zur bewussten Einschaltung

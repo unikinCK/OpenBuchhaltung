@@ -42,7 +42,12 @@ from app.services.tax_ledger_rules import (
     off_balance_problem,
     span_for,
 )
-from app.services.tax_ledger_seal import active_closing, check_year_open, closed_fiscal_years
+from app.services.tax_ledger_seal import (
+    active_closing,
+    check_year_open,
+    closed_fiscal_years,
+    in_effect,
+)
 from domain.formatting import format_amount
 from domain.models import (
     Account,
@@ -278,6 +283,7 @@ def _openings_from(session: Session, company_id: int, fiscal_year: FiscalYear) -
             .where(
                 TaxAdjustment.company_id == company_id,
                 TaxAdjustment.kind == OPENING_KIND,
+                in_effect(),
                 FiscalYear.start_date >= fiscal_year.start_date,
             )
             .limit(1)
@@ -292,6 +298,12 @@ def _check_no_differences(session: Session, company: Company, fiscal_year: Fisca
     names: dict[int, str] = {}
     for item in _adjustments(session, company.id):
         if item.fiscal_year.start_date >= fiscal_year.start_date:
+            if item.content_hash is not None:
+                raise TaxLedgerError(
+                    f"Das Steuerbuch {item.fiscal_year.label} enthält festgeschriebene Sätze; sie "
+                    "bleiben stehen, auch storniert. Abschalten geht erst ab einem späteren Jahr, "
+                    "wenn alle Unterschiede null sind."
+                )
             raise TaxLedgerError(
                 f"Das Steuerbuch enthält noch Sätze für {item.fiscal_year.label}. Abschalten "
                 "geht erst, wenn alle Unterschiede null sind."

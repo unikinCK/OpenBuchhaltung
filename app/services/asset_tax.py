@@ -523,9 +523,38 @@ def _check_closed_years(session: Session, valuation: AssetTaxValuation) -> None:
         if movements:
             unchanged = year is not None and year_is_current(valuation, year, movements)
         else:
-            unchanged = year is None or not year.is_due
+            # Ohne Unterschied galt der handelsrechtliche Wert schon steuerlich.
+            unchanged = year is None or not expected_lines(valuation, year)
         if not unchanged:
             raise _closed_year_error(valuation.fixed_asset, fiscal_year)
+
+
+def _book_uniform_closed_years(
+    session: Session, valuation: AssetTaxValuation, changed_by: str
+) -> None:
+    """Trägt festgeschriebene Jahre nach, in denen beide Bilanzen gleich sind; ohne Satz."""
+    closed = closed_fiscal_years(session, valuation.company_id)
+    if not closed:
+        return
+    booked = movements_by_year(valuation)
+    commercial = _booked_commercial(session, valuation.fixed_asset)
+    records = {item.start_date.year: item for item in closed}
+    for year in tax_years(valuation, commercial, max(records)):
+        if year.year in records and year.year not in booked and year.is_due:
+            _sync_year(session, valuation, year, records[year.year], changed_by)
+
+
+def check_master_data(session: Session, asset: FixedAsset) -> None:
+    """Geänderte Stammdaten dürfen festgeschriebene Jahre nicht nachträglich unpassend machen."""
+    valuation = _valuation(session, asset)
+    if valuation is None:
+        return
+    closed = closed_fiscal_years(session, asset.company_id)
+    if any(item.start_date.year in movements_by_year(valuation) for item in closed) and not (
+        acquisition_date_fits(asset, valuation.acquisition_date)
+    ):
+        raise _closed_year_error(asset, closed[-1])
+    _check_closed_years(session, valuation)
 
 
 def _closed_year_error(asset: FixedAsset, fiscal_year: FiscalYear) -> TaxLedgerError:
@@ -794,7 +823,8 @@ def _sync_year(
     if active_closing(session, fiscal_year.id) is not None:
         if current or (not movements and not year.is_due):
             return False  # Bezeichnung und Begründung bleiben, wie sie festgeschrieben sind.
-        raise _closed_year_error(valuation.fixed_asset, fiscal_year)
+        if movements or expected_lines(valuation, year):
+            raise _closed_year_error(valuation.fixed_asset, fiscal_year)
     sealed = adjustment is not None and adjustment.content_hash is not None
     if sealed and current:
         return False
@@ -1043,6 +1073,7 @@ def store_valuation(
             changed_by,
             {"before": before, "after": after},
         )
+    _book_uniform_closed_years(session, valuation, changed_by)
     return valuation, created, changed
 
 

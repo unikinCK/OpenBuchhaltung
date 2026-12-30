@@ -21,6 +21,10 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   nur, wenn das Steuerbuch festgeschrieben, jedes Siegel unversehrt und die Fassung aus genau diesem Stand gerechnet ist. Der
   Server prüft das für alle drei gleich. Hinweise, Bestätigungen und die Grenzen von ERiC (Körperschaft- und Gewerbesteuer
   nur bis 2025) bleiben.
+- **Geändert:** Über REST und MCP brauchen E-Bilanz, Körperschaft- und Gewerbesteuer für `environment=production` jetzt
+  `confirmed: true`, auch beim Wiederholen eines gescheiterten Versuchs. Ohne Bestätigung lehnt der Server ab.
+- **Geändert:** Stammdaten eines Anlageguts lassen sich nicht mehr so ändern, dass ein festgeschriebenes Steuerjahr nicht mehr
+  dazu passt.
 - **Neu:** Die Integritätsprüfung erkennt geänderte, fehlende und untergeschobene Sätze; die Datenbank lehnt Änderungen an
   festgeschriebenen Sätzen ab. Der Prüferexport enthält die Festschreibungen (`tax_ledger_closings`).
 - **Behoben:** Mit Unterschieden im Steuerbuch hätte das Senden von Körperschaft- und Gewerbesteuer immer ein geändertes

@@ -269,6 +269,8 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
   - Siegel werden nie entfernt. Ändert sich nach dem Öffnen ein Anlagewert, bildet das Programm Storno und neuen Satz.
   - Überleitungsrechnung, Steuerbilanz und Verzeichnis werden als PDF bei den Belegen abgelegt und lassen sich nicht ersetzen.
   - Die Checkliste sperrt selbst nichts. Schritte, die das Programm nicht beurteilen kann, stehen auf „selbst prüfen“.
+  - Verbindliches Senden von E-Bilanz, KSt und GewSt verlangt über REST und MCP `confirmed: true`, auch beim Wiederholen.
+    USt, ZM und Lohnsteuer sind davon unberührt.
   - Gesperrt bleiben auch Prüfung und Testfall, solange das Steuerbuch offen ist.
 - **Grenzen des Tests 2026 bis 2028:** Die E-Bilanz gibt es mit Taxonomie 6.9 nur für 2026; 2027 und 2028 sind mit derselben
   Taxonomie nur gerechnet (6.10 folgt mit PR 14). KSt und GewSt lehnt das Programm ab 2026 mit klarer Meldung ab, bis ERiC 45
