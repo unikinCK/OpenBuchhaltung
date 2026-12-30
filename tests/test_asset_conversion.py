@@ -23,7 +23,11 @@ from app.services.fixed_assets import (
     record_impairment,
 )
 from app.services.internal_api import InProcessApiClient
-from app.services.journal_entries import finalize_journal_entries_until
+from app.services.journal_entries import (
+    JournalEntryCreationError,
+    finalize_journal_entries_until,
+    reverse_journal_entry,
+)
 from app.services.mcp_server import MCPServer
 from app.services.periods import lock_period
 from app.services.tax_ledger import TaxLedgerError, TaxLedgerNotFound, set_tax_ledger_year
@@ -246,6 +250,129 @@ def test_failure_midway_leaves_nothing(books, monkeypatch, step: str) -> None:
     assert _state(books) == before
     monkeypatch.undo()
     assert _convert(books, *items, checksum=checksum)["changed"]
+
+
+def _deactivate(books: Books, code: str) -> None:
+    books.db.scalars(select(Account).where(Account.code == code)).one().is_active = False
+    books.db.commit()
+
+
+def _balance(books: Books, code: str) -> Decimal:
+    return books.db.scalar(
+        select(
+            func.coalesce(
+                func.sum(JournalEntryLine.debit_amount - JournalEntryLine.credit_amount), 0
+            )
+        )
+        .join(Account, Account.id == JournalEntryLine.account_id)
+        .where(Account.company_id == books.company.id, Account.code == code)
+    )
+
+
+def _cleaned_up(books: Books) -> tuple[list[FixedAsset], str, str]:
+    """Abschreibung zweier Güter auf ein neues Konto umgebucht, das alte ist abgeschaltet."""
+    goods = [
+        _digital(books, "B", "2400", date(2026, 10, 5)),
+        _digital(books, "C", "1500", date(2026, 11, 20)),
+    ]
+    books.accounts["new"] = books.account("4831", "Abschreibungen neu", "expense")
+    old = goods[0].depreciation_account
+    books.accounts["old"] = old
+    books.book(books.on(12, 31), ("new", "3900"), ("old", "-3900"), text="Bereinigung")
+    _deactivate(books, old.code)
+    move = books.db.scalars(select(JournalEntry).order_by(JournalEntry.id.desc())).first()
+    return goods, old.code, move.posting_number
+
+
+def _reverse(books: Books, posting_number: str) -> None:
+    entry = books.db.scalars(
+        select(JournalEntry).where(JournalEntry.posting_number == posting_number)
+    ).one()
+    reverse_journal_entry(
+        session=books.db, journal_entry_id=entry.id, reversal_date=entry.entry_date,
+        changed_by="pytest",
+    )
+
+
+def test_moved_depreciation_names_the_entry_to_reverse(books, db) -> None:
+    goods, old, move = _cleaned_up(books)
+    for row in list_conversion_candidates(db, books.company.id)["assets"]:
+        assert row["state"] == "blocked"
+        assert f"({move})" in row["obstacle"] and old in row["obstacle"]
+        assert "Wirtschaftsjahr 2026" in row["obstacle"]
+        assert row["needs_depreciation_account"]
+    items = [_item(asset, depreciation_account_code="4831") for asset in goods]
+    before = _state(books)
+    with pytest.raises(TaxLedgerError, match="umgebucht"):
+        _preview(books, *items)
+    assert _state(books) == before
+
+    # Der Storno geht trotz inaktivem Konto, eine neue Buchung darauf nicht.
+    _reverse(books, move)
+    assert _balance(books, old) == 3900 and _balance(books, "4831") == 0
+    with pytest.raises(JournalEntryCreationError, match="Inaktive Konten"):
+        books.book(books.on(12, 31), ("new", "1"), ("old", "-1"))
+    db.rollback()
+    rows = list_conversion_candidates(db, books.company.id)["assets"]
+    assert {row["state"] for row in rows} == {"ready"}
+
+
+def test_inactive_depreciation_account_is_replaced(books, db) -> None:
+    goods, old, move = _cleaned_up(books)
+    _reverse(books, move)
+    tax_before = _report(books)["result"]["tax_net_income"]
+    with pytest.raises(TaxLedgerError, match="B Gut B: Das Abschreibungskonto .* ist inaktiv"):
+        _preview(books, _item(goods[0]))
+    for code, message in (("9999", "gibt es nicht"), (old, "kein aktives"), ("1200", "kein akt")):
+        with pytest.raises(TaxLedgerError, match=message):
+            _preview(books, _item(goods[0], depreciation_account_code=code))
+
+    # Einzeln geht es auch; der Rest bleibt solange auf dem alten Konto.
+    items = [_item(asset, depreciation_account_code="4831") for asset in goods]
+    first = _convert(books, items[0])["assets"][0]
+    assert first["depreciation_account_before"].startswith(old)
+    assert first["depreciation_account"].startswith("4831")
+    assert _balance(books, old) == 1500
+    _convert(books, items[1])
+    assert _balance(books, old) == 0
+    assert _balance(books, "4831") == D("283.33")
+    assert _report(books)["result"]["tax_net_income"] == tax_before
+    assert _integrity(books) == []
+    assert not _convert(books, *items)["changed"]
+
+    change = db.scalars(
+        select(AuditLog).where(
+            AuditLog.entity_type == "fixed_asset", AuditLog.action == "updated"
+        ).order_by(AuditLog.id)
+    ).first()
+    assert "depreciation_account_code" in json.dumps(change.payload)
+    _year(books, 2027)
+    for asset in goods:
+        _depreciate(books, asset, 2027)
+    _post(books, 2027)
+    assert _balance(books, old) == 0
+
+
+def test_partly_moved_depreciation_is_refused_together(books) -> None:
+    """Jedes Gut für sich passt noch auf das alte Konto, beide zusammen nicht."""
+    goods, old, move = _cleaned_up(books)
+    _reverse(books, move)
+    account = books.accounts["old"]
+    account.is_active = True
+    books.db.commit()
+    books.book(books.on(12, 31), ("new", "1000"), ("old", "-1000"))
+    _deactivate(books, old)
+    items = [_item(asset, depreciation_account_code="4831") for asset in goods]
+    assert _preview(books, items[0])["assets"][0]["state"] == "converted"
+    with pytest.raises(TaxLedgerError, match="umgebucht"):
+        _preview(books, *items)
+
+
+def test_inactive_asset_account_is_named(books, db) -> None:
+    asset = _digital(books, "B", "2400", date(2026, 10, 5))
+    _deactivate(books, asset.asset_account.code)
+    row = list_conversion_candidates(db, books.company.id)["assets"][0]
+    assert row["state"] == "blocked" and "Anlagekonto" in row["obstacle"]
 
 
 def test_finalized_entries_are_only_reversed(books, db) -> None:
@@ -689,3 +816,33 @@ def test_page_flow(tmp_path: Path) -> None:
     assert "Umgestellt: B" in page and "Schon getrennt" in page
     page = _page(post(anna, action="convert", checksum=checksum, **form))
     assert "nichts geändert" in page
+
+
+def test_page_asks_for_a_new_depreciation_account(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    world = _prepared(app)
+    asset_id, company_id = world["asset_id"], world["company_id"]
+    with app.extensions["db_session_factory"]() as db:
+        asset = db.get(FixedAsset, asset_id)
+        asset.depreciation_account.is_active = False
+        old = asset.depreciation_account.code
+        db.add(Account(
+            tenant_id=asset.tenant_id, company_id=company_id, code="4831",
+            name="Abschreibungen neu", account_type="expense",
+        ))
+        db.commit()
+    anna = _login(app, "anna")
+    page = _page(anna.get(f"/anlagen/umstellung?company_id={company_id}"))
+    assert "Neues Abschreibungskonto" in page and f"Abschreibungskonto {old}" in page
+
+    def preview(code: str) -> str:
+        return _page(anna.post("/anlagen/umstellung", data={
+            "company_id": company_id, "asset_id": [asset_id], "action": "preview",
+            f"selected-{asset_id}": "1", f"method-{asset_id}": "linear",
+            f"life-{asset_id}": "36", f"reason-{asset_id}": NOTE, f"depreciation-{asset_id}": code,
+        }, follow_redirects=True))
+
+    assert "ist inaktiv" in preview("")
+    page = preview("4831 Abschreibungen neu")
+    assert "Vorschau, noch nichts gebucht" in page
+    assert "Abschreibungskonto: 4831 Abschreibungen neu (bisher" in page

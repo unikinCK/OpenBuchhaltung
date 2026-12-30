@@ -316,6 +316,10 @@ def _asset_conversion_schema(*, execute: bool) -> dict[str, Any]:
                 "description": "Betriebliche Nutzungsdauer; nur vom Benutzer, nie selbst wählen.",
             },
             "commercial_degressive_rate": {"type": "string", "description": "Nur degressive."},
+            "depreciation_account_code": {
+                "type": "string",
+                "description": "Aktives Aufwandskonto, wenn needs_depreciation_account.",
+            },
             "impairment_is_special_7g": {
                 **flag,
                 "description": (

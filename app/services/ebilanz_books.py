@@ -202,6 +202,9 @@ def custom_positions(session: Session, company_id: int) -> dict[int, EBalanceAcc
 
 
 def fits_account_type(position: str, account_type: str) -> bool:
+    # Eigenkapital des SKR03 (08xx) trägt im SKR04 die Nummern der Finanzanlagen.
+    if account_type == "equity" and is_part_of(position, FIXED_ASSETS):
+        return False
     return position.startswith("bs.") == (account_type in BALANCE_TYPES)
 
 
@@ -438,10 +441,19 @@ def equity_movements(
 
     Ohne Buchungen vor dem Wirtschaftsjahr gelten die Buchungen des ersten Tages als
     Eröffnungsbilanz, außer im Gründungsjahr. Umbuchungen innerhalb des Eigenkapitals heben sich
-    je Buchung auf. Mit Steuerbuch zählt der Ausgleichsposten zum Eigenkapital des Vorjahres.
+    je Buchung auf, auch von einem Eigenkapitalkonto, das der Kontenrahmen nicht kennt. Mit
+    Steuerbuch zählt der Ausgleichsposten zum Eigenkapital des Vorjahres.
     """
     accounts = all_accounts(session, fiscal_year.company_id)
-    equity = accounts_under(mapper, accounts, (EQUITY, APPROPRIATION))
+    equity = set(accounts_under(mapper, accounts, (EQUITY, APPROPRIATION)))
+    # Ohne Position entscheidet die Kontoart, etwa bei Altkonten aus einem anderen Kontenrahmen.
+    # Haben sie am Stichtag noch einen Saldo, sperrt sie schon die Zuordnung.
+    equity |= {
+        account.account_id
+        for account in accounts
+        if account.account_type == "equity"
+        and all(mapper.position(account, side)[0] is None for side in ("debit", "credit"))
+    }
     previous = distributions = contributions = ZERO
     if earlier_entries:
         previous = -sum(
