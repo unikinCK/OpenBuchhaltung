@@ -8,6 +8,23 @@
   {% else %}<span class="muted">–</span>{% endfor %}
 {% endmacro %}
 
+{% macro deadline_cell(item) %}
+  {% set deadline = deadlines.get(item.id) %}
+  {% if deadline %}
+    <span style="white-space:nowrap;">bekannt gegeben {{ deadline.notified_on | datum }}</span><br />
+    <strong style="white-space:nowrap;">Frist bis {{ deadline.ends_on | datum }}</strong><br />
+    {% if deadline.status == "einspruch_uebermittelt" %}
+      <a class="small" href="{{ url_for('main.tax_office_message_page', message_id=deadline.objection_id) }}">Einspruch übermittelt</a>
+    {% elif deadline.status == "abgelaufen" %}
+      <span class="muted small">abgelaufen</span>
+    {% else %}
+      <span class="small {{ 'negative' if deadline.days_left <= 7 else 'muted' }}">{% if deadline.days_left == 0 %}endet heute{% elif deadline.days_left == 1 %}noch 1 Tag{% else %}noch {{ deadline.days_left }} Tage{% endif %}</span>
+      {% if deadline.objection_id %}<br /><a class="small" href="{{ url_for('main.tax_office_message_page', message_id=deadline.objection_id) }}">Einspruch im Entwurf</a>{% endif %}
+    {% endif %}
+    {% if deadline.provided_on_estimated %}<br /><span class="muted small">geschätzt: ELSTER nennt kein Bescheiddatum</span>{% endif %}
+  {% else %}<span class="muted">–</span>{% endif %}
+{% endmacro %}
+
 {% block content %}
   <div class="page-header">
     <div>
@@ -15,6 +32,7 @@
       <p class="page-subtitle">Bescheide und Schreiben des Finanzamts abrufen und als Belege ablegen</p>
     </div>
     <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.tax_deadlines_page', company_id=selected_company_id) }}">Fristen</a>
       <a class="button-secondary btn-sm" href="{{ url_for('main.tax_office_messages_page', company_id=selected_company_id) }}">Nachrichten ans Finanzamt</a>
       <a class="button-secondary btn-sm" href="{{ url_for('main.vat_returns_page', company_id=selected_company_id) }}">Umsatzsteuer</a>
     </div>
@@ -36,6 +54,22 @@
       {% if unconfirmed %}
         <li class="warning">Für {{ unconfirmed }} Dokument(e) fehlt noch die Empfangsbestätigung an ELSTER. Sie muss innerhalb von 24 Stunden nach dem Abruf erfolgen.</li>
       {% endif %}
+      {% if auto_fetch.enabled and auto_fetch.last_run and auto_fetch.last_run.status == "error" %}
+        <li class="error"><strong>Automatischer Abruf fehlgeschlagen</strong> ({{ auto_fetch.last_run.started_at | datum_zeit }}): {{ auto_fetch.last_run.message }}</li>
+      {% endif %}
+      {% if unseen %}
+        <li class="info">
+          <form method="post" action="{{ url_for('main.elster_postbox_seen_action') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="company_id" value="{{ company.id }}" />
+            {{ unseen }} Dokument(e) sind neu.
+            {% if can_write %}<button type="submit" class="button-secondary btn-sm">Alle als gelesen markieren</button>{% endif %}
+          </form>
+        </li>
+      {% endif %}
+      {% if auto_fetch.stale %}
+        <li class="warning">Der automatische Abruf ist eingeschaltet, lief aber seit über einem Tag nicht. Der Betreiber sollte prüfen, ob der Dienst <code>elster-postbox</code> läuft.</li>
+      {% endif %}
     </ul>
   {% endif %}
 
@@ -43,7 +77,7 @@
     <h2>Abrufen</h2>
     {% if company %}
       <p>Neue Dokumente zur Steuernummer dieser Gesellschaft werden als Belege mit der Kategorie „{{ category_name }}“ abgelegt. Danach bestätigt OpenBuchhaltung den Empfang bei ELSTER.</p>
-      <p class="muted">Bescheide kommen nur elektronisch, wenn Sie dem in Mein ELSTER zugestimmt haben. Für die Einspruchsfrist zählt die Bekanntgabe durch das Finanzamt, nicht der Abruf hier.</p>
+      <p class="muted">Für die Einspruchsfrist zählt die Bekanntgabe durch das Finanzamt, nicht der Abruf hier. Die Frist steht an jedem Bescheid und unter <a href="{{ url_for('main.tax_deadlines_page', company_id=selected_company_id) }}">Fristen</a>; sie ist eine Orientierung ohne Gewähr.</p>
       {% if can_write %}
         <form method="post" action="{{ url_for('main.elster_postbox_fetch_action') }}">
           <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
@@ -58,6 +92,47 @@
     {% endif %}
   </section>
 
+  {% if company %}
+    <section class="card" id="automatik">
+      <h2>Automatischer Abruf</h2>
+      <p>Ein elektronisch bereitgestellter Bescheid gilt am vierten Tag nach der Bereitstellung als bekannt gegeben, auch wenn ihn niemand abruft (§ 122a Abs. 4 AO). Dann läuft die Einspruchsfrist. Mit dem automatischen Abruf holt OpenBuchhaltung neue Dokumente täglich ab {{ auto_fetch.fetch_time }} Uhr, legt sie als Belege ab und bestätigt danach den Empfang.</p>
+      {% if auto_fetch.enabled %}
+        <p><strong>Eingeschaltet</strong>{% if auto_fetch.user %}, läuft im Namen von {{ auto_fetch.user }}{% else %}. Der Benutzer, der ihn eingeschaltet hat, fehlt; bitte neu einschalten{% endif %}.{% if auto_fetch.last_success_at %} Letzter erfolgreicher Lauf: {{ auto_fetch.last_success_at | datum_zeit }}.{% endif %}</p>
+      {% else %}
+        <p><strong>Ausgeschaltet.</strong> Neue Bescheide erscheinen erst, wenn jemand „Dokumente abrufen“ wählt.</p>
+      {% endif %}
+      {% if can_write %}
+        <form method="post" action="{{ url_for('main.elster_postbox_auto_fetch_action') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="company_id" value="{{ company.id }}" />
+          {% if auto_fetch.enabled %}
+            <button type="submit" class="button-secondary" name="action" value="disable">Automatischen Abruf ausschalten</button>
+            {% if not auto_fetch.user %}<button type="submit" name="action" value="enable">Neu einschalten</button>{% endif %}
+          {% else %}
+            <button type="submit" name="action" value="enable">Automatischen Abruf einschalten</button>
+          {% endif %}
+        </form>
+      {% endif %}
+      {% if auto_fetch.runs %}
+        <details{% if auto_fetch.last_run.status == "error" %} open{% endif %}>
+          <summary>Letzte Läufe</summary>
+          <table>
+            <thead><tr><th>Zeitpunkt</th><th>Ergebnis</th><th>Meldung</th></tr></thead>
+            <tbody>
+              {% for run in auto_fetch.runs %}
+                <tr>
+                  <td style="white-space:nowrap;">{{ run.started_at | datum_zeit }}</td>
+                  <td>{% if run.status == "error" %}<span class="negative">{{ run.status_label }}</span>{% else %}{{ run.status_label }}{% endif %}</td>
+                  <td>{{ run.message }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </details>
+      {% endif %}
+    </section>
+  {% endif %}
+
   {% if review %}
     <section class="card">
       <h2>Zuordnung prüfen</h2>
@@ -66,14 +141,15 @@
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
         <input type="hidden" name="company_id" value="{{ company.id }}" />
         <table>
-          <thead><tr><th></th><th>Dokument</th><th>Nummer</th><th>Datum</th><th>Abrufbar bis</th></tr></thead>
+          <thead><tr><th></th><th>Dokument</th><th>Nummer</th><th>Datum</th><th>Einspruchsfrist</th><th>Abrufbar bis</th></tr></thead>
           <tbody>
             {% for item in review %}
               <tr>
                 <td>{% if can_write %}<input type="checkbox" name="item_id" value="{{ item.id }}" aria-label="{{ item.title }} auswählen" />{% endif %}</td>
-                <td>{{ item.title }}<br /><span class="muted small">{{ type_labels.get(item.document_type, item.document_type) }}</span></td>
+                <td>{{ item.title }}{% if not item.seen_at %} <span class="badge">neu</span>{% endif %}<br /><span class="muted small">{{ type_labels.get(item.document_type, item.document_type) }}</span></td>
                 <td>{{ item.tax_number or "–" }}</td>
                 <td style="white-space:nowrap;">{{ item.document_date | datum if item.document_date else "–" }}</td>
+                <td>{{ deadline_cell(item) }}</td>
                 <td style="white-space:nowrap;">{{ item.available_until | datum if item.available_until else "–" }}</td>
               </tr>
             {% endfor %}
@@ -90,7 +166,7 @@
       <p class="muted">Sie werden nicht als Beleg abgelegt und bei ELSTER nicht als abgeholt bestätigt.</p>
       {% for item in messages %}
         <details>
-          <summary>{{ item.title }}{% if item.document_date %} vom {{ item.document_date | datum }}{% endif %}</summary>
+          <summary>{{ item.title }}{% if item.document_date %} vom {{ item.document_date | datum }}{% endif %}{% if not item.seen_at %} <span class="badge">neu</span>{% endif %}</summary>
           <p style="white-space:pre-line;">{{ item.message or "ELSTER hat keinen Text mitgeliefert. Bitte in Mein ELSTER lesen." }}</p>
         </details>
       {% endfor %}
@@ -101,14 +177,23 @@
     <h2>Abgelegte Dokumente</h2>
     {% if stored %}
       <table>
-        <thead><tr><th>Dokument</th><th>Datum</th><th>Beleg</th><th>Abgerufen</th><th>Empfang</th></tr></thead>
+        <thead><tr><th>Dokument</th><th>Datum</th><th>Einspruchsfrist</th><th>Beleg</th><th>Abgerufen</th><th>Empfang</th></tr></thead>
         <tbody>
           {% for item in stored %}
             <tr>
-              <td>{{ item.title }}{% if item.environment != "production" %} <span class="badge">Test</span>{% endif %}<br /><span class="muted small">{{ type_labels.get(item.document_type, item.document_type) }}</span>
-                {% if item.message %}<details><summary>Nachricht</summary><p style="white-space:pre-line;">{{ item.message }}</p></details>{% endif %}</td>
+              <td>{{ item.title }}{% if not item.seen_at %} <span class="badge">neu</span>{% endif %}{% if item.environment != "production" %} <span class="badge">Test</span>{% endif %}<br /><span class="muted small">{{ type_labels.get(item.document_type, item.document_type) }}</span>
+                {% if item.message %}<details><summary>Nachricht</summary><p style="white-space:pre-line;">{{ item.message }}</p></details>{% endif %}
+                {% if not item.seen_at and can_write %}
+                  <form method="post" action="{{ url_for('main.elster_postbox_seen_action') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                    <input type="hidden" name="company_id" value="{{ company.id }}" />
+                    <input type="hidden" name="item_id" value="{{ item.id }}" />
+                    <button type="submit" class="button-secondary btn-sm">Gelesen</button>
+                  </form>
+                {% endif %}</td>
               <td style="white-space:nowrap;">{{ item.document_date | datum if item.document_date else "–" }}</td>
-              <td>{{ document_links(item) }}{% if can_write and item.document_type in objectable_types and documents.get(item.document_ids | first) %}<br /><a class="small" href="{{ url_for('main.new_tax_office_message_page', company_id=company.id, kind='einspruch', document_id=item.document_ids | first) }}">Einspruch vorbereiten</a>{% endif %}</td>
+              <td>{{ deadline_cell(item) }}</td>
+              <td>{{ document_links(item) }}{% if can_write and item.document_type in objectable_types and documents.get(item.document_ids | first) and not (deadlines.get(item.id) and deadlines[item.id].objection_id) %}<br /><a class="small" href="{{ url_for('main.new_tax_office_message_page', company_id=company.id, kind='einspruch', document_id=item.document_ids | first) }}">Einspruch vorbereiten</a>{% endif %}</td>
               <td>{{ item.fetched_at | datum_zeit }}<br /><span class="muted small">{{ item.fetched_by }}</span></td>
               <td>{% if item.confirmed_at %}bestätigt{% else %}offen{% if item.confirm_error %}<br /><span class="muted small">{{ item.confirm_error }}</span>{% endif %}{% endif %}</td>
             </tr>

@@ -119,7 +119,8 @@ Wichtig zur Einordnung:
   Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“). Die Gewerbesteuererklärung (2022 bis 2025) von
   Kapitalgesellschaften mit einer Gemeinde und die Körperschaftsteuererklärung (2022 bis 2025) füllen Sie
   unter Ertragsteuern aus. Die [E-Bilanz](#e-bilanz-über-elster) entsteht aus der Buchhaltung (Steuern & Berichte → „E-Bilanz“).
-  Bescheide und Schreiben des Finanzamts holt „ELSTER-Postfach“ (Steuern & Berichte) ab und legt sie als Belege ab.
+  Bescheide und Schreiben des Finanzamts holt „[ELSTER-Postfach](#elster-postfach)“ (Steuern & Berichte) ab und legt
+  sie als Belege ab, auf Wunsch täglich von selbst; Bekanntgabe und Einspruchsfrist stehen am Bescheid und unter „Fristen“.
   „[Steuerkonto](#steuerkonto-beim-finanzamt)“ zeigt, was laut Finanzamt offen, fällig und gezahlt ist.
   Anträge, Einsprüche und Belege schicken Sie über „[Finanzamt schreiben](#nachrichten-ans-finanzamt)“.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
@@ -442,6 +443,7 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `ELSTER_CERTIFICATE_PATH`, `ELSTER_CERTIFICATE_PIN`, `ELSTER_CERTIFICATE_ALIAS` | – | Instanz-Zertifikat (.pfx), seine PIN (Geheimnis) und ein Anzeigename; Rückfall für Gesellschaften ohne eigenes Zertifikat in den Firmendaten. |
 | `ELSTER_ERIC_COMMAND` | integrierter Runner | Eigener Befehl statt `python -m app.services.eric_runner` (gleicher Vertrag). |
 | `ELSTER_ERIC_TIMEOUT_SECONDS` | `60` | Timeout des ERiC-Runners. |
+| `ELSTER_POSTBOX_FETCH_TIME` | `07:00` | Uhrzeit (Europe/Berlin) des täglichen automatischen Abrufs des ELSTER-Postfachs durch `flask elster-postbox-fetch --loop` (Compose-Dienst `elster-postbox` im Overlay `docker-compose.eric.yml`). |
 | `PAYROLL_PAP_COMMAND` | – | Externer Lohnsteuer-PAP-Runner; hat Vorrang vor dem integrierten amtlichen PAP. |
 | `PAYROLL_PAP_TIMEOUT_SECONDS` | `30` | Timeout des PAP-Runners. |
 | `PAYROLL_PARAMETER_VERSION` | `manual` | Kennung des Lohn-Parametersatzes. |
@@ -1913,6 +1915,44 @@ kommen, zeigt auch `GET /api/v1/fixed-assets/conversion?company_id=…` (MCP `li
 Noch nicht möglich sind eigene Werte für Güter, die vor dem ersten Jahr des Steuerbuchs angeschafft wurden. Es fehlt
 außerdem das Festschreiben des Steuerbuchs.
 
+## ELSTER-Postfach
+
+„ELSTER-Postfach“ (Steuern & Berichte) holt Bescheide und Schreiben der Finanzverwaltung ab und legt sie als Belege mit
+der Kategorie „Steuerbescheid / Finanzamt“ ab. Erst wenn der Beleg gespeichert ist, bestätigt OpenBuchhaltung ELSTER den
+Empfang. Geladen wird nur, was die Steuernummer der Gesellschaft trägt; Dokumente ohne vergleichbare Steuernummer warten
+unter „Zuordnung prüfen“ auf eine Entscheidung.
+
+**Täglicher automatischer Abruf:** Ein elektronisch bereitgestellter Bescheid gilt am vierten Tag nach der
+Bereitstellung als bekannt gegeben, auch wenn ihn niemand abruft (§ 122a Abs. 4 AO). Dann läuft die Einspruchsfrist.
+Unter „Automatischer Abruf“ lässt sich deshalb je Gesellschaft ein täglicher Abruf einschalten. Er läuft im Namen des
+Benutzers, der ihn einschaltet; Voraussetzung sind dessen bestätigte ELSTER-Hinweise, ERiC, ein gültiges Zertifikat und
+die Steuernummer der Gesellschaft. Der Compose-Dienst `elster-postbox` (`flask elster-postbox-fetch --loop`, im Overlay
+`docker-compose.eric.yml`) ruft ab `ELSTER_POSTBOX_FETCH_TIME` (Standard 07:00, Europe/Berlin) einmal am Tag ab und holt
+einen verpassten Lauf nach einem Neustart nach. Scheitert ein Lauf, steht der Grund auf der Seite und im Dashboard; er
+wird nach drei Stunden wiederholt. Ein gescheiterter Lauf bestätigt nichts: Bestätigt wird nur, was als Beleg
+gespeichert ist, eine offene Bestätigung holt der nächste Lauf nach. Die Seite zeigt die letzten Läufe und warnt, wenn
+trotz eingeschaltetem Abruf seit über einem Tag keiner lief. `flask elster-postbox-fetch` ohne `--loop` ruft einmal ab.
+
+**Bekanntgabe und Einspruchsfrist:** Zu jedem Bescheid stehen der Tag der Bekanntgabe und das Ende der Einspruchsfrist
+(ein Monat, § 355 AO), am Eintrag und unter **Fristen** samt verbleibender Tage. Gerechnet wird wie beim
+[Einspruch](#nachrichten-ans-finanzamt), mit Wochenenden und bundesweiten Feiertagen. Als Tag der Bereitstellung gilt
+das Bescheiddatum, das ELSTER mitliefert; ein eigenes Feld für die Bereitstellung gibt es im Postfach nicht. Fehlt auch
+das Datum, zählt der Tag des ersten Abrufs, und die Frist ist als geschätzt gekennzeichnet. Liegt zu einem Bescheid ein
+Einspruch vor, verweist die Frist darauf; sonst führt „Einspruch vorbereiten“ zum Entwurf. Die Angaben sind eine
+Orientierung ohne Gewähr: Landesfeiertage fehlen, und ohne richtige Rechtsbehelfsbelehrung gilt ein Jahr (§ 356 AO).
+Gegen Bescheide der Gemeinde richtet sich der Rechtsbehelf nach deren Belehrung.
+
+**Neue Dokumente:** Jedes Dokument gilt als neu, bis es jemand als gelesen markiert. Das Dashboard zählt neue Dokumente
+und meldet einen gestörten automatischen Abruf. Die iOS-App bekommt für neue Dokumente aus dem automatischen Abruf eine
+Push-Mitteilung (Ereignis `elster_postbox`).
+
+| Schicht | Lesen | Abrufen | Automatik | Gelesen |
+|---|---|---|---|---|
+| REST | `GET /api/v1/companies/<id>/elster-postbox` (mit `deadline` je Bescheid, `unseen`, `auto_fetch`) | `POST …/elster-postbox/fetch`, `POST …/elster-postbox/confirm` | `GET` und `POST …/elster-postbox/auto-fetch` (`enabled`) | `POST …/elster-postbox/seen` (`item_ids` optional) |
+| MCP | `list_elster_postbox` | `fetch_elster_postbox`, `confirm_elster_postbox` | `get_elster_postbox_auto_fetch`, `set_elster_postbox_auto_fetch` | `mark_elster_postbox_seen` |
+
+Die Einspruchsfristen liefert auch `GET /api/v1/tax-deadlines` (`notice_deadlines`, MCP `list_tax_deadlines`).
+
 ## Steuerkonto beim Finanzamt
 
 „Steuerkonto“ (Steuern & Berichte) fragt das Steuerkonto der Gesellschaft über ELSTER ab. Der Abruf liest nur: Er
@@ -2223,7 +2263,9 @@ Basis-Endpunkte:
   **Liquidität**, MCP `get_liquidity_forecast`
 - `GET /api/v1/tax-deadlines` — Fristen der letzten zwölf Monate und des laufenden Zeitraums für UStVA, ZM und
   Lohnsteuer-Anmeldung mit Zahllast und Stand (optional `as_of`). Zeiträume und Dauerfristverlängerung stehen in den
-  Firmendaten, bundesweite Feiertage sind berücksichtigt; UI **Fristen**, MCP `list_tax_deadlines`
+  Firmendaten, bundesweite Feiertage sind berücksichtigt. `notice_deadlines` nennt die Einspruchsfristen der Bescheide
+  aus dem [ELSTER-Postfach](#elster-postfach) mit Bereitstellung, Bekanntgabe, Fristende und Stand; UI **Fristen**, MCP
+  `list_tax_deadlines`
 
 Bank & FinTS:
 
@@ -3398,6 +3440,7 @@ selbst betriebene Instanzen brauchen keinen eigenen Apple-Account.
 |---|---|---|
 | `bank_transactions` | Neue Bankumsätze aus Datei-Import, FinTS oder Open Banking | „3 neue Bankumsätze“ |
 | `elster_submission` | ELSTER-Übermittlung einer UStVA/USt-Jahreserklärung erfolgreich oder fehlgeschlagen | „UStVA 2026-09 an ELSTER übermittelt“ |
+| `elster_postbox` | Der tägliche automatische Abruf hat neue Dokumente im ELSTER-Postfach gefunden | „1 neues Dokument im ELSTER-Postfach“ |
 | `overdue_open_items` | Täglich ab `PUSH_DIGEST_HOUR`, wenn offene Posten überfällig sind | „2 überfällige offene Posten“ |
 
 Mitteilungen gehen an alle aktiven Geräte aktiver Benutzer mit Zugriff auf die

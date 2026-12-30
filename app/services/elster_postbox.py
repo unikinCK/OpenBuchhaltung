@@ -64,6 +64,8 @@ class PostboxResult:
     # Wartet auf eine Entscheidung (Steuernummer unklar) bzw. ist eine Nachricht ohne Datei.
     review: int = 0
     messages: int = 0
+    # Davon in diesem Abruf zum ersten Mal gesehen.
+    noted: int = 0
     other_tax_numbers: int = 0
     remaining: int = 0
     unconfirmed: int = 0
@@ -360,14 +362,15 @@ def fetch_postbox(
     config: Mapping[str, object],
     include_fetched: bool = False,
     take_over_ids: Sequence[int] = (),
+    notice_user: str | None = None,
 ) -> PostboxResult:
     """Fragt das Postfach ab und legt neue Dokumente als Belege ab. Mit Commits.
 
     ``take_over_ids``: nur diese Einträge mit Status ``review`` übernehmen, nichts sonst.
     ``include_fetched``: auch Dokumente, die schon jemand (z. B. ein anderes Programm mit
-    demselben Zertifikat) abgeholt hat.
+    demselben Zertifikat) abgeholt hat. ``notice_user``: siehe ``open_elster_access``.
     """
-    access = open_elster_access(session, company_id, changed_by, config)
+    access = open_elster_access(session, company_id, changed_by, config, notice_user=notice_user)
     company = access.company
     result = PostboxResult(environment=access.environment)
     try:
@@ -426,6 +429,7 @@ def fetch_postbox(
         waiting.add(entry.external_id)
         if item is None:
             session.add(_new_item(access, entry, status))
+            result.noted += 1
         else:
             _apply_entry(item, entry)
             item.status = status
@@ -447,6 +451,7 @@ def fetch_postbox(
     except IntegrityError:
         # Ein gleichzeitiger Abruf hat dieselben Einträge vorgemerkt.
         session.rollback()
+        result.noted = 0
 
     started = time.monotonic()
     for index, entry in enumerate(to_store):
@@ -480,7 +485,41 @@ def list_postbox_items(session: Session, *, company_id: int) -> list[ElsterPostb
     )
 
 
-def serialize_postbox_item(item: ElsterPostboxItem) -> dict[str, object]:
+def mark_postbox_items_seen(
+    *,
+    session: Session,
+    company_id: int,
+    changed_by: str,
+    item_ids: Sequence[int] | None = None,
+) -> int:
+    """Markiert Einträge als gelesen (``item_ids`` leer: alle ungelesenen). Mit Commit."""
+    query = select(ElsterPostboxItem).where(
+        ElsterPostboxItem.company_id == company_id, ElsterPostboxItem.seen_at.is_(None)
+    )
+    if item_ids:
+        query = query.where(ElsterPostboxItem.id.in_(list(item_ids)))
+    items = list(session.scalars(query))
+    now = datetime.now(timezone.utc)
+    for item in items:
+        item.seen_at = now
+        item.seen_by = changed_by[:120]
+    session.commit()
+    return len(items)
+
+
+def unseen_postbox_count(session: Session, company_id: int) -> int:
+    return session.scalar(
+        select(func.count())
+        .select_from(ElsterPostboxItem)
+        .where(ElsterPostboxItem.company_id == company_id, ElsterPostboxItem.seen_at.is_(None))
+    )
+
+
+def serialize_postbox_item(
+    item: ElsterPostboxItem, deadline: Mapping[str, object] | None = None
+) -> dict[str, object]:
+    """``deadline``: Bekanntgabe und Einspruchsfrist (``NoticeDeadline.as_dict``), falls bekannt."""
+
     def iso(value):
         return value.isoformat() if value else None
 
@@ -502,6 +541,10 @@ def serialize_postbox_item(item: ElsterPostboxItem) -> dict[str, object]:
         "fetched_by": item.fetched_by,
         "confirmed_at": iso(item.confirmed_at),
         "confirm_error": item.confirm_error,
+        "seen": item.seen_at is not None,
+        "seen_at": iso(item.seen_at),
+        "seen_by": item.seen_by,
+        "deadline": dict(deadline) if deadline else None,
     }
 
 
@@ -511,6 +554,7 @@ def serialize_postbox_result(result: PostboxResult) -> dict[str, object]:
         "stored": [serialize_postbox_item(item) for item in result.stored],
         "review": result.review,
         "messages": result.messages,
+        "noted": result.noted,
         "other_tax_numbers": result.other_tax_numbers,
         "remaining": result.remaining,
         "unconfirmed": result.unconfirmed,

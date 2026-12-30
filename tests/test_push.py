@@ -157,6 +157,7 @@ def test_register_device_and_status(tmp_path):
     assert {event["key"] for event in status["events"]} == {
         "bank_transactions",
         "elster_submission",
+        "elster_postbox",
         "overdue_open_items",
     }
 

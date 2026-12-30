@@ -16,3 +16,36 @@ services:
       ELSTER_ERIC_LIBRARY_PATH: /opt/eric/lib
     volumes:
       - ${ELSTER_ERIC_HOST_DIR:?ELSTER_ERIC_HOST_DIR must be set}:/opt/eric/lib:ro
+
+  # Täglicher automatischer Abruf des ELSTER-Postfachs der Gesellschaften, für die er
+  # eingeschaltet ist (ELSTER-Postfach → Automatischer Abruf): ein einzelner Prozess, ab
+  # ELSTER_POSTBOX_FETCH_TIME (Standard 07:00, Europe/Berlin). Er braucht ERiC und legt die
+  # Dokumente im selben Upload-Verzeichnis ab wie die App.
+  elster-postbox:
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    command: ["flask", "--app", "run", "elster-postbox-fetch", "--loop"]
+    restart: unless-stopped
+    # Kein Webserver: den HTTP-Healthcheck des Images nicht erben (sonst „unhealthy“).
+    healthcheck:
+      disable: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
+      DATABASE_URL: postgresql+psycopg://openbuchhaltung:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/openbuchhaltung
+      DB_AUTO_MIGRATE: "0"
+      ELSTER_ERIC_LIBRARY_PATH: /opt/eric/lib
+      ELSTER_POSTBOX_FETCH_TIME: ${ELSTER_POSTBOX_FETCH_TIME:-07:00}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    volumes:
+      - app_data:/app/instance
+      - ${ELSTER_ERIC_HOST_DIR:?ELSTER_ERIC_HOST_DIR must be set}:/opt/eric/lib:ro
+    depends_on:
+      app:
+        condition: service_healthy

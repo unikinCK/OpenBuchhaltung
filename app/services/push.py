@@ -45,11 +45,13 @@ logger = logging.getLogger(__name__)
 
 EVENT_BANK_TRANSACTIONS = "bank_transactions"
 EVENT_ELSTER_SUBMISSION = "elster_submission"
+EVENT_ELSTER_POSTBOX = "elster_postbox"
 EVENT_OVERDUE_OPEN_ITEMS = "overdue_open_items"
 EVENT_TEST = "test"
 EVENTS = {
     EVENT_BANK_TRANSACTIONS: "Neue Bankumsätze",
     EVENT_ELSTER_SUBMISSION: "ELSTER-Übermittlung",
+    EVENT_ELSTER_POSTBOX: "Neue Dokumente im ELSTER-Postfach",
     EVENT_OVERDUE_OPEN_ITEMS: "Überfällige offene Posten (täglich)",
 }
 ENVIRONMENTS = ("production", "sandbox")
@@ -339,6 +341,22 @@ def notify_elster_submission(
         body = f"ELSTER-Übermittlung fehlgeschlagen: {document} {period_label}"
     return enqueue_company_event(
         session, company_id=company_id, event=EVENT_ELSTER_SUBMISSION, body=body
+    )
+
+
+def notify_elster_postbox(
+    session: Session, *, company_id: int, count: int, config: Mapping[str, Any] | None = None
+) -> int:
+    """Neue Dokumente aus dem automatischen Abruf des ELSTER-Postfachs; nennt nur die Anzahl."""
+    if count <= 0:
+        return 0
+    body = (
+        "1 neues Dokument im ELSTER-Postfach"
+        if count == 1
+        else f"{count} neue Dokumente im ELSTER-Postfach"
+    )
+    return enqueue_company_event(
+        session, company_id=company_id, event=EVENT_ELSTER_POSTBOX, body=body, config=config
     )
 
 

@@ -1773,6 +1773,69 @@ class ElsterPostboxItem(Base):
     fetched_by: Mapped[str | None] = mapped_column(String(120))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirm_error: Mapped[str | None] = mapped_column(String(300))
+    # Leer: noch von niemandem als gelesen markiert (Hinweis im Dashboard).
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    seen_by: Mapped[str | None] = mapped_column(String(120))
+
+
+class ElsterPostboxAutoFetch(Base):
+    """Schalter für den täglichen automatischen Abruf des ELSTER-Postfachs (ADR-011).
+
+    Höchstens eine Zeile je Gesellschaft. ``user_id`` ist, wer den Abruf eingeschaltet hat: Der
+    Lauf ohne Benutzer stützt sich auf dessen Bestätigung der ELSTER-Hinweise. Die Läufe selbst
+    stehen in ``elster_postbox_run``.
+    """
+
+    __tablename__ = "elster_postbox_auto_fetch"
+    __table_args__ = (
+        UniqueConstraint("company_id", name="uq_elster_postbox_auto_fetch_company"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("user.id", ondelete="SET NULL"))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    changed_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    user: Mapped[User | None] = relationship()
+
+
+class ElsterPostboxRun(Base):
+    """Ein automatischer Abruf des ELSTER-Postfachs mit seinem Ergebnis (ADR-011).
+
+    ``error``: Der Lauf ist gescheitert oder unvollständig (Dokument nicht abgelegt, Empfang
+    nicht bestätigt); ``message`` nennt den Grund. Ältere Läufe werden gelöscht.
+    """
+
+    __tablename__ = "elster_postbox_run"
+    __table_args__ = (
+        CheckConstraint("status IN ('ok', 'error')", name="ck_elster_postbox_run_status_known"),
+        Index("ix_elster_postbox_run_company", "company_id", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    # Neu abgelegte Belege bzw. neu vorgemerkte Einträge (Zuordnung offen, Nachricht ohne Datei).
+    stored: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    noted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unconfirmed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class ElsterTaxAccountQuery(Base):

@@ -48,11 +48,18 @@
       {% endif %}
     </p>
 
+    {% if tasks.elster_auto_fetch_failing %}
+      <ul class="flash-list">
+        <li class="error"><strong>Der automatische Abruf des ELSTER-Postfachs läuft nicht.</strong> Neue Bescheide fallen so nicht auf, ihre Einspruchsfrist läuft trotzdem. <a href="{{ url_for('main.elster_postbox_page', company_id=selected_company_id) }}#automatik">Zum ELSTER-Postfach</a></li>
+      </ul>
+    {% endif %}
+
     <section class="card">
       <h2>Offene Aufgaben</h2>
       {% if tasks.open_bank_transactions or tasks.unlinked_documents
             or tasks.overdue_open_items or tasks.pending_match_suggestions
-            or tasks.due_templates or tasks.agent_proposals %}
+            or tasks.due_templates or tasks.agent_proposals
+            or tasks.elster_new_documents %}
         <div class="stat-grid" style="margin-bottom:0;">
           <a class="stat-card task-card {% if tasks.open_bank_transactions %}task-open{% endif %}"
              href="{{ url_for('main.bank_page', company_id=selected_company_id, status='open') }}">
@@ -83,6 +90,11 @@
              href="{{ url_for('main.agents_page', company_id=selected_company_id) }}">
             <div class="stat-label">Vorschläge der Agenten</div>
             <div class="stat-value">{{ tasks.agent_proposals }}</div>
+          </a>
+          <a class="stat-card task-card {% if tasks.elster_new_documents %}task-open{% endif %}"
+             href="{{ url_for('main.elster_postbox_page', company_id=selected_company_id) }}">
+            <div class="stat-label">Neue Dokumente im ELSTER-Postfach</div>
+            <div class="stat-value">{{ tasks.elster_new_documents }}</div>
           </a>
         </div>
       {% else %}

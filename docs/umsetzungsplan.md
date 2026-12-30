@@ -485,7 +485,9 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       ERiC-Lizenzvertrag mit Bestätigung je Benutzer [Migration 0073].
       Prüfen und Senden in der Oberfläche, echte Meldung nur einmal.
       USt-Jahreserklärung 2023–2026 über ERiC [Migration 0074].
-      Bescheide und Schreiben aus dem ELSTER-Postfach als Belege [Migration 0075].
+      Bescheide und Schreiben aus dem ELSTER-Postfach als Belege [Migration 0075];
+      täglicher automatischer Abruf je Gesellschaft mit Laufprotokoll, Bekanntgabe
+      und Einspruchsfrist am Bescheid und in der Fristenübersicht [Migration 0089].
       Steuerkonto abrufen und mit Bank und Anmeldungen vergleichen [Migration 0081];
       der Echtbetrieb lehnt die Zertifikatsdatei eines Organisationskontos ab
       [30.12.2026], offen: Abruf mit Sicherheitsstick oder Signaturkarte.
