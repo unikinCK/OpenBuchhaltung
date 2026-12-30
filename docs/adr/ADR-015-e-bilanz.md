@@ -1,6 +1,6 @@
 # ADR-015: E-Bilanz nach § 5b EStG
 
-- **Status:** Angenommen
+- **Status:** Angenommen; Punkt 1 (Umfang) durch [ADR-016](ADR-016-handels-und-steuerbilanz.md) erweitert
 - **Datum:** 2026-12-23
 - **Entscheider:** OpenBuchhaltung Kernteam
 
@@ -18,7 +18,7 @@ ist ein XBRL-Dokument nach der HGB-Taxonomie, übertragen über ERiC (Verfahren 
 
 ## Entscheidung
 1. **Umfang:** GmbH, UG, AG und SE mit Einheitsbilanz (`HAOE`), Kerntaxonomie, Gesamtkostenverfahren, SKR03 oder SKR04.
-   Andere Fälle fragt das Formular ab (`special_cases`) und lehnt sie ab: abweichende Steuerbilanz, Umsatzkostenverfahren,
+   Andere Fälle fragt das Formular ab (`special_cases`) und lehnt sie ab: abweichende Steuerbilanz ohne Steuerbuch, Umsatzkostenverfahren,
    Branchentaxonomien, Konzern, Organschaft, Liquidation, § 1a KStG und andere.
 2. **Keine Taxonomie im Repo.** `data/ebilanz/positionen.csv` enthält technische Positionsnamen, Summenbezug und
    Pflichtkennzeichen mit eigenen Bezeichnungen, `data/ebilanz/kontenzuordnung.csv` die eigene Zuordnung von
@@ -58,8 +58,7 @@ ist ein XBRL-Dokument nach der HGB-Taxonomie, übertragen über ERiC (Verfahren 
     unter den Abschreibungen, der Anlagenspiegel zeigt ihn als Abgang.
   - Ohne Buchungen vor dem Wirtschaftsjahr gelten Buchungen seines ersten Tages als Eröffnungsbilanz, außer im
     Gründungsjahr.
-- Offene Punkte: Eröffnungsbilanz als eigene Meldung, berichtigte E-Bilanz, Überleitungsrechnung und abweichende
-  Steuerbilanz, Taxonomie 6.10 (Wirtschaftsjahre ab 2027), Anhang und Anlagenverzeichnis ab 2028.
+- Offene Punkte: Eröffnungsbilanz als eigene Meldung, berichtigte E-Bilanz, Überleitungsrechnung, Taxonomie 6.10 (Wirtschaftsjahre ab 2027), Anhang und Anlagenverzeichnis ab 2028.
 
 ## Alternativen
 - **Taxonomie-Schemas einbinden und zur Laufzeit auswerten:** immer aktuell, aber ohne geklärte Weitergabe nicht im Repo

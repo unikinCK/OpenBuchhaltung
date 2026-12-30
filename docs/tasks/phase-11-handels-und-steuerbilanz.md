@@ -229,6 +229,21 @@ Schätzung der Ertragsteuern dieses Jahr und alle Folgejahre ab (PR 3). Die Sper
   Gründung; Gegenproben mit verfälschtem Ausgleichsposten; Einheitsbilanz bytegleich; Sperre „Unterschiede unter Einheitsbilanz“.
 - **Fertig, wenn:** ERiC ohne Fehler prüft und eine Testübermittlung mit erfundenen Daten vom ELSTER-Server angenommen ist
   (**nur nach Freigabe**, mit Testmerker). Echtes Senden bleibt bis PR 9 gesperrt.
+- **Offen:** die angenommene Testübermittlung. Sie ist für diesen PR ausdrücklich nicht freigegeben (Entscheidung 5);
+  geprüft ist nur lokal mit ERiC, mit erfundenen Daten und ohne Netzwerk.
+- **Festlegungen beim Umsetzen:**
+  - `app/services/ebilanz_tax.py` holt Ergebnis, Unterschiede und Ausgleichsposten in einem Zug aus derselben Quelle wie KSt
+    und GewSt (`tax_result`) und enthält die eigene Abstimmung. Sie läuft vor dem Festhalten und noch einmal vor dem Datensatz.
+  - Der Standard folgt aus den Sätzen: Weicht am Anfang oder im Laufe des Jahres ein Konto ab, gilt „deutsches Steuerrecht“,
+    auch wenn sich die Unterschiede in der Summe aufheben.
+  - Mit Bilanzgewinn stehen Ergebnisverwendung und Bilanzgewinn handelsrechtlich, der Unterschied allein im
+    Ausgleichsposten (Technischer Leitfaden 6.9, B.14.3.2.3.4.2).
+  - Latente Steuern, Drohverluste und selbst geschaffene immaterielle Werte bucht der Benutzer im Steuerbuch aus. Bleibt ein
+    Rest, sperrt die E-Bilanz und nennt Konto und Sachverhalt.
+  - Prüfen und Senden über die Anwendung sind bis PR 9 gesperrt, auch als Testfall, wie bei KSt und GewSt.
+  - Güter im Sammelposten bleiben nach einem Abgang bis zum letzten Jahr des Postens im Anlagenspiegel.
+  - ERiC 44 lehnt die Taxonomie 6.9 für Wirtschaftsjahre ab 2027 ab, 6.10 folgt mit PR 14. Das Beispiel ist deshalb mit
+    Beginn 2025 (Jahre 2025 und 2026) vollständig geprüft; für 2027 beanstandet ERiC allein den Zeitraum der Taxonomie.
 
 ### PR 9 – Festschreiben, Abschluss-Checkliste, Freigabe
 - **Umfang:** Steuerbuch festschreiben (Hash je Satz, danach nur Storno); Integritätsprüfung; Checkliste in der
@@ -257,13 +272,13 @@ Diese Fälle sind bis dahin entweder als manueller Posten mit Rechtsgrundlage er
 - **ERiC 45** für KSt und GewSt 2026, siehe Termine.
 
 ## Entscheidungen des Auftraggebers
-1. **Architektur** nach ADR-016 und Reihenfolge der PRs: **freigegeben am 2026-12-29.** Die Punkte 2 bis 5 sind offen.
+1. **Architektur** nach ADR-016 und Reihenfolge der PRs: **freigegeben am 2026-12-29.** Die Punkte 3 bis 5 sind offen.
 2. **Form der Übermittlung:** errechnete Steuerbilanz (Finanzamt sieht nur Steuerwerte, Überleitung liegt bereit) oder
-   Handelsbilanz mit Überleitungsrechnung. *Empfehlung: errechnete Steuerbilanz.*
+   Handelsbilanz mit Überleitungsrechnung. **Entschieden am 2026-12-30: errechnete Steuerbilanz.**
 3. **Abgabe 2026** mit oder ohne Steuerberatung. *Empfehlung: Bau auf den 02.08.2027 ausrichten, Fachfragen in jedem Fall
    vorher stellen.*
 4. **Handelsrechtliche Nutzungsdauern** der digitalen Güter festlegen, sobald Frage 1 unten beantwortet ist.
-5. **Testübermittlung** in PR 8 mit erfundenen Daten erlauben.
+5. **Testübermittlung** mit erfundenen Daten erlauben. Für PR 8 am 2026-12-30 ausdrücklich nicht freigegeben; offen.
 
 Bereits begründete Einordnungen am Anlagegut, etwa als Peripherie mit dem Verfahren `digital`, werden übernommen und nicht
 neu aufgerollt.

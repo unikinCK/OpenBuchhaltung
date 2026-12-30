@@ -11,17 +11,20 @@
   </table>
 {% endfor %}
 {% if reconciliation %}
+  {% set with_ledger = reconciliation.tax_ledger_total is defined %}
   <h3 style="margin-top:1.5rem;">Abstimmung mit der Buchhaltung</h3>
   <table data-no-sort>
     <thead><tr><th>Position</th><th class="num">Euro</th></tr></thead>
     <tbody>
       <tr><td>Bilanzsumme laut Berichte → Bilanz, mit Abschlussbuchungen</td><td class="num">{{ reconciliation.books_total | betrag }}</td></tr>
+      {% if with_ledger %}<tr><td>Unterschied der Steuerbilanz laut Steuerbuch</td><td class="num">{{ reconciliation.tax_ledger_total | betrag }}</td></tr>{% endif %}
       {% for move in reconciliation.moves %}
         <tr><td>{{ move.account_code }} {{ move.account_name }}: steht wegen des Saldos auf der {{ "Aktivseite" if move.amount | float > 0 else "Passivseite" }}, in den Berichten nach Kontoart</td><td class="num">{{ move.amount | betrag }}</td></tr>
       {% endfor %}
       {% if reconciliation.deficit | float %}<tr><td>Nicht durch Eigenkapital gedeckter Fehlbetrag</td><td class="num">{{ reconciliation.deficit | betrag }}</td></tr>{% endif %}
       <tr style="font-weight:bold;"><td>Bilanzsumme der E-Bilanz</td><td class="num">{{ reconciliation.total | betrag }}</td></tr>
       <tr><td>Ergebnis laut Berichte → GuV, mit Abschlussbuchungen</td><td class="num">{{ reconciliation.books_net_income | betrag }}</td></tr>
+      {% if with_ledger %}<tr><td>Unterschied der Steuerbilanz laut Steuerbuch</td><td class="num">{{ reconciliation.tax_ledger_net_income | betrag }}</td></tr>{% endif %}
       {% if reconciliation.appropriation | float %}<tr><td>Davon Ergebnisverwendung</td><td class="num">{{ reconciliation.appropriation | betrag }}</td></tr>{% endif %}
       <tr style="font-weight:bold;"><td>Jahresüberschuss der E-Bilanz</td><td class="num">{{ reconciliation.net_income | betrag }}</td></tr>
     </tbody>

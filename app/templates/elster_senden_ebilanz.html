@@ -3,7 +3,7 @@
 {% block values %}
   <section class="card">
     <h2>Angaben an das Finanzamt (Fassung {{ record.version }})</h2>
-    <p class="muted">Einheitsbilanz nach Gesamtkostenverfahren, Taxonomie {{ calculation.taxonomy }} · Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
+    <p class="muted">{{ "Steuerbilanz (deutsches Steuerrecht)" if calculation.accounting_standard == "AO" else "Einheitsbilanz" }} nach Gesamtkostenverfahren, Taxonomie {{ calculation.taxonomy }} · Steuernummer: {{ company.tax_number or "fehlt" }} · Bundesfinanzamtsnummer: {{ company.tax_office_number or "fehlt" }} · <a href="{{ url_for('main.company_master_data_page', company_id=company.id) }}">Firmendaten</a></p>
     {% include "_ebilanz_werte.html" %}
   </section>
   {% if asset_rows %}

@@ -196,21 +196,3 @@ def span_for(
         ),
         None,
     )
-
-
-def ledger_block(
-    session: Session, company_id: int, date_from: date, date_to: date, *, subject: str
-) -> str | None:
-    """Warum ``subject`` für den Zeitraum gesperrt ist (``None`` ohne Steuerbuch).
-
-    Bis eine Meldung das steuerliche Ergebnis selbst liest, wird sie abgelehnt, statt den Wert
-    der Handelsbilanz zu melden.
-    """
-    span = span_for(session, company_id, date_from, date_to)
-    if span is None:
-        return None
-    return (
-        f"Gesperrt: Diese Gesellschaft führt ab {span.start.label} ein Steuerbuch mit den "
-        f"Unterschieden zwischen Handels- und Steuerbilanz. {subject} berücksichtigt es noch "
-        "nicht und würde falsche Werte ausweisen."
-    )
