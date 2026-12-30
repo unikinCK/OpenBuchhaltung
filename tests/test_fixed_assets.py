@@ -432,6 +432,76 @@ def test_fixed_assets_ui_reads_german_amounts(tmp_path: Path) -> None:
         assert asset.disposal_date is None
 
 
+def test_fixed_assets_ui_reads_rates_and_quantities_with_comma(tmp_path: Path) -> None:
+    app = _create_ui_app(tmp_path)
+    client = app.test_client()
+    client.post("/auth/login", data={"username": "admin", "password": "admin123"})
+    client.post("/tenants", data={"tenant_name": "Sätze", "company_name": "Sätze GmbH"})
+    for code, name, account_type in (("0400", "BGA", "asset"), ("4830", "AfA", "expense")):
+        client.post(
+            "/accounts",
+            data={"company_id": "1", "code": code, "name": name, "account_type": account_type},
+        )
+
+    def create(number: str, **values: str) -> str:
+        return client.post(
+            "/anlagen",
+            data={
+                "company_id": "1",
+                "asset_number": number,
+                "name": "Maschine",
+                "acquisition_date": "2026-01-10",
+                "acquisition_cost": "10000",
+                "asset_account_id": "1",
+                "depreciation_account_id": "2",
+                **values,
+            },
+            follow_redirects=True,
+        ).get_data(as_text=True)
+
+    def edit(asset_id: int, **values: str) -> str:
+        return client.post(
+            f"/anlagen/{asset_id}/bearbeiten", data=values, follow_redirects=True
+        ).get_data(as_text=True)
+
+    def stored(asset_id: int) -> tuple[Decimal | None, Decimal | None]:
+        with app.extensions["db_session_factory"]() as db_session:
+            asset = db_session.get(FixedAsset, asset_id)
+            return asset.degressive_rate, asset.total_units
+
+    degressive = {"method": "degressive", "useful_life_months": "156"}
+    assert "degressiver Satz" in create("A-X", degressive_rate="viel", **degressive)
+    create("A-1", degressive_rate="12,5", **degressive)
+    create("A-2", method="leistung", total_units="50.000")
+    assert stored(1) == (Decimal("12.5"), None)
+    assert stored(2) == (None, Decimal("50000"))
+
+    assert "Anlagegut wurde aktualisiert." in edit(1, degressive_rate="23,0769")
+    assert stored(1)[0] == Decimal("23.0769")
+    assert "Anlagegut wurde aktualisiert." in edit(1, degressive_rate="15.3846")
+    assert stored(1)[0] == Decimal("15.3846")
+    assert "Anlagegut wurde aktualisiert." in edit(2, total_units="100.000,5")
+    assert stored(2)[1] == Decimal("100000.5")
+
+    # Unlesbare Werte: Meldung, und auch die übrigen Felder bleiben, wie sie waren.
+    for asset_id, values in ((1, {"degressive_rate": "23,,1"}), (2, {"total_units": "viel"})):
+        before = stored(asset_id)
+        page = edit(asset_id, name="Umbenannt", **values)
+        assert "ist keine gültige Zahl" in page
+        assert "Anlagegut wurde aktualisiert." not in page and "Umbenannt" not in page
+        assert stored(asset_id) == before
+
+    def depreciate(units: str) -> str:
+        return client.post(
+            "/anlagen/2/abschreiben",
+            data={"fiscal_year": "2026", "units": units},
+            follow_redirects=True,
+        ).get_data(as_text=True)
+
+    assert "Die Jahresleistung ist keine gültige Zahl." in depreciate("viel")
+    assert "AfA 2026: 1.000,00 gebucht" in depreciate("10.000,05")
+
+
 def test_fixed_assets_api_impairment_and_disposal(tmp_path: Path) -> None:
     app = _create_ui_app(tmp_path)
     client = app.test_client()

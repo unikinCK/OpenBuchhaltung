@@ -1263,7 +1263,9 @@ derselben Transaktion mit: ein aus der Buchung verbuchter Bankumsatz wird wieder
 „open“, ein AfA-/Abgangssatz wird zurückgenommen (Buchwert und Anlagenstatus
 folgen dem Hauptbuch), ein gebuchter Lohnlauf wird wieder Entwurf und ein mit
 der Buchung ausgeglichener offener Posten lebt um den Ausgleichsbetrag wieder
-auf. Das Stornodatum darf nicht vor dem Buchungsdatum des Originals liegen. Die Buchung eines
+auf. Das Stornodatum darf nicht vor dem Buchungsdatum des Originals liegen. In der Oberfläche ist es
+neben dem Knopf „Stornieren“ wählbar; vorgeschlagen ist das Buchungsdatum, bei gesperrter Periode oder
+abgeschlossenem Geschäftsjahr das heutige. REST und MCP nehmen ohne `reversal_date` das heutige Datum. Die Buchung eines
 Kassenbuch-Eintrags wird nur im [Kassenbuch](#kassenbuch) storniert.
 
 ## E-Rechnung importieren (XRechnung / ZUGFeRD)
@@ -1895,8 +1897,8 @@ Steuerrecht in beiden Bilanzen steht.
    Abschreibungskonto inaktiv, etwa nach einer Bereinigung des Kontenrahmens, geben Sie ein neues Aufwandskonto an
    (`depreciation_account_code`). Wurde die gebuchte Abschreibung schon von Hand auf ein anderes Konto umgebucht, nennt das
    Programm die Umbuchung. Stornieren Sie diese zuerst, das geht auch bei inaktivem Konto. Das Stornodatum muss im selben
-   Wirtschaftsjahr liegen. Der Knopf „Stornieren“ in der Oberfläche nimmt immer das heutige Datum; sonst REST
-   `POST /api/v1/journal-entries/<id>/reverse` oder MCP `reverse_journal_entry` mit `reversal_date` verwenden.
+   Wirtschaftsjahr liegen. Es ist neben dem Knopf „Stornieren“ auf der Buchungsseite wählbar; REST
+   `POST /api/v1/journal-entries/<id>/reverse` und MCP `reverse_journal_entry` nehmen `reversal_date`.
 2. **Vorschau rechnen** (REST `POST /api/v1/fixed-assets/conversion/preview`, MCP `preview_fixed_asset_conversion`): Stornos,
    neue Abschreibungen, Buchwerte vorher und nachher und eine Prüfsumme. Gespeichert wird nichts.
 3. **Umstellen** (REST `POST /api/v1/fixed-assets/conversion`, MCP `convert_fixed_assets`) mit denselben Angaben und der

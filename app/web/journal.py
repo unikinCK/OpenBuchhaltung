@@ -47,6 +47,7 @@ from app.services.journal_templates import (
 from app.services.partners import partner_display_number
 from app.services.scoping import scoped_select
 from app.web.blueprint import main_bp
+from app.web.formatting import format_date
 from app.web.helpers import (
     changed_by,
     company_context,
@@ -696,6 +697,13 @@ def _load_entry(session, journal_entry_id: int) -> JournalEntry:
     return entry
 
 
+def _suggested_reversal_date(entry: JournalEntry, fiscal_year: FiscalYear) -> date:
+    """Buchungsdatum, solange dort noch gebucht werden kann, sonst heute (nie davor)."""
+    if fiscal_year.is_closed or entry.period.locks:
+        return max(date.today(), entry.entry_date)
+    return entry.entry_date
+
+
 def _render_entry_detail(journal_entry_id: int):
     """Detailseite einer Buchung: Zeilen, Partner, Belege, Status und Aktionen."""
     session_factory = get_session_factory()
@@ -809,6 +817,7 @@ def _render_entry_detail(journal_entry_id: int):
                 and entry.source
                 not in {SOURCE_CASH_BOOK, SOURCE_VAT_FX_DIFFERENCE, "sales_invoice"}
             ),
+            "suggested_reversal_date": _suggested_reversal_date(entry, fiscal_year),
             "history": history,
             "source_label": SOURCE_LABELS.get(entry.source),
             "all_partners": [partner for partner in partners if partner.is_active],
@@ -820,7 +829,6 @@ def _render_entry_detail(journal_entry_id: int):
             "buchung_detail.html",
             companies=companies,
             selected_company_id=entry.company_id,
-            today=date.today().isoformat(),
             **context,
         )
 
@@ -972,11 +980,9 @@ def reverse_journal_entry_action(journal_entry_id: int):
         company_id = entry.company_id
         fallback = _safe_next(url_for("main.journal_page", company_id=company_id))
         try:
-            reversal_date = (
-                date.fromisoformat(reversal_date_raw) if reversal_date_raw else date.today()
-            )
+            reversal_date = date.fromisoformat(reversal_date_raw)
         except ValueError:
-            flash("Ungültiges Stornodatum.", "error")
+            flash("Bitte ein gültiges Stornodatum angeben.", "error")
             return redirect(fallback)
         original_number = entry.posting_number
         try:
@@ -991,7 +997,8 @@ def reverse_journal_entry_action(journal_entry_id: int):
             return redirect(fallback)
 
     flash(
-        f"Buchung {original_number} wurde storniert (Stornobuchung {reversal.posting_number}).",
+        f"Buchung {original_number} wurde storniert (Stornobuchung {reversal.posting_number} "
+        f"vom {format_date(reversal_date)}).",
         "success",
     )
     return redirect(fallback)

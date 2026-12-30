@@ -20,15 +20,19 @@
         </form>
       {% endif %}
       {% if can_reverse %}
-        <form method="post" action="{{ url_for('main.reverse_journal_entry_action', journal_entry_id=entry.id) }}">
+        <form method="post" action="{{ url_for('main.reverse_journal_entry_action', journal_entry_id=entry.id) }}" class="inline-form">
           <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
-          <input type="hidden" name="reversal_date" value="{{ today }}" />
           <input type="hidden" name="next" value="{{ url_for('main.journal_entry_detail_page', journal_entry_id=entry.id) }}" />
-          <button type="submit" class="danger btn-sm" data-confirm="Buchung {{ entry.posting_number }} per Gegenbuchung stornieren?">Stornieren</button>
+          <label for="reversal_date" class="muted small">Storno zum</label>
+          <input id="reversal_date" name="reversal_date" type="date" value="{{ suggested_reversal_date.isoformat() }}" min="{{ entry.entry_date.isoformat() }}" required />
+          <button type="submit" class="danger btn-sm" data-confirm="Buchung {{ entry.posting_number }} zum gewählten Datum per Gegenbuchung stornieren?">Stornieren</button>
         </form>
       {% endif %}
     </div>
   </div>
+  {% if can_reverse and suggested_reversal_date != entry.entry_date %}
+    <p class="hint">Die Periode der Buchung ist gesperrt oder das Geschäftsjahr abgeschlossen. Als Stornodatum ist deshalb heute vorgeschlagen.</p>
+  {% endif %}
 
   <section class="card">
     <dl class="meta-grid">
