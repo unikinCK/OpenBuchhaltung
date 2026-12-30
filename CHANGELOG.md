@@ -8,6 +8,14 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Steuerkonto: Ablehnung der Zertifikatsdatei erklärt (ADR-011)
+- **Behoben:** Lehnt ELSTER den Abruf des Steuerkontos mit Code 130025001 ab, riet OpenBuchhaltung zu einem späteren
+  Versuch. Jetzt steht dort der Grund: ELSTER lässt die Zertifikatsdatei eines Organisationskontos für diese Abfrage im
+  Echtbetrieb nicht zu, nur ElsterSecure, Sicherheitsstick oder Signaturkarte. Der Hinweis nennt den Weg über Mein ELSTER
+  und gilt in Oberfläche, REST und MCP.
+- **Geändert:** Die Voraussetzungen auf der Seite „Steuerkonto“, in README und ADR-011 nennen die Login-Option. Der
+  bisher offene Punkt „Echtbetrieb mit Zertifikatsdatei“ ist geklärt.
+
 ### Agenten: geprüfte Fakten, Fristen und Liquidität (ADR-017)
 - **Neu:** Seite „Liquidität“ mit dem voraussichtlichen Kontostand je Woche aus Buchsaldo, noch nicht gebuchten Umsätzen,
   offenen Posten, Löhnen samt Abgaben, Umsatzsteuer und monatlich wiederkehrenden Zahlungen. REST
