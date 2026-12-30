@@ -4,7 +4,7 @@
 Neuaufbau der Tabelle, denn ihr Löschen nähme die Zeilen der Sätze mit.
 
 Revision ID: 20261230_0087
-Revises: 20261229_0085
+Revises: 20261229_0086
 Create Date: 2026-12-30
 """
 
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261230_0087"
-down_revision = "20261229_0085"
+down_revision = "20261229_0086"
 branch_labels = None
 depends_on = None
 

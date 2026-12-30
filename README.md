@@ -1846,7 +1846,7 @@ nicht beurteilen; dort steht „selbst prüfen“. Ohne Steuerbuch entfallen die
   Meldungen `confirmed: true`, auch beim Wiederholen eines gescheiterten Versuchs. Körperschaft- und Gewerbesteuer ab 2026 brauchen eine neuere
   ERiC-Version und werden bis dahin abgelehnt.
 - Obi und andere KI-Werkzeuge im Chat führen Festschreiben, Öffnen und Stornieren erst aus, wenn der Benutzer den Knopf
-  bestätigt.
+  bestätigt. Agenten merken solche Schritte nur als Vorschlag vor; Festschreiben und Öffnen gibt dann ein Administrator frei.
 
 ### Steuerliche Werte je Anlagegut
 
