@@ -4,6 +4,89 @@
 
 {% block title %}Berichte – OpenBuchhaltung{% endblock %}
 
+{# Abweichung der Steuerbilanz zur Handelsbilanz als Marke hinter der Bezeichnung. #}
+{% macro deviation(node) -%}
+  {% if is_tax and node.difference %}<span class="badge badge-warning" title="Abweichung zur Handelsbilanz ({{ node.commercial | betrag }})">{{ '+' if node.difference > 0 else '−' }}{{ node.difference | abs | betrag }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro amount(value) -%}
+  <span class="num{% if value < 0 %} negative{% endif %}">{{ value | betrag }}</span>
+{%- endmacro %}
+
+{# Aufklappbare Zeile: Bezeichnung und Betrag, darunter die Konten mit Link zum Kontoblatt. #}
+{% macro expandable(node, accounts, ledger_args, level='position') -%}
+  <details class="report-node report-{{ level }}">
+    <summary class="report-row">
+      <span class="report-label">{{ node.label }} {{ deviation(node) }}</span>
+      {{ amount(node.amount) }}
+    </summary>
+    <ul class="report-accounts">
+      {% for account in accounts %}
+        <li class="report-row">
+          <span class="report-label">{{ account_link(account.account_id, account.code, account.name, ledger_args) }} {{ deviation(account) }}</span>
+          {{ amount(account.amount) }}
+        </li>
+      {% endfor %}
+    </ul>
+  </details>
+{%- endmacro %}
+
+{% macro balance_side(title, side, total_label, ledger_args) -%}
+  <div class="t-side">
+    <h3 class="t-title">{{ title }}</h3>
+    <div class="t-body">
+      {% for group in side.groups %}
+        {% if group.positions %}
+          <div class="report-row report-group">
+            <span class="report-label">{{ group.label }} {{ deviation(group) }}</span>
+            {{ amount(group.amount) }}
+          </div>
+          {% for position in group.positions %}
+            {{ expandable(position, position.accounts, ledger_args) }}
+          {% endfor %}
+          {% if group.accounts %}
+            {{ expandable({"label": "Weitere Posten", "amount": group.accounts | sum(attribute="amount"), "difference": group.accounts | sum(attribute="difference"), "commercial": group.accounts | sum(attribute="commercial")}, group.accounts, ledger_args) }}
+          {% endif %}
+        {% else %}
+          {{ expandable(group, group.accounts, ledger_args, 'group') }}
+        {% endif %}
+      {% else %}
+        <p class="muted">Keine Buchungen.</p>
+      {% endfor %}
+    </div>
+    <div class="report-row report-total">
+      <span class="report-label">{{ total_label }}</span>
+      {{ amount(side.amount) }}
+    </div>
+  </div>
+{%- endmacro %}
+
+{# Umschalter Handels-/Steuerbilanz; der aktive Reiter bleibt erhalten. #}
+{% macro basis_switch() -%}
+  <div class="segmented" role="group" aria-label="Sicht">
+    <a href="{{ url_for('main.reports_page', company_id=selected_company_id, tab=active_tab, **report_args) }}" data-carry-tab {% if not is_tax %}class="active" aria-current="true"{% endif %}>Handelsbilanz</a>
+    <a href="{{ url_for('main.reports_page', company_id=selected_company_id, tab=active_tab, basis='tax', **report_args) }}" data-carry-tab {% if is_tax %}class="active" aria-current="true"{% endif %}>Steuerbilanz</a>
+  </div>
+{%- endmacro %}
+
+{% macro tax_note() -%}
+  {% if basis_error %}
+    <p class="callout callout-warning">Die Steuerbilanz lässt sich gerade nicht zeigen, deshalb steht hier die Handelsbilanz. {{ basis_error }} <a href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id) }}">Zur Steuerbilanz</a></p>
+  {% elif is_tax %}
+    {% set ledger = balance_sheet.tax_ledger %}
+    <p class="callout">
+      Steuerbilanz für das Wirtschaftsjahr {{ balance_sheet.period.fiscal_year }} einschließlich Abschlussbuchungen, unabhängig vom gewählten Zeitraum.
+      {% if ledger.enabled %}
+        Gelb markiert ist die Abweichung zur Handelsbilanz.
+        <a href="{{ url_for('main.tax_ledger_page', company_id=selected_company_id, fiscal_year_id=ledger.fiscal_year_id) }}">Überleitung und Sätze im Steuerbuch</a>
+      {% else %}
+        In diesem Jahr gibt es kein Steuerbuch: Die Handelsbilanz ist zugleich die Steuerbilanz.
+      {% endif %}
+    </p>
+    {% for problem in ledger.problems %}<p class="callout callout-warning">{{ problem }}</p>{% endfor %}
+  {% endif %}
+{%- endmacro %}
+
 {% block content %}
   <h1 class="page-title">Berichte</h1>
 
@@ -19,6 +102,8 @@
       <h2>Auswertungszeitraum</h2>
       <form method="get" action="{{ url_for('main.reports_page') }}" class="inline-form">
         <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <input type="hidden" name="tab" value="{{ active_tab }}" data-tab-input />
+        {% if is_tax %}<input type="hidden" name="basis" value="tax" />{% endif %}
         <label for="date_from">Von</label>
         <input id="date_from" name="date_from" type="date" value="{{ date_from.isoformat() if date_from else '' }}" style="width:auto;" />
         <label for="date_to">Bis / Stichtag</label>
@@ -39,8 +124,91 @@
       </p>
     </section>
 
-    <section class="card">
-      <h2>Summen- und Saldenliste</h2>
+    {% if is_tax %}
+      {# Kontoblätter passend zum Wirtschaftsjahr der Steuerbilanz. #}
+      {% set period_ledger_args = {"date_from": balance_sheet.tax_ledger.date_from, "date_to": balance_sheet.tax_ledger.date_to} %}
+      {% set as_of_ledger_args = {"date_to": balance_sheet.tax_ledger.date_to, "fiscal_year_id": "alle"} %}
+    {% endif %}
+
+    <nav class="tabs" role="tablist" aria-label="Berichte" data-tabs>
+      {% for key, label in report_tabs %}
+        <a role="tab" id="tab-{{ key }}" data-tab="{{ key }}" aria-controls="panel-{{ key }}"
+           aria-selected="{{ 'true' if key == active_tab else 'false' }}"
+           {% if key == active_tab %}class="active"{% endif %}
+           href="{{ url_for('main.reports_page', company_id=selected_company_id, tab=key, basis='tax' if is_tax else none, **report_args) }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+
+    <section class="card tab-panel" id="panel-bilanz" role="tabpanel" aria-labelledby="tab-bilanz" data-tab-panel="bilanz" {% if active_tab != 'bilanz' %}hidden{% endif %}>
+      <div class="report-head">
+        <h2>{{ 'Steuerbilanz' if is_tax else 'Bilanz' }}
+          <span class="report-period">{% if balance_sheet.period.as_of %}zum {{ balance_sheet.period.as_of | datum }}{% else %}alle Buchungen bis heute{% endif %}{% if balance_sheet.period.fiscal_year %} · Wirtschaftsjahr {{ balance_sheet.period.fiscal_year }}{% endif %}</span>
+        </h2>
+        <div class="report-tools">
+          {{ basis_switch() }}
+          <button type="button" class="secondary btn-sm" data-toggle-all="#bilanz-konto" data-label-open="Alle aufklappen" data-label-close="Alle zuklappen">Alle aufklappen</button>
+        </div>
+      </div>
+      {{ tax_note() }}
+      <div class="t-account" id="bilanz-konto">
+        {{ balance_side('Aktiva', balance_sheet.assets, 'Summe Aktiva', as_of_ledger_args) }}
+        {{ balance_side('Passiva', balance_sheet.liabilities_and_equity, 'Summe Passiva', as_of_ledger_args) }}
+      </div>
+      <p class="report-check">
+        Bilanzgleichheit:
+        {% if balance_sheet.totals.is_balanced %}
+          <span class="badge badge-success">Ja</span>
+        {% else %}
+          <span class="badge badge-danger">Nein</span> Differenz: {{ balance_sheet.totals.difference | betrag }}
+        {% endif %}
+        {% if not balance_sheet.chart %}
+          <span class="muted">· Kontenrahmen nicht erkannt, deshalb nur nach Kontoart gegliedert.</span>
+        {% endif %}
+      </p>
+    </section>
+
+    <section class="card tab-panel" id="panel-guv" role="tabpanel" aria-labelledby="tab-guv" data-tab-panel="guv" {% if active_tab != 'guv' %}hidden{% endif %}>
+      <div class="report-head">
+        <h2>{{ 'Steuerliche Gewinnermittlung' if is_tax else 'Gewinn- und Verlustrechnung' }}
+          <span class="report-period">
+            {% set guv_period = income_statement.period %}
+            {% if guv_period.date_from and guv_period.date_to %}{{ guv_period.date_from | datum }} – {{ guv_period.date_to | datum }}
+            {% elif guv_period.date_from %}ab {{ guv_period.date_from | datum }}
+            {% elif guv_period.date_to %}bis {{ guv_period.date_to | datum }}
+            {% else %}alle Buchungen{% endif %}
+          </span>
+        </h2>
+        <div class="report-tools">
+          {{ basis_switch() }}
+          <button type="button" class="secondary btn-sm" data-toggle-all="#guv-staffel" data-label-open="Alle aufklappen" data-label-close="Alle zuklappen">Alle aufklappen</button>
+        </div>
+      </div>
+      {{ tax_note() }}
+      <div class="staffel" id="guv-staffel">
+        {% for line in income_statement.lines %}
+          {% if line.kind == 'position' %}
+            {{ expandable(line, line.accounts, period_ledger_args, 'line') }}
+          {% else %}
+            <div class="report-row {{ 'report-total' if line.kind == 'total' else 'report-subtotal' }}">
+              <span class="report-label">{{ line.label }} {{ deviation(line) }}</span>
+              {{ amount(line.amount) }}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if not income_statement.chart %}
+        <p class="muted">Kontenrahmen nicht erkannt, deshalb nur nach Erträgen und Aufwendungen gegliedert.</p>
+      {% endif %}
+    </section>
+
+    <section class="card tab-panel" id="panel-susa" role="tabpanel" aria-labelledby="tab-susa" data-tab-panel="susa" {% if active_tab != 'susa' %}hidden{% endif %}>
+      <div class="report-head">
+        <h2>Summen- und Saldenliste</h2>
+        <div class="report-tools">
+          <a class="button-secondary btn-sm" href="{{ url_for('main.download_trial_balance_csv', company_id=selected_company_id, **report_args) }}">Als CSV exportieren</a>
+        </div>
+      </div>
+      {% if is_tax %}<p class="muted">Die Summen- und Saldenliste zeigt immer das Hauptbuch (Handelsbilanz) im gewählten Zeitraum.</p>{% endif %}
       {% if trial_balance %}
         <table class="data">
           <thead>
@@ -67,6 +235,10 @@
       {% else %}
         <p class="muted">Noch keine Buchungen für diese Gesellschaft.</p>
       {% endif %}
+    </section>
+
+    <section class="card tab-panel" id="panel-exporte" role="tabpanel" aria-labelledby="tab-exporte" data-tab-panel="exporte" {% if active_tab != 'exporte' %}hidden{% endif %}>
+      <h2>Exporte</h2>
       <p>
         <a href="{{ url_for('main.download_trial_balance_csv', company_id=selected_company_id, **report_args) }}">Summen-/Saldenliste als CSV exportieren</a>
         ·
@@ -81,6 +253,7 @@
         <a href="{{ url_for('main.consolidation_page', company_id=selected_company_id, **report_args) }}">Konsolidierte Auswertung</a>
       </p>
       {% if datev_fiscal_years %}
+        <h3>DATEV</h3>
         <form method="get" action="{{ url_for('main.download_datev_csv') }}" class="inline-form" id="datev-export">
           <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
           <strong title="Brutto-Prinzip: Umsatz-/Vorsteuer über DATEV-Automatikkonten bzw. Steuerschlüssel">DATEV-Buchungsstapel (EXTF, {{ datev_chart|upper if datev_chart else 'Kontenrahmen nicht erkannt' }})</strong>
@@ -113,62 +286,5 @@
         <p class="muted">DATEV-Buchungsstapel: noch kein Wirtschaftsjahr angelegt – es entsteht mit der ersten Buchung.</p>
       {% endif %}
     </section>
-
-    <div class="report-grid">
-      <section class="card">
-        <h2>GuV</h2>
-        <table data-no-sort>
-          <thead>
-            <tr><th>Position</th><th class="num">Betrag</th></tr>
-          </thead>
-          <tbody>
-            {% for row in income_statement.revenues %}
-              <tr><td>{{ account_link(row.account_id, row.code, row.name, period_ledger_args) }}</td><td class="num">{{ row.amount | betrag }}</td></tr>
-            {% endfor %}
-            <tr><td><strong>Umsätze</strong></td><td class="num"><strong>{{ income_statement.totals.total_revenue | betrag }}</strong></td></tr>
-            {% for row in income_statement.expenses %}
-              <tr><td>{{ account_link(row.account_id, row.code, row.name, period_ledger_args) }}</td><td class="num">−{{ row.amount | betrag }}</td></tr>
-            {% endfor %}
-            <tr><td><strong>Aufwendungen</strong></td><td class="num"><strong>−{{ income_statement.totals.total_expense | betrag }}</strong></td></tr>
-            <tr><td><strong>Jahresergebnis</strong></td><td class="num"><strong{% if income_statement.totals.net_income < 0 %} class="negative"{% endif %}>{{ income_statement.totals.net_income | betrag }}</strong></td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section class="card">
-        <h2>Bilanz</h2>
-        <table>
-          <thead>
-            <tr><th>Aktiva</th><th class="num">Betrag</th></tr>
-          </thead>
-          <tbody>
-            {% for row in balance_sheet.assets %}
-              <tr><td>{{ account_link(row.account_id, row.code, row.name, as_of_ledger_args) }}</td><td class="num">{{ row.amount | betrag }}</td></tr>
-            {% endfor %}
-            <tr data-sort-fixed><td><strong>Summe Aktiva</strong></td><td class="num"><strong>{{ balance_sheet.totals.total_assets | betrag }}</strong></td></tr>
-          </tbody>
-        </table>
-        <br />
-        <table>
-          <thead>
-            <tr><th>Passiva</th><th class="num">Betrag</th></tr>
-          </thead>
-          <tbody>
-            {% for row in balance_sheet.liabilities_and_equity %}
-              <tr><td>{{ account_link(row.account_id, row.code, row.name, as_of_ledger_args) }}</td><td class="num">{{ row.amount | betrag }}</td></tr>
-            {% endfor %}
-            <tr data-sort-fixed><td><strong>Summe Passiva</strong></td><td class="num"><strong>{{ balance_sheet.totals.total_liabilities_and_equity | betrag }}</strong></td></tr>
-          </tbody>
-        </table>
-        <p>
-          Bilanzgleichheit:
-          {% if balance_sheet.totals.is_balanced %}
-            <strong>Ja</strong>
-          {% else %}
-            <strong class="negative">Nein</strong> (Differenz: {{ balance_sheet.totals.difference | betrag }})
-          {% endif %}
-        </p>
-      </section>
-    </div>
   {% endif %}
 {% endblock %}

@@ -15,11 +15,15 @@ from app.services.datev_export import (
     datev_fiscal_years,
     resolve_datev_export_period,
 )
-from app.services.reports import (
-    balance_sheet_for_company,
-    income_statement_for_company,
-    trial_balance_for_company,
+from app.services.report_structure import (
+    COMMERCIAL,
+    TAX,
+    ReportStructureError,
+    parse_basis,
+    structured_balance_sheet,
+    structured_income_statement,
 )
+from app.services.reports import trial_balance_for_company
 from app.web.blueprint import main_bp
 from app.web.helpers import (
     company_context,
@@ -34,6 +38,39 @@ def _include_closing_entries() -> bool:
     """Schalter „inkl. Abschlussbuchungen“ (Checkbox bzw. Query-Parameter)."""
     raw = (request.args.get("include_closing_entries") or "").strip().lower()
     return raw in {"1", "true", "on", "yes", "ja"}
+
+
+REPORT_TABS = (
+    ("bilanz", "Bilanz"),
+    ("guv", "GuV"),
+    ("susa", "Summen und Salden"),
+    ("exporte", "Exporte"),
+)
+
+
+def _basis() -> str:
+    """Handels- oder Steuerbilanz; Unbekanntes zeigt die Handelsbilanz."""
+    try:
+        return parse_basis(request.args.get("basis"))
+    except ReportStructureError:
+        return COMMERCIAL
+
+
+def _active_tab() -> str:
+    tab = (request.args.get("tab") or "").strip().lower()
+    return tab if tab in dict(REPORT_TABS) else REPORT_TABS[0][0]
+
+
+def _statements(session, company_id: int, basis: str, **period) -> tuple[dict, dict]:
+    balance_period = {key: value for key, value in period.items() if key != "date_from"}
+    return (
+        structured_balance_sheet(
+            session=session, company_id=company_id, basis=basis, **balance_period
+        ),
+        structured_income_statement(
+            session=session, company_id=company_id, basis=basis, **period
+        ),
+    )
 
 
 def _datev_selection(
@@ -71,8 +108,9 @@ def reports_page():
         companies, selected_company_id = company_context(session)
 
         trial_balance = []
-        income_statement = {"revenues": [], "expenses": [], "totals": {}}
-        balance_sheet = {"assets": [], "liabilities_and_equity": [], "totals": {}, "period": {}}
+        income_statement = balance_sheet = None
+        basis = _basis()
+        basis_error = None
         datev_chart = None
         datev_years: list[DatevFiscalYear] = []
         if selected_company_id:
@@ -83,19 +121,22 @@ def reports_page():
                 date_to=date_to,
                 include_closing_entries=include_closing_entries,
             )
-            income_statement = income_statement_for_company(
-                session=session,
-                company_id=selected_company_id,
-                date_from=date_from,
-                date_to=date_to,
-                include_closing_entries=include_closing_entries,
-            )
-            balance_sheet = balance_sheet_for_company(
-                session=session,
-                company_id=selected_company_id,
-                date_to=date_to,
-                include_closing_entries=include_closing_entries,
-            )
+            period = {
+                "date_from": date_from,
+                "date_to": date_to,
+                "include_closing_entries": include_closing_entries,
+            }
+            try:
+                balance_sheet, income_statement = _statements(
+                    session, selected_company_id, basis, **period
+                )
+            except ReportStructureError as exc:
+                # Die Steuerbilanz lässt sich nicht bilden: Grund nennen, Handelsbilanz zeigen.
+                basis_error = str(exc)
+                basis = COMMERCIAL
+                balance_sheet, income_statement = _statements(
+                    session, selected_company_id, basis, **period
+                )
             # Kontenrahmen, nach dem der DATEV-Export Automatikkonten setzt.
             datev_chart = detect_company_chart(session=session, company_id=selected_company_id)
             datev_years = datev_fiscal_years(session=session, company_id=selected_company_id)
@@ -110,6 +151,11 @@ def reports_page():
         datev_chart=datev_chart,
         datev_fiscal_years=datev_years,
         datev_selection=_datev_selection(datev_years, date_from, date_to),
+        basis=basis,
+        basis_error=basis_error,
+        is_tax=basis == TAX,
+        report_tabs=REPORT_TABS,
+        active_tab=_active_tab(),
         date_from=date_from,
         date_to=date_to,
         include_closing_entries=include_closing_entries,
@@ -203,6 +249,7 @@ def download_datev_csv():
                         datev_fiscal_year_id=fiscal_year_id,
                         datev_date_from=date_from.isoformat() if date_from else None,
                         datev_date_to=date_to.isoformat() if date_to else None,
+                        tab="exporte",
                     ),
                 )
             )

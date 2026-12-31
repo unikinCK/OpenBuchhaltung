@@ -1094,6 +1094,32 @@ def _period_report_schema() -> dict[str, Any]:
     }
 
 
+def _structure_properties() -> dict[str, Any]:
+    """Zusätzliche Gliederung von Bilanz und GuV (Feld 'structure' der Antwort)."""
+    return {
+        "structured": {
+            "type": "boolean",
+            "description": (
+                "true: zusätzlich 'structure' mit den Konten unter den Positionen der "
+                "Gliederung (Gruppen, Positionen, Zwischensummen)."
+            ),
+        },
+        "basis": {
+            "type": "string",
+            "enum": ["commercial", "tax"],
+            "description": (
+                "tax: 'structure' zeigt die Steuerbilanz (Hauptbuch plus Steuerbuch) für das "
+                "ganze Wirtschaftsjahr des Stichtags samt Abschlussbuchungen, je Zeile mit "
+                "Handelsbilanzwert (commercial) und Abweichung (difference). Vorgabe commercial."
+            ),
+        },
+    }
+
+
+def _structured(schema: dict[str, Any]) -> dict[str, Any]:
+    return {**schema, "properties": {**schema["properties"], **_structure_properties()}}
+
+
 def _asof_report_schema() -> dict[str, Any]:
     """Schema für Stichtags-Reports (Bilanz)."""
     return {
@@ -3149,9 +3175,11 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Liefert die Gewinn- und Verlustrechnung (GuV) einer Gesellschaft, optional für "
             "einen Zeitraum (date_from/date_to, Format JJJJ-MM-TT). Ohne Angabe: alle Buchungen. "
-            "Der ausgewertete Zeitraum steht im Feld 'period' der Antwort."
+            "Der ausgewertete Zeitraum steht im Feld 'period' der Antwort. Mit structured=true "
+            "zusätzlich in Staffelform (Rohergebnis, Betriebsergebnis …), mit basis=tax als "
+            "steuerliches Ergebnis laut Steuerbuch."
         ),
-        input_schema=_period_report_schema(),
+        input_schema=_structured(_period_report_schema()),
         http_method="GET",
         path="/income-statement",
         arg_location="query",
@@ -3160,9 +3188,11 @@ TOOLS: list[ToolSpec] = [
         name="get_balance_sheet",
         description=(
             "Liefert die Bilanz einer Gesellschaft zum Stichtag date_to (Format JJJJ-MM-TT, "
-            "optional; ohne Angabe alle Buchungen). Der Stichtag steht im Feld 'period.as_of'."
+            "optional; ohne Angabe alle Buchungen). Der Stichtag steht im Feld 'period.as_of'. "
+            "Mit structured=true zusätzlich gegliedert nach Bilanzpositionen (Anlagevermögen, "
+            "Eigenkapital …), mit basis=tax als Steuerbilanz laut Steuerbuch."
         ),
-        input_schema=_asof_report_schema(),
+        input_schema=_structured(_asof_report_schema()),
         http_method="GET",
         path="/balance-sheet",
         arg_location="query",

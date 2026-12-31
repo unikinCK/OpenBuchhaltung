@@ -2250,6 +2250,10 @@ Basis-Endpunkte:
 - `GET /api/v1/trial-balance` — optional `date_from`/`date_to` (JJJJ-MM-TT)
 - `GET /api/v1/income-statement` — optional `date_from`/`date_to` (Zeitraum der GuV)
 - `GET /api/v1/balance-sheet` — optional `date_to` (Stichtag; Alias `as_of`)
+- Beide liefern mit `structured=true` zusätzlich `structure`: die Bilanz als Aktiva und Passiva mit Gruppen,
+  Positionen und Konten, die GuV in Staffelform mit Zwischensummen (`lines`, Aufwendungen negativ). `basis=tax` zeigt
+  darin die Steuerbilanz für das ganze Wirtschaftsjahr des Stichtags samt Abschlussbuchungen; je Zeile stehen der Wert
+  der Handelsbilanz (`commercial`) und die Abweichung (`difference`). So zeigt es auch die Seite „Berichte“.
 - `GET /api/v1/dashboard` — kompakte Übersicht (Startbildschirm der iOS-App): offene
   Aufgaben, Bankstände je Geldkonto (Buchsaldo ohne Saldovorträge, Auszugssumme, Zahl
   der importierten und der offenen Umsätze, letzter Umsatz, letzte Buchung), Ergebnis

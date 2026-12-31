@@ -1774,3 +1774,281 @@ tr.consolidation-difference td { background: var(--warning-bg); }
 .agent-proposal-decided { grid-template-columns: 1fr; }
 .agent-proposal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .agent-proposal-reason { margin: 0.25rem 0 0.5rem; }
+
+/* Berichte: Reiter, Bilanz als T-Konto, GuV in Staffelform */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-strong);
+  margin: 0 0 1rem;
+}
+
+.tabs a {
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 600;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tabs a:hover {
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+}
+
+.tabs a.active {
+  color: var(--primary-dark);
+  border-bottom-color: var(--primary);
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.report-head h2 {
+  margin: 0;
+}
+
+.report-period {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 0.4rem;
+}
+
+.report-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.report-tools .btn-sm {
+  margin: 0;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.segmented a {
+  padding: 0.25rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary-dark);
+  text-decoration: none;
+}
+
+.segmented a + a {
+  border-left: 1px solid var(--border-strong);
+}
+
+.segmented a:hover {
+  background: var(--primary-soft);
+}
+
+.segmented a.active {
+  background: var(--primary);
+  color: #fff;
+}
+
+/* T-Konto: Kopfstrich über beide Seiten, Mittelstrich zwischen Aktiva und Passiva */
+.t-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 2px solid var(--text);
+}
+
+.t-side {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 1rem 0 0;
+}
+
+.t-side + .t-side {
+  padding: 0.4rem 0 0 1rem;
+  border-left: 2px solid var(--text);
+}
+
+.t-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.t-side + .t-side .t-title {
+  text-align: right;
+}
+
+.t-body {
+  flex: 1;
+}
+
+.report-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+}
+
+.report-row .num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.report-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.report-node > summary .report-label {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+}
+
+.report-node > summary .report-label::before {
+  flex: none;
+  align-self: center;
+}
+
+.report-group {
+  font-weight: 700;
+  margin-top: 0.5rem;
+}
+
+.report-node > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.report-node > summary::-webkit-details-marker {
+  display: none;
+}
+
+.report-node > summary .report-label::before {
+  content: "";
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin: 0 0.25rem 0.1rem 0.1rem;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.12s ease;
+}
+
+.report-node[open] > summary .report-label::before {
+  transform: rotate(45deg);
+}
+
+.report-node > summary:hover {
+  background: var(--primary-soft);
+}
+
+.report-position > summary {
+  padding-left: 1.2rem;
+}
+
+details.report-group > summary {
+  font-weight: 700;
+}
+
+.report-accounts {
+  list-style: none;
+  margin: 0 0 0.3rem;
+  padding: 0;
+  font-size: 0.92rem;
+}
+
+.report-accounts .report-row {
+  padding: 0.15rem 0.4rem 0.15rem 2.6rem;
+  color: var(--text-muted);
+}
+
+.report-line .report-accounts .report-row,
+details.report-group .report-accounts .report-row {
+  padding-left: 1.6rem;
+}
+
+.report-accounts .account-link {
+  color: inherit;
+}
+
+.report-total,
+.report-subtotal {
+  font-weight: 700;
+  border-radius: 0;
+}
+
+.report-total {
+  border-top: 2px solid var(--text);
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+}
+
+.report-subtotal {
+  border-top: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  margin: 0.2rem 0 0.4rem;
+}
+
+.report-check {
+  margin: 0.9rem 0 0;
+}
+
+.staffel {
+  max-width: 46rem;
+}
+
+@media (max-width: 900px) {
+  .t-account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .t-side,
+  .t-side + .t-side {
+    padding: 0.4rem 0 0;
+    border-left: none;
+  }
+  .t-side + .t-side {
+    border-top: 2px solid var(--text);
+    margin-top: 1rem;
+  }
+  .t-side + .t-side .t-title {
+    text-align: left;
+  }
+}
+
+@media print {
+  .tabs,
+  .report-tools {
+    display: none;
+  }
+  .tab-panel[hidden] {
+    display: block;
+  }
+  .report-node > .report-accounts {
+    display: block;
+  }
+}
