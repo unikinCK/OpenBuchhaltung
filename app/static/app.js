@@ -33,6 +33,8 @@
     openDetailsForHash();
     window.addEventListener("hashchange", openDetailsForHash);
 
+    setupTabs();
+    setupToggleAll();
     setupPartnerPanel();
     setupPartnerFill();
     setupLineTotals();
@@ -88,6 +90,72 @@
 
   // Tabellen nach jeder Spalte sortieren (Klick auf den Spaltenkopf).
   // Standard: im Browser, Reihenfolge aufsteigend → absteigend → ursprünglich.
+  // Reiter ohne Neuladen: <nav data-tabs><a data-tab="guv" href="?tab=guv">…</a></nav>
+  // und <section data-tab-panel="guv" hidden>. Ohne JavaScript lädt der Link die Seite
+  // mit dem gewählten Reiter. Formulare (<input data-tab-input>) und Links
+  // (<a data-carry-tab>) merken sich den Reiter.
+  function setupTabs() {
+    document.querySelectorAll("[data-tabs]").forEach(function (nav) {
+      var tabs = Array.prototype.slice.call(nav.querySelectorAll("[data-tab]"));
+      function show(name, focus) {
+        tabs.forEach(function (tab) {
+          var active = tab.dataset.tab === name;
+          tab.classList.toggle("active", active);
+          tab.setAttribute("aria-selected", active ? "true" : "false");
+          tab.tabIndex = active ? 0 : -1;
+          if (active && focus) tab.focus();
+        });
+        document.querySelectorAll("[data-tab-panel]").forEach(function (panel) {
+          panel.hidden = panel.dataset.tabPanel !== name;
+        });
+        document.querySelectorAll("[data-tab-input]").forEach(function (input) {
+          input.value = name;
+        });
+        document.querySelectorAll("a[data-carry-tab]").forEach(function (link) {
+          var url = new URL(link.href, window.location.href);
+          url.searchParams.set("tab", name);
+          link.href = url.pathname + url.search;
+        });
+        var here = new URL(window.location.href);
+        here.searchParams.set("tab", name);
+        window.history.replaceState(null, "", here.pathname + here.search + here.hash);
+      }
+      tabs.forEach(function (tab, index) {
+        tab.tabIndex = tab.classList.contains("active") ? 0 : -1;
+        tab.addEventListener("click", function (event) {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+          event.preventDefault();
+          show(tab.dataset.tab, false);
+        });
+        tab.addEventListener("keydown", function (event) {
+          var step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+          if (!step) return;
+          event.preventDefault();
+          show(tabs[(index + step + tabs.length) % tabs.length].dataset.tab, true);
+        });
+      });
+    });
+  }
+
+  // <button data-toggle-all="#bereich" data-label-open="…" data-label-close="…">:
+  // klappt alle <details> im Bereich auf oder zu.
+  function setupToggleAll() {
+    document.querySelectorAll("[data-toggle-all]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var area = document.querySelector(button.dataset.toggleAll);
+        if (!area) return;
+        var items = Array.prototype.slice.call(area.querySelectorAll("details"));
+        var open = items.some(function (item) {
+          return !item.open;
+        });
+        items.forEach(function (item) {
+          item.open = open;
+        });
+        button.textContent = open ? button.dataset.labelClose : button.dataset.labelOpen;
+      });
+    });
+  }
+
   // <table data-sort-server data-sort="date" data-sort-dir="desc">: paginierte
   // Listen sortiert der Server über ?sort=<data-sort-key>&dir=asc|desc.
   // <table data-no-sort>, <th data-no-sort>: nicht sortierbar.

@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Berichte: Reiter, Bilanz als T-Konto, GuV in Staffelform
+- **Neu:** Die Seite „Berichte“ hat Reiter für Bilanz, GuV, Summen und Salden und Exporte. Die Bilanz steht als
+  T-Konto mit Aktiva links und Passiva rechts, gegliedert nach Gruppen und Positionen (Anlagevermögen → Sachanlagen …);
+  jede Position klappt bis auf die Konten auf, von dort führt der Link ins Kontoblatt. Die GuV steht in Staffelform mit
+  Rohergebnis, Betriebsergebnis, Ergebnis nach Steuern und Jahresergebnis.
+- **Neu:** Bilanz und GuV lassen sich zwischen Handels- und Steuerbilanz umschalten. Die Steuerbilanz zeigt das ganze
+  Wirtschaftsjahr des Stichtags samt Abschlussbuchungen (Hauptbuch plus Steuerbuch) mit dem steuerlichen Ausgleichsposten;
+  Abweichungen zur Handelsbilanz sind an Gruppe, Position und Konto markiert. Ohne Steuerbuch sind beide gleich.
+- **Neu:** REST `GET /api/v1/balance-sheet` und `GET /api/v1/income-statement` liefern mit `structured=true` zusätzlich
+  das Feld `structure` mit dieser Gliederung, mit `basis=tax` als Steuerbilanz; MCP `get_balance_sheet` und
+  `get_income_statement` kennen dieselben Angaben. Die bisherigen Felder bleiben unverändert.
+- Die Gliederung nutzt die Zuordnung der Kontenrahmen SKR03 und SKR04 zur E-Bilanz samt eigener Zuordnungen. Ein Konto
+  bleibt auf der Seite seiner Kontoart, die Summen stimmen deshalb mit den bisherigen Berichten überein. Ist der
+  Kontenrahmen nicht erkennbar, wird nach Kontoart gegliedert.
+
 ### ELSTER-Postfach: täglicher automatischer Abruf mit Einspruchsfrist (ADR-011)
 - **Neu:** Unter Steuern & Berichte → „ELSTER-Postfach“ lässt sich je Gesellschaft ein täglicher automatischer Abruf
   einschalten. Ab 2027 gilt ein elektronisch bereitgestellter Bescheid am vierten Tag nach der Bereitstellung als bekannt
