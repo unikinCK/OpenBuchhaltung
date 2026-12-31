@@ -22,7 +22,8 @@ Die sechs wichtigsten Aussagen:
    Abrufvollmacht einsehbar. Die Anbindung eines Sicherheitssticks lohnt sich nur, wenn der Abgleich mit Bank und
    Anmeldungen regelmäßig gebraucht wird.
 4. **Für 2027 fehlt ERiC 45.** Mein ELSTER stellt die Umsatzsteuer-Voranmeldung 2027 am 01.01.2027 bereit;
-   OpenBuchhaltung meldet Voranmeldung und Lohnsteuer bisher bis 2026.
+   OpenBuchhaltung meldet Voranmeldung und Lohnsteuer bisher bis 2026. *(Nachtrag 31.12.2026: umgesetzt, die Instanzen
+   brauchen dafür noch die neue Bibliothek.)*
 5. **Lohn ist die größte fachliche Lücke gegenüber dem Portal:** Lohnsteuerbescheinigung (ab 2026 in neuer Form) und
    die Arbeitgeberfunktionen für ELStAM (an-, ab- und ummelden, Abruf) fehlen.
 6. **Verwaltung des Kontos gehört ins Portal:** Registrierung, Login-Optionen, Vollmachten, Postfachvertreter und die
@@ -104,11 +105,11 @@ keine Datenart dazu enthält.
 
 | Formular in Mein ELSTER | ERiC | OBH | Einschätzung |
 | --- | --- | --- | --- |
-| Umsatzsteuer-Voranmeldung | ElsterAnmeldung/UStVA | ✔ bis 2026 | 2027 braucht ERiC 45 |
+| Umsatzsteuer-Voranmeldung | ElsterAnmeldung/UStVA | ✔ bis 2027 | 2027 braucht ERiC 45 |
 | Dauerfristverlängerung, Sondervorauszahlung | ElsterAnmeldung/UStVA | – | sinnvoll, einmal jährlich; Fristen kennt OpenBuchhaltung schon |
 | Umsatzsteuererklärung | ElsterErklaerung/USt | ✔ 2023–2026 | |
 | Zusammenfassende Meldung | ElsterExtern/ZMDO | ◐ | berichtigte Meldung offen |
-| Lohnsteuer-Anmeldung | ElsterAnmeldung/LStA | ✔ bis 2026 | 2027 braucht ERiC 45 |
+| Lohnsteuer-Anmeldung | ElsterAnmeldung/LStA | ✔ bis 2027 | 2027 braucht ERiC 45 |
 | Lohnsteuerbescheinigung, Stornierung | bis 2025 ElsterLohn/LStB, ab 2026 ElsterKMV/LSTMitteilung | – | Pflicht jedes Arbeitgebers, siehe Abschnitt 6 |
 | Gewerbesteuererklärung | ElsterErklaerung/GewSt | ✔ 2022–2025 | 2026 braucht ERiC 45 |
 | Zerlegung des Gewerbesteuermessbetrags | ElsterErklaerung/GewStZ | – | nur bei Betriebsstätten in mehreren Gemeinden |
@@ -300,7 +301,7 @@ Geordnet nach Dringlichkeit.
    Benachrichtigung bei neuem Dokument, Bekanntgabetag und Ende der Einspruchsfrist am Beleg und in der
    Fristenübersicht. Empfang bestätigen wie bisher nach dem Ablegen. Die Fristberechnung gibt es schon für Einsprüche. Laut Hilfe kommen
    für Kapitalgesellschaften vor allem Körperschaftsteuer- und Gewerbesteuermessbescheide elektronisch.
-2. **ERiC 45 einbinden** für Voranmeldung und Lohnsteuer-Anmeldung 2027, danach Gewerbe- und Körperschaftsteuer 2026.
+2. **ERiC 45 einbinden** für Voranmeldung und Lohnsteuer-Anmeldung 2027 *(umgesetzt am 31.12.2026)*, danach Gewerbe- und Körperschaftsteuer 2026.
 3. **Bescheiddaten anfordern und abgleichen.** Handbuch (Kap. 7.4) und Hilfe sehen die Rückübermittlung für Umsatz- und
    Gewerbesteuererklärung vor, für die Körperschaftsteuer nicht. Nötig sind: den Wunsch in der Erklärung
    setzen (heute steht dort „nein“), die Datensätze abholen und ablegen, die Werte der übermittelten Erklärung

@@ -28,10 +28,10 @@ ELSTER_TESTMERKER = "700000004"
 # Unter diesem Namen ist die Hersteller-ID zugeteilt; „OpenBuchhaltung“ allein hat ELSTER abgelehnt.
 DEFAULT_PRODUCT_NAME = "unikin OpenBuchhaltung"
 
-# Jahre, für die ERiC 44 ein UStVA-Prüfmodul mitbringt; neuere Jahre kommen mit dem
-# November-Release (Jahresfortschreibung).
+# Jahre, für die ERiC 45 ein UStVA-Prüfmodul mitbringt und die Felder unten gleich aufgebaut sind;
+# neuere Jahre kommen mit dem November-Release (Jahresfortschreibung). 2027 braucht ERiC 45.
 USTVA_MIN_YEAR = 2021
-USTVA_MAX_YEAR = 2026
+USTVA_MAX_YEAR = 2027
 
 # Bemessungsgrundlagen (GeldBetragOhneCent).
 USTVA_WHOLE_EURO_KENNZAHLEN = frozenset(
@@ -278,36 +278,46 @@ def build_elster_envelope(
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n"
 
 
+def add_data_supplier(parent: ET.Element, namespace: str, company: Company) -> None:
+    """Block ``DatenLieferant`` der Anmeldungssteuern."""
+    u = f"{{{namespace}}}"
+    supplier = ET.SubElement(parent, f"{u}DatenLieferant")
+    _sub(supplier, f"{u}Name", _clip(company.name, 45))
+    _sub(supplier, f"{u}Strasse", _clip(company.street, 30))
+    _sub(supplier, f"{u}PLZ", _clip(company.postal_code, 12))
+    _sub(supplier, f"{u}Ort", _clip(company.city, 30))
+    _sub(supplier, f"{u}Telefon", _clip(company.phone, 20))
+    _sub(supplier, f"{u}Email", _clip(company.email, 70))
+
+
+def add_entrepreneur(parent: ET.Element, namespace: str, company: Company) -> None:
+    """Block ``Unternehmer`` der Anmeldungssteuern."""
+    u = f"{{{namespace}}}"
+    entrepreneur = ET.SubElement(parent, f"{u}Unternehmer")
+    street, house_number, house_suffix = _split_street(company.street)
+    postal_code = (company.postal_code or "").strip()
+    _sub(entrepreneur, f"{u}Bezeichnung", _clip(company.name, 50))
+    _sub(entrepreneur, f"{u}Str", _clip(street, 33))
+    _sub(entrepreneur, f"{u}Hausnummer", house_number)
+    _sub(entrepreneur, f"{u}HNrZusatz", _clip(house_suffix, 15))
+    _sub(entrepreneur, f"{u}Ort", _clip(company.city, 34))
+    _sub(entrepreneur, f"{u}PLZ", postal_code if _PLZ_RE.match(postal_code) else None)
+    _sub(entrepreneur, f"{u}Telefon", _clip(company.phone, 20))
+    _sub(entrepreneur, f"{u}Email", _clip(company.email, 70))
+
+
 def add_company_blocks(
     anmeldung: ET.Element, namespace: str, company: Company, created_on: date
 ) -> ET.Element:
-    """Kopf aller Anmeldungssteuern (UStVA, LStA): Datum, Datenlieferant und Unternehmer.
+    """Kopf der Anmeldungssteuern mit ``Steuerfall`` (UStVA, LStA bis 2026).
 
     Gibt den ``Steuerfall`` zurück, der die eigentliche Anmeldung aufnimmt.
     """
     u = f"{{{namespace}}}"
     _sub(anmeldung, f"{u}Erstellungsdatum", created_on.strftime("%Y%m%d"))
-
-    lieferant = ET.SubElement(anmeldung, f"{u}DatenLieferant")
-    _sub(lieferant, f"{u}Name", _clip(company.name, 45))
-    _sub(lieferant, f"{u}Strasse", _clip(company.street, 30))
-    _sub(lieferant, f"{u}PLZ", _clip(company.postal_code, 12))
-    _sub(lieferant, f"{u}Ort", _clip(company.city, 30))
-    _sub(lieferant, f"{u}Telefon", _clip(company.phone, 20))
-    _sub(lieferant, f"{u}Email", _clip(company.email, 70))
-
+    add_data_supplier(anmeldung, namespace, company)
     steuerfall = ET.SubElement(anmeldung, f"{u}Steuerfall")
-    unternehmer = ET.SubElement(steuerfall, f"{u}Unternehmer")
-    street, house_number, house_suffix = _split_street(company.street)
-    postal_code = (company.postal_code or "").strip()
-    _sub(unternehmer, f"{u}Bezeichnung", _clip(company.name, 50))
-    _sub(unternehmer, f"{u}Str", _clip(street, 33))
-    _sub(unternehmer, f"{u}Hausnummer", house_number)
-    _sub(unternehmer, f"{u}HNrZusatz", _clip(house_suffix, 15))
-    _sub(unternehmer, f"{u}Ort", _clip(company.city, 34))
-    _sub(unternehmer, f"{u}PLZ", postal_code if _PLZ_RE.match(postal_code) else None)
-    _sub(unternehmer, f"{u}Telefon", _clip(company.phone, 20))
-    _sub(unternehmer, f"{u}Email", _clip(company.email, 70))
+    add_entrepreneur(steuerfall, namespace, company)
     return steuerfall
 
 

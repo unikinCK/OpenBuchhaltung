@@ -8,6 +8,16 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### ELSTER: Voranmeldung und Lohnsteuer-Anmeldung 2027 (ADR-011)
+- **Neu:** Umsatzsteuer-Voranmeldung und Lohnsteuer-Anmeldung lassen sich auch für Zeiträume 2027 mit ERiC prüfen und
+  senden. Der Datensatz der Lohnsteuer-Anmeldung ist ab 2027 amtlich anders gegliedert; Kennzahlen und Bedienung
+  bleiben gleich. Bis 2026 ändert sich an den Datensätzen nichts.
+- **Betrieb:** Für 2027 braucht die Instanz ERiC 45 oder neuer (geprüft mit 45.2.6.0). Betreiber laden die Bibliothek im
+  ELSTER-Entwicklerbereich und stellen `ELSTER_ERIC_HOST_DIR` bzw. `ELSTER_ERIC_LIBRARY_PATH` auf das neue
+  `lib`-Verzeichnis um. Mit ERiC 44 gehen Zeiträume bis 2026 weiter.
+- **Geändert:** Fehlt der eingebundenen ERiC-Bibliothek das Prüfmodul für das Jahr, nennt die Fehlermeldung das Modul und
+  die nötige ERiC-Version.
+
 ### Lohnsteuer 2027: Übergangsregelung des BMF (ADR-013)
 - **Neu:** Lohnmonate 2027 rechnet OpenBuchhaltung übergangsweise nach dem amtlichen PAP 2026, bis der PAP 2027
   hinterlegt ist (BMF-Schreiben vom 04.12.2026, IV C 5 - S 2361/00025/017/034). Bisher brach die Berechnung für 2027
@@ -17,8 +27,7 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   auch in der Berechnung jeder Lohnlaufzeile und im Änderungsprotokoll.
 - **Neu:** REST und MCP liefern dazu `pap_year` und `transition` in den PAP-Angaben, `notices` am Lohnlauf und
   `pap_transitions` in der Payroll-Readiness. Die bisherigen Felder bleiben unverändert.
-- Die Lohnsteuer-Anmeldung für Zeiträume ab 2027 lässt sich berechnen und festhalten, aber noch nicht über ELSTER
-  senden: Das Prüfmodul `LStA_2027` kommt mit ERiC 45, das noch nicht eingebunden ist.
+- Senden lässt sich die Lohnsteuer-Anmeldung für Zeiträume ab 2027 mit ERiC 45 (siehe oben).
 
 ### Navigation neu gruppiert, Dashboard umgebaut, Schnellsuche
 - **Geändert:** Das Hauptmenü hat sieben Gruppen statt zwei überfüllter: Buchen, Belege, Zahlungen, Anlagen & Lohn,
