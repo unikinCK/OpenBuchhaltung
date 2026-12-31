@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
-from typing import Mapping
+from typing import Iterable, Mapping
 
 from app.services import pap
 from domain.models import PayrollEmployee
@@ -79,13 +79,18 @@ def payroll_compliance_readiness(config: Mapping[str, object]) -> dict[str, obje
     parameter_version = str(config.get("PAYROLL_PARAMETER_VERSION") or "manual").strip()
 
     years = pap.supported_years()
+    transitions = pap.active_transitions()
     checks = [
         {
             "id": "pap_builtin",
             "label": "Lohnsteuer-PAP (amtlich, integriert)",
             "ok": bool(years),
             "required_for_full_payroll": False,
-            "detail": ", ".join(f"PAP {year}" for year in years) or "kein Jahr hinterlegt",
+            "detail": ", ".join(
+                [f"PAP {year}" for year in years]
+                + [f"{item.year} übergangsweise nach PAP {item.pap_year}" for item in transitions]
+            )
+            or "kein Jahr hinterlegt",
         },
         _command_check(
             "pap_command",
@@ -122,6 +127,7 @@ def payroll_compliance_readiness(config: Mapping[str, object]) -> dict[str, obje
         "full_payroll_ready": not missing,
         "pap_available": bool(years) or bool(checks[1]["ok"]),
         "pap_years": years,
+        "pap_transitions": [item.as_dict() for item in transitions],
         "parameter_version": parameter_version,
         "checks": checks,
         "missing_requirements": missing,
@@ -131,6 +137,7 @@ def payroll_compliance_readiness(config: Mapping[str, object]) -> dict[str, obje
             "Ein konfigurierter PAYROLL_PAP_COMMAND hat Vorrang vor dem integrierten PAP.",
             "Sozialversicherungsbeiträge laufen weiter über die hinterlegten Raten; "
             "ELStAM-Abruf und DEÜV-Meldungen sind nicht enthalten.",
+            *(item.notice for item in transitions),
         ],
     }
 
@@ -281,13 +288,18 @@ def calculate_builtin_wage_tax(
     if employee.church_denomination:
         rate = church_tax_rate(employee.federal_state)
         church_tax = (result.church_tax_base * rate).quantize(CENT, rounding=ROUND_DOWN)
+    version = f"{result.pap_name} {result.pap_version}"
+    if result.transition:
+        version += f" (Übergangsregelung {result.year})"
     return PayrollPapResult(
         wage_tax=result.wage_tax,
         church_tax=church_tax,
         solidarity_surcharge=result.solidarity_surcharge,
-        version=f"{result.pap_name} {result.pap_version}",
+        version=version,
         details={
             "year": result.year,
+            "pap_year": result.pap_year,
+            "transition": result.transition.as_dict() if result.transition else None,
             "source_sha256": result.source_sha256,
             "inputs": result.inputs,
             "outputs": result.outputs,
@@ -295,6 +307,19 @@ def calculate_builtin_wage_tax(
             "church_tax_rate": str(rate) if rate is not None else None,
         },
     )
+
+
+def pap_transition_of(calculation: Mapping[str, object] | None) -> dict[str, object] | None:
+    """Übergangsregelung, nach der eine gespeicherte Lohnlaufzeile gerechnet wurde."""
+    tax = (calculation or {}).get("tax")
+    details = tax.get("pap") if isinstance(tax, Mapping) else None
+    return details.get("transition") if isinstance(details, Mapping) else None
+
+
+def pap_transition_notices(calculations: Iterable[Mapping[str, object] | None]) -> list[str]:
+    """Übergangshinweise eines Lohnlaufs, jeder nur einmal."""
+    transitions = (pap_transition_of(item) for item in calculations)
+    return list(dict.fromkeys(str(item["notice"]) for item in transitions if item))
 
 
 def _cents(amount: Decimal) -> Decimal:

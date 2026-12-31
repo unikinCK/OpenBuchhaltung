@@ -27,6 +27,7 @@ from app.services.payroll import (
     decimal_from_payload,
     list_payroll_employees,
     list_payroll_runs,
+    payroll_run_notices,
     post_payroll_run,
     update_payroll_employee,
 )
@@ -177,6 +178,7 @@ def _run_dict(run: PayrollRun) -> dict[str, object]:
         "created_at": run.created_at.isoformat(),
         "created_by": run.created_by,
         "posted_at": run.posted_at.isoformat() if run.posted_at else None,
+        "notices": payroll_run_notices(run),
         "lines": [
             {
                 "id": line.id,

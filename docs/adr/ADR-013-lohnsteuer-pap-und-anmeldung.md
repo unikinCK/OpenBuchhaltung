@@ -26,7 +26,8 @@ Jahr und Folgejahr auf; Kz 48 ist 41 + 42 + 44 − 33 − 45, Kz 83 die Summe au
    BMF-Schnittstelle ab. Ein neues Jahr heißt: XML ablegen, Modul erzeugen, in `PAP_MODULES` eintragen, Prüfwerte
    ergänzen.
 2. **Maßgebend ist das Jahr des Lohnmonats** (§ 38a Abs. 1 Satz 2 EStG). Für Jahre ohne PAP rechnet ein Mitarbeiter
-   mit Berechnungsart `pap` nicht, statt still auf Raten zurückzufallen.
+   mit Berechnungsart `pap` nicht, statt still auf Raten zurückzufallen. Eine Übergangsregelung des BMF ist die
+   einzige Ausnahme (Punkt 8).
 3. **Berechnungsart je Mitarbeiter.** `tax_calculation = pap` rechnet nach dem integrierten PAP, `manual` nach den
    Raten. Bestehende Mitarbeiter bleiben bei `manual` (Migration `20261122_0071`), neue in der Oberfläche starten mit
    `pap`. Ein konfigurierter `PAYROLL_PAP_COMMAND` hat weiter Vorrang.
@@ -45,6 +46,17 @@ Jahr und Folgejahr auf; Kz 48 ist 41 + 42 + 44 − 33 − 45, Kz 83 die Summe au
    ohne bekanntes Merkmal blockiert das Festhalten. Die Anmeldung gleicht den Gesamtbetrag mit dem Haben der
    Lohnbuchungen auf den Lohnsteuer-Verbindlichkeitskonten ab.
 7. **Übermittlung über ERiC** wie bei den anderen Meldungen (ADR-011, Punkt 14).
+8. **Übergangsregelung 2027** (Ergänzung vom 31.12.2026). Das Einkommensteuerreformgesetz 2027 ist noch nicht
+   verabschiedet, der PAP 2027 liegt nur als Entwurf vor. Nach dem BMF-Schreiben vom 04.12.2026 (IV C 5 - S
+   2361/00025/017/034) haben Arbeitgeber die Lohnsteuer bis zu einem noch zu bestimmenden Zeitpunkt nach Bekanntmachung
+   der PAP 2027 nach den PAP 2026 vom 12.11.2025 zu berechnen; danach ist der Abzug in der Regel zu korrigieren (§ 41c
+   Abs. 1 Satz 1 Nr. 2 und Satz 2 EStG).
+   - Die Regel steht mit Jahr, ersatzweisem PAP und Fundstelle in `PAP_TRANSITIONS`. Sie gilt nur für das genannte Jahr;
+     2028 wird weiter abgelehnt. Ein in `PAP_MODULES` eingetragener PAP 2027 geht ihr vor. Der Entwurf wird nicht benutzt.
+   - Ersetzt wird nur der Rechenkern. Die Merkmale der Person (Alter für den Altersentlastungsbetrag und den
+     Kinderlosenzuschlag) richten sich weiter nach dem Lohnmonat 2027.
+   - Ergebnis und Lohnlaufzeile halten `year`, `pap_year` und `transition` mit Hinweistext fest, das Änderungsprotokoll den
+     Hinweis. Damit sind die später zu korrigierenden Läufe auffindbar.
 
 ## Konsequenzen
 - Positiv: Amtlich korrekte Lohnsteuer für laufenden Monatslohn, nachvollziehbar (Eingaben, Ausgaben, PAP-Version
@@ -59,7 +71,11 @@ Jahr und Folgejahr auf; Kz 48 ist 41 + 42 + 44 − 33 − 45, Kz 83 die Summe au
     Erstattungen aus dem Lohnsteuer-Jahresausgleich (negative Beträge, Kz 92 ab 2026). Bis dahin lehnt der Datensatzbau
     diese Fälle ab.
   - Entwürfe von Lohnläufen lassen sich nicht löschen. Wird ein Entwurf nie gezahlt, sperrt er die Abgabe des Zeitraums.
-  - PAP 2027 einbinden, sobald veröffentlicht; Prüfwerte gegen die BMF-Schnittstelle ergänzen.
+  - PAP 2027 einbinden, sobald endgültig bekannt gemacht; Prüfwerte gegen die BMF-Schnittstelle ergänzen. Das BMF legt
+    dann auch fest, ab wann der neue PAP gilt und wie zu korrigieren ist. Vor dem Eintrag in `PAP_MODULES` prüfen, ob er für
+    das ganze Jahr oder erst ab einem Lohnmonat anzuwenden ist.
+  - Korrektur übergangsweise gerechneter Lohnläufe (§ 41c EStG): Eine Funktion dafür gibt es noch nicht.
+  - Lohnsteuer-Anmeldung ab dem Zeitraum 2027 über ELSTER: braucht ERiC 45 (ADR-011). Berechnen und Festhalten geht.
   - Weitere Kirchensteuermerkmale (Kz 65–78), sonstige Bezüge, Lohnsteuerbescheinigung (ElsterLohn2), ELStAM.
 
 ## Alternativen

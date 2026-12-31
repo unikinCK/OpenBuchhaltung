@@ -8577,6 +8577,8 @@ TOOLS: list[ToolSpec] = [
         description=(
             "Rechnet Lohnsteuer, Solidaritaetszuschlag und Kirchensteuer eines Monatslohns "
             "nach dem amtlichen Programmablaufplan (PAP) des BMF, ohne etwas zu speichern. "
+            "Gilt fuer das Jahr eine Uebergangsregelung (2027 nach PAP 2026), steht sie in "
+            "pap.transition und notes: spaeter ist in der Regel zu korrigieren. "
             "Pflicht: period_label, gross_monthly_salary, birth_date, federal_state."
         ),
         input_schema={
@@ -8668,7 +8670,8 @@ TOOLS: list[ToolSpec] = [
         name="create_payroll_run",
         description=(
             "Erzeugt einen Lohnlauf-Entwurf fuer aktive Mitarbeiter. Mit auto_post=true "
-            "wird direkt eine FiBu-Journalbuchung erzeugt."
+            "wird direkt eine FiBu-Journalbuchung erzeugt. notices nennt Hinweise zur "
+            "Berechnung (z. B. 2027 uebergangsweise nach PAP 2026)."
         ),
         input_schema={
             "type": "object",

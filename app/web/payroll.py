@@ -18,6 +18,7 @@ from app.services.payroll import (
     decimal_from_payload,
     list_payroll_employees,
     list_payroll_runs,
+    payroll_run_notices,
     post_payroll_run,
     update_payroll_employee,
 )
@@ -216,6 +217,7 @@ def _render_payroll_page(
         cost_centers=cost_centers,
         profit_centers=profit_centers,
         payroll_readiness=payroll_compliance_readiness(current_app.config),
+        payroll_run_notices=payroll_run_notices,
         default_period=f"{today.year}-{today.month:02d}",
         today=today.isoformat(),
         church_denominations=CHURCH_DENOMINATIONS,

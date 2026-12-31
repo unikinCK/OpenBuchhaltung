@@ -200,9 +200,13 @@ def test_record_names_missing_master_data(db, field: str, message: str) -> None:
         _build(item)
 
 
-def test_year_without_check_module_is_refused(db) -> None:
-    item = _save(db, _seed(db), "2020-03")
-    with pytest.raises(ElsterXmlError, match="2020 ist kein ERiC-Prüfmodul"):
+@pytest.mark.parametrize("year", [2020, 2027])
+def test_year_without_check_module_is_refused(db, year: int) -> None:
+    # 2027 braucht ERiC 45 (ADR-011); ein künftiger Zeitraum lässt sich nicht festhalten.
+    item = _save(db, _seed(db), "2026-03")
+    item.period_label = f"{year}-03"
+    item.date_from, item.date_to = date(year, 3, 1), date(year, 3, 31)
+    with pytest.raises(ElsterXmlError, match=f"{year} ist kein ERiC-Prüfmodul"):
         _build(item)
 
 

@@ -8,6 +8,18 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Lohnsteuer 2027: Übergangsregelung des BMF (ADR-013)
+- **Neu:** Lohnmonate 2027 rechnet OpenBuchhaltung übergangsweise nach dem amtlichen PAP 2026, bis der PAP 2027
+  hinterlegt ist (BMF-Schreiben vom 04.12.2026, IV C 5 - S 2361/00025/017/034). Bisher brach die Berechnung für 2027
+  ab. Die Regel gilt ausdrücklich nur für 2027; für andere Jahre ohne PAP gibt es weiter eine Fehlermeldung.
+- **Neu:** Lohnsteuer-Rechner, Lohnläufe und die Vorschau der Lohnsteuer-Anmeldung weisen darauf hin, dass nach dem
+  PAP 2026 gerechnet wurde und der Abzug später in der Regel zu korrigieren ist (§ 41c Abs. 1 EStG). Der Hinweis steht
+  auch in der Berechnung jeder Lohnlaufzeile und im Änderungsprotokoll.
+- **Neu:** REST und MCP liefern dazu `pap_year` und `transition` in den PAP-Angaben, `notices` am Lohnlauf und
+  `pap_transitions` in der Payroll-Readiness. Die bisherigen Felder bleiben unverändert.
+- Die Lohnsteuer-Anmeldung für Zeiträume ab 2027 lässt sich berechnen und festhalten, aber noch nicht über ELSTER
+  senden: Das Prüfmodul `LStA_2027` kommt mit ERiC 45, das noch nicht eingebunden ist.
+
 ### Navigation neu gruppiert, Dashboard umgebaut, Schnellsuche
 - **Geändert:** Das Hauptmenü hat sieben Gruppen statt zwei überfüllter: Buchen, Belege, Zahlungen, Anlagen & Lohn,
   Abschluss, Steuern und KI. Aus „Bank & OPOS“ wurden „Zahlungen“ und „Anlagen & Lohn“, aus „Steuern & Berichte“
