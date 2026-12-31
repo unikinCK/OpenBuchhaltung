@@ -17,8 +17,8 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   Schemata, Testzertifikate und das Herstellerforum. Fragen zur Implementierung beantwortet ELSTER nur im Forum.
 - **Releases:** Jährlich gibt es ein technisches Mai-Release und ein November-Release mit der
   Jahresfortschreibung (neue Anmeldezeiträume). Jeweils im April steigt die Mindestversion, ältere Versionen
-  übermitteln dann nicht mehr. Seit dem 27.04.2026 ist das ERiC 43. Aktuell ist ERiC 44 (44.3.6.0); es bringt
-  UStVA-Prüfmodule bis zum Jahr 2026 mit, 2027 kommt mit dem nächsten November-Release.
+  übermitteln dann nicht mehr. Seit dem 27.04.2026 ist das ERiC 43. Aktuell ist ERiC 45 (November-Release,
+  45.2.6.0) mit den Prüfmodulen `UStVA_2027` und `LStA_2027`; ERiC 44 reicht nur bis 2026.
 - **Plattformen:** ERiC gibt es unter anderem für Linux x86_64 (unser Produktionsbetrieb im Container) und macOS
   (lokale Entwicklung). Beigelegt sind Beispiele, auch eines in Python über `ctypes`.
 - **Hersteller-ID:** Jeder Datensatz trägt eine fünfstellige Hersteller-ID, im TransferHeader und in Kennzahl 09.
@@ -113,7 +113,10 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
    alle Meldungen derselbe Code, ebenso die Sendeseite (`app.web.elster_sending`, `elster_senden.html`). Eine
    Übermittlung verweist auf genau einen Snapshot.
 14. **Lohnsteuer-Anmeldung** (Migration 0077). `app.services.elster_lsta_xml` baut den Datensatz (Verfahren
-   `ElsterAnmeldung`, Datenart `LStA`, Version je Jahr, 2021 bis 2026) aus dem Snapshot in `wage_tax_return` (ADR-013).
+   `ElsterAnmeldung`, Datenart `LStA`, Version je Jahr, 2021 bis 2027) aus dem Snapshot in `wage_tax_return` (ADR-013).
+   - Ab 2027 ist der Datensatz anders gegliedert: Der `Steuerfall` entfällt, Steuernummer und Zeitraum (`Allgemein`)
+     stehen vorn, Kennzahl 86 steht in `Lohnsteueranmeldung`, die Beträge stehen in `LStSoliKi`. Kennzahlen und Regeln,
+     die OpenBuchhaltung nutzt, sind gleich geblieben.
    - Kennzahl 10 ist eine eigene Angabe (`is_correction`), nicht die Nummer der Fassung: Vor der Abgabe ersetzt eine
      neue Fassung die alte ohne Kennzahl 10, danach ist nur noch eine Berichtigung möglich. Sie enthält alle Werte neu;
      eine weggefallene Kirchensteuer steht mit 0.
@@ -226,16 +229,21 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   enthielt Beträge; deren Auswertung stützt sich auf die amtlichen Beispieldateien.
 - Je eine Nachricht aller sieben Arten mit erfundenen Daten, Testfinanzamt, Testzertifikat und Testmerker hat der
   ELSTER-Server am 25.12.2026 fehlerfrei angenommen (macOS-Bibliothek), sechs davon mit PDF-Anhang.
+- ERiC 45.2.6.0 (Linux, 31.12.2026): Erfundene Datensätze UStVA und Lohnsteuer-Anmeldung 2027 (Monat, Quartal, Jahr,
+  Nullmeldung, Berichtigung, Vor- und Folgejahr) bestehen die lokale Prüfung, die Jahre bis 2026 und die übrigen
+  Meldungen ebenso. An den ELSTER-Server gesendet wurde davon nichts. Im Aufbau weicht die UStVA 2027 von 2026 nur bei der
+  W-IdNr. (siehe offene Punkte) und der auf fünf Ziffern festgelegten Kennzahl 09 ab; beides ändert unseren Datensatz
+  nicht.
+- Fehlt der Bibliothek das Prüfmodul (Code `610001042`, etwa ERiC 44 für 2027), nennt die Meldung Modul und nötige Version.
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte (Abgleich mit dem Angebot von Mein ELSTER und Reihenfolge:
   `docs/review/elster-portal-bestandsaufnahme-2026-12-30.md`):
-  - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden. Stand 31.12.2026: ERiC 44.3.6.0
-    enthält kein Prüfmodul `LStA_2027`, der Datensatzbau lehnt Zeiträume ab 2027 deshalb ab (`LSTA_MAX_YEAR`). ERiC
-    45.2.6.0 ist nach Angaben anderer Hersteller freigegeben und bringt `LStA_2027` und `UStVA_2027` mit; im
-    Entwicklerbereich noch nicht geprüft. Die erste Anmeldung (Januar 2027, monatlich) ist am 10.02.2027 fällig, bis
-    dahin bleibt sonst Mein ELSTER.
+  - UStVA und Lohnsteuer-Anmeldung 2027: Testübermittlung an den ELSTER-Server steht aus. Instanzen brauchen vor der
+    ersten Abgabe (Januar 2027, monatlich, fällig am 10.02.2027) ERiC 45.
+  - W-IdNr. in der UStVA: freiwillig, ERiC gibt ohne sie nur einen Hinweis. Wer sie ergänzt, muss sie ab 2027 mit
+    Unterscheidungsmerkmal angeben (17 Zeichen, `DE123456789-00001`), bis 2026 ohne (11 Zeichen).
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - Berichtigte Voranmeldung (Kennzahl 10).

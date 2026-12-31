@@ -75,7 +75,6 @@ Jahr und Folgejahr auf; Kz 48 ist 41 + 42 + 44 − 33 − 45, Kz 83 die Summe au
     dann auch fest, ab wann der neue PAP gilt und wie zu korrigieren ist. Vor dem Eintrag in `PAP_MODULES` prüfen, ob er für
     das ganze Jahr oder erst ab einem Lohnmonat anzuwenden ist.
   - Korrektur übergangsweise gerechneter Lohnläufe (§ 41c EStG): Eine Funktion dafür gibt es noch nicht.
-  - Lohnsteuer-Anmeldung ab dem Zeitraum 2027 über ELSTER: braucht ERiC 45 (ADR-011). Berechnen und Festhalten geht.
   - Weitere Kirchensteuermerkmale (Kz 65–78), sonstige Bezüge, Lohnsteuerbescheinigung (ElsterLohn2), ELStAM.
 
 ## Alternativen

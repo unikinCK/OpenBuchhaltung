@@ -115,8 +115,9 @@ Wichtig zur Einordnung:
   Übermittlung mit Testmerker, ohne etwas abzugeben. Das gilt auch für die
   USt-Jahreserklärung (2023 bis 2026); dort geben Sie das Vorauszahlungssoll selbst an.
   Die Zusammenfassende Meldung geht genauso als Erstmeldung an das Bundeszentralamt für Steuern;
-  berichtigte Meldungen geben Sie in Mein ELSTER ab. Die Lohnsteuer-Anmeldung (2021 bis 2026) geht ans
-  Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“). Die Gewerbesteuererklärung (2022 bis 2025) von
+  berichtigte Meldungen geben Sie in Mein ELSTER ab. Die Lohnsteuer-Anmeldung (2021 bis 2027) geht ans
+  Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“).
+  Voranmeldung und Lohnsteuer-Anmeldung für 2027 brauchen ERiC 45 oder neuer. Die Gewerbesteuererklärung (2022 bis 2025) von
   Kapitalgesellschaften mit einer Gemeinde und die Körperschaftsteuererklärung (2022 bis 2025) füllen Sie
   unter Ertragsteuern aus. Die [E-Bilanz](#e-bilanz-über-elster) entsteht aus der Buchhaltung (Abschluss → „E-Bilanz“).
   Bescheide und Schreiben des Finanzamts holt „[ELSTER-Postfach](#elster-postfach)“ (Steuern) ab und legt

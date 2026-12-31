@@ -117,6 +117,17 @@ def _declaration(xml: str, year: int = 2026) -> list[tuple[str, str]]:
     return [(child.tag.removeprefix(namespace), child.text) for child in node]
 
 
+def _pin_today(monkeypatch, year: int, month: int, day: int) -> None:
+    """Setzt den heutigen Tag für das Festhalten (künftige Zeiträume sind gesperrt)."""
+
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return cls(year, month, day)
+
+    monkeypatch.setattr("app.services.wage_tax_returns.date", Today)
+
+
 # --- Datensatz ----------------------------------------------------------------
 
 
@@ -156,6 +167,60 @@ def test_record_has_the_official_structure(db) -> None:
         ("Kz86", "2"),
     ]
     assert lsta_datenart_version(2026) == "LStA_2026"
+
+
+def test_record_2027_has_the_new_structure(db, monkeypatch) -> None:
+    """Ab 2027 ohne ``Steuerfall``: Zeitraum vorn, Kz 86 vor den Beträgen in ``LStSoliKi``."""
+    _pin_today(monkeypatch, 2027, 4, 1)
+    company = _seed(db)
+    _run(db, company, "2027-03", date(2027, 3, 31))
+    root = ET.fromstring(_build(_save(db, company, "2027-03")))
+    n = f"{{{LSTA_NS_TEMPLATE.format(year=2027)}}}"
+    record = next(root.iter(f"{n}Anmeldungssteuern"))
+    assert record.get("version") == "2027"
+    blocks = {child.tag.removeprefix(n): child for child in record}
+    assert list(blocks) == [
+        "Erstellungsdatum",
+        "Steuernummer",
+        "Allgemein",
+        "DatenLieferant",
+        "Unternehmer",
+        "Lohnsteueranmeldung",
+        "LStSoliKi",
+    ]
+
+    def content(block: str) -> list[tuple[str, str]]:
+        return [(child.tag.removeprefix(n), child.text) for child in blocks[block]]
+
+    assert (len(blocks["Steuernummer"].text), blocks["Steuernummer"].text[:4]) == (13, "9198")
+    assert content("Allgemein") == [("Jahr", "2027"), ("Zeitraum", "03")]
+    assert dict(content("DatenLieferant"))["Strasse"] == "Teststraße 1a"
+    assert dict(content("Unternehmer"))["Hausnummer"] == "1"
+    assert content("Lohnsteueranmeldung") == [("Kz09", "12345"), ("Kz86", "2")]
+    assert content("LStSoliKi") == [
+        ("Kz42_lfdJahr", "1600.00"),
+        ("Kz42", "1600.00"),
+        ("Kz48", "1600.00"),
+        ("Kz49", "0.00"),
+        ("Kz61_lfdJahr", "40.00"),
+        ("Kz61", "40.00"),
+        ("Kz62_lfdJahr", "40.00"),
+        ("Kz62", "40.00"),
+        ("Kz83", "1680.00"),
+    ]
+    assert lsta_datenart_version(2027) == "LStA_2027"
+
+
+def test_correction_2027_is_marked(db, monkeypatch) -> None:
+    _pin_today(monkeypatch, 2027, 4, 1)
+    company = _seed(db)
+    _save(db, company, "2027-03")
+    corrected = _save(db, company, "2027-03", correction=True)
+    assert _declaration(_build(corrected), 2027) == [
+        ("Kz09", "12345"),
+        ("Kz10", "1"),
+        ("Kz86", "0"),
+    ]
 
 
 def test_production_record_has_no_test_marker(db) -> None:
@@ -200,9 +265,9 @@ def test_record_names_missing_master_data(db, field: str, message: str) -> None:
         _build(item)
 
 
-@pytest.mark.parametrize("year", [2020, 2027])
+@pytest.mark.parametrize("year", [2020, 2028])
 def test_year_without_check_module_is_refused(db, year: int) -> None:
-    # 2027 braucht ERiC 45 (ADR-011); ein künftiger Zeitraum lässt sich nicht festhalten.
+    # Ein künftiger Zeitraum lässt sich nicht festhalten, deshalb hier nachträglich verschoben.
     item = _save(db, _seed(db), "2026-03")
     item.period_label = f"{year}-03"
     item.date_from, item.date_to = date(year, 3, 1), date(year, 3, 31)
@@ -606,13 +671,21 @@ needs_eric = pytest.mark.skipif(
         ("2024-05", ("2024-05", date(2024, 5, 31)), False),
         ("2026-04", None, False),
         ("2026-03", ("2026-03", date(2026, 3, 31)), True),
+        ("2027-03", ("2027-03", date(2027, 3, 31)), False),
+        ("2027-Q1", ("2026-12", date(2027, 1, 8)), False),
+        ("2027-12", ("2028-01", date(2027, 12, 30)), False),
+        ("2027", ("2026-12", date(2027, 1, 8)), False),
+        ("2027-04", None, False),
+        ("2027-03", ("2027-03", date(2027, 3, 31)), True),
     ],
 )
 def test_record_passes_real_eric_validation(
-    db, tmp_path: Path, period: str, run, correction: bool
+    db, monkeypatch, tmp_path: Path, period: str, run, correction: bool
 ) -> None:
     from app.services.eric import EricClient
 
+    if period.startswith("2027"):
+        _pin_today(monkeypatch, 2028, 1, 3)
     company = _seed(db)
     for employee in db.scalars(select(PayrollEmployee)):
         employee.employment_start = date(2020, 1, 1)

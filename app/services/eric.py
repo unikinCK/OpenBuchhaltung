@@ -19,6 +19,7 @@ from xml.etree import ElementTree as ET
 ERIC_OK = 0
 ERIC_GLOBAL_PRUEF_FEHLER = 610001002
 ERIC_GLOBAL_HINWEISE = 610001003
+ERIC_GLOBAL_DATENARTVERSION_UNBEKANNT = 610001042
 
 ERIC_VALIDIERE = 1 << 1
 ERIC_SENDE = 1 << 2
@@ -119,6 +120,17 @@ def parse_findings(response_xml: str, tag: str = "FehlerRegelpruefung") -> list[
 
 # ``'$/Elster[1]/…/Steuernummer[1]$'`` im Fehlertext → ``Steuernummer``.
 _FIELD_REFERENCE_RE = re.compile(r"\$[^$]*?/([A-Za-z0-9_]+)\[\d+\]\$")
+
+
+def explain_result(code: int, text: str, datenart_version: str) -> str:
+    """Ergänzt den Fehlertext, wenn der eingebundenen Bibliothek das Prüfmodul fehlt."""
+    if code != ERIC_GLOBAL_DATENARTVERSION_UNBEKANNT:
+        return text
+    return (
+        f"Die eingebundene ERiC-Bibliothek hat kein Prüfmodul {datenart_version}. Vermutlich ist "
+        "sie zu alt: UStVA und Lohnsteuer-Anmeldung für 2027 brauchen ERiC 45 oder neuer. "
+        f"Meldung von ERiC: {text}"
+    )
 
 
 def parse_transfer_ticket(*xml_documents: str) -> str | None:
@@ -303,7 +315,7 @@ class EricClient:
 
         return EricResult(
             code=code,
-            message=self.error_text(code),
+            message=explain_result(code, self.error_text(code), datenart_version),
             response_xml=response_xml,
             server_response_xml=server_response_xml,
             transfer_ticket=parse_transfer_ticket(server_response_xml, response_xml),

@@ -11,6 +11,9 @@ Aufbau, Codes und Regeln stammen aus dem Schema ``LStA-<Jahr>.xsd`` und der Jahr
 * Kz 10 = 1 kennzeichnet die berichtigte Anmeldung. Sie enthält alle Werte neu; eine weggefallene
   Kirchensteuer steht mit 0 (die Regeln halten Nullwerte nur ohne Kz 10 für unnötig).
 * Welche Kirchensteuer-Kennzahlen zulässig sind, hängt am Land der Steuernummer.
+* Ab 2027 ist der Datensatz anders gegliedert: Der ``Steuerfall`` entfällt, Steuernummer und
+  Zeitraum stehen vorn, die Beträge in ``LStSoliKi``. Kennzahlen und Regeln, die OpenBuchhaltung
+  nutzt, sind dieselben.
 
 Was OpenBuchhaltung nicht berechnet, bricht den Bau mit einer verständlichen Meldung ab.
 """
@@ -30,6 +33,8 @@ from app.services.elster_xml import (
     _sub,
     _transfer_datenlieferant,
     add_company_blocks,
+    add_data_supplier,
+    add_entrepreneur,
     build_elster_envelope,
     check_hersteller_id,
     elster_tax_number,
@@ -38,9 +43,12 @@ from app.services.wage_tax_returns import elster_period_code
 from domain.models import Company, WageTaxReturn
 
 LSTA_NS_TEMPLATE = "http://finkonsens.de/elster/elsteranmeldung/lsta/v{year}"
-# Jahre, für die ERiC 44 ein Prüfmodul mitbringt und die Felder unten gleich aufgebaut sind.
+# Jahre, für die ERiC 45 ein Prüfmodul mitbringt und deren Aufbau unten umgesetzt ist. 2027 braucht
+# ERiC 45.
 LSTA_MIN_YEAR = 2021
-LSTA_MAX_YEAR = 2026
+LSTA_MAX_YEAR = 2027
+# Ab diesem Jahr gilt die Gliederung ohne ``Steuerfall``.
+LSTA_FLAT_LAYOUT_YEAR = 2027
 
 _SPLIT = tuple(
     f"{code}{suffix}"
@@ -152,6 +160,64 @@ def _check_state(amounts: dict[str, Decimal], state: str) -> None:
         )
 
 
+def _add_declaration_until_2026(
+    root: ET.Element,
+    namespace: str,
+    *,
+    company: Company,
+    created_on: date,
+    year: int,
+    period_code: str,
+    tax_number: str,
+    hersteller_id: str,
+    is_correction: bool,
+    values: dict[str, str],
+) -> None:
+    """Gliederung bis 2026: alles unter ``Steuerfall/Lohnsteueranmeldung``."""
+    n = f"{{{namespace}}}"
+    case = add_company_blocks(root, namespace, company, created_on)
+    declaration = ET.SubElement(case, f"{n}Lohnsteueranmeldung")
+    _sub(declaration, f"{n}Jahr", str(year))
+    _sub(declaration, f"{n}Zeitraum", period_code)
+    _sub(declaration, f"{n}Steuernummer", tax_number)
+    _sub(declaration, f"{n}Kz09", hersteller_id)
+    _sub(declaration, f"{n}Kz10", "1" if is_correction else None)
+    for code in LSTA_KENNZAHL_ORDER:
+        _sub(declaration, f"{n}Kz{code}", values.get(code))
+
+
+def _add_declaration(
+    root: ET.Element,
+    namespace: str,
+    *,
+    company: Company,
+    created_on: date,
+    year: int,
+    period_code: str,
+    tax_number: str,
+    hersteller_id: str,
+    is_correction: bool,
+    values: dict[str, str],
+) -> None:
+    """Gliederung ab 2027: Blöcke direkt unter ``Anmeldungssteuern``, Beträge in ``LStSoliKi``."""
+    n = f"{{{namespace}}}"
+    _sub(root, f"{n}Erstellungsdatum", created_on.strftime("%Y%m%d"))
+    _sub(root, f"{n}Steuernummer", tax_number)
+    general = ET.SubElement(root, f"{n}Allgemein")
+    _sub(general, f"{n}Jahr", str(year))
+    _sub(general, f"{n}Zeitraum", period_code)
+    add_data_supplier(root, namespace, company)
+    add_entrepreneur(root, namespace, company)
+    declaration = ET.SubElement(root, f"{n}Lohnsteueranmeldung")
+    _sub(declaration, f"{n}Kz09", hersteller_id)
+    _sub(declaration, f"{n}Kz10", "1" if is_correction else None)
+    _sub(declaration, f"{n}Kz86", values["86"])
+    amounts = ET.SubElement(root, f"{n}LStSoliKi")
+    for code in LSTA_KENNZAHL_ORDER:
+        if code != "86":
+            _sub(amounts, f"{n}Kz{code}", values.get(code))
+
+
 def build_lsta_elster_xml(
     *,
     wage_tax_return: WageTaxReturn,
@@ -179,17 +245,22 @@ def build_lsta_elster_xml(
     )
 
     namespace = LSTA_NS_TEMPLATE.format(year=year)
-    n = f"{{{namespace}}}"
-    root = ET.Element(f"{n}Anmeldungssteuern", {"version": str(year)})
-    case = add_company_blocks(root, namespace, company, created_on or date.today())
-    declaration = ET.SubElement(case, f"{n}Lohnsteueranmeldung")
-    _sub(declaration, f"{n}Jahr", str(year))
-    _sub(declaration, f"{n}Zeitraum", period_code)
-    _sub(declaration, f"{n}Steuernummer", tax_number)
-    _sub(declaration, f"{n}Kz09", options.hersteller_id)
-    _sub(declaration, f"{n}Kz10", "1" if wage_tax_return.is_correction else None)
-    for code in LSTA_KENNZAHL_ORDER:
-        _sub(declaration, f"{n}Kz{code}", values.get(code))
+    root = ET.Element(f"{{{namespace}}}Anmeldungssteuern", {"version": str(year)})
+    add_declaration = (
+        _add_declaration if year >= LSTA_FLAT_LAYOUT_YEAR else _add_declaration_until_2026
+    )
+    add_declaration(
+        root,
+        namespace,
+        company=company,
+        created_on=created_on or date.today(),
+        year=year,
+        period_code=period_code,
+        tax_number=tax_number,
+        hersteller_id=options.hersteller_id,
+        is_correction=wage_tax_return.is_correction,
+        values=values,
+    )
 
     return build_elster_envelope(
         verfahren="ElsterAnmeldung",

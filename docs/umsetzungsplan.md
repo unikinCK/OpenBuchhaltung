@@ -543,9 +543,12 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
 - [x] **Lohnsteuer 2027 – Übergangsregelung** *(2026-12-31, ADR-013: Lohnmonate 2027
       nach PAP 2026 laut BMF-Schreiben vom 04.12.2026, Hinweis in Rechner, Lohnlauf,
       Anmeldung und Änderungsprotokoll; UI/API/MCP)*
+- [x] **ERiC 45 – UStVA und Lohnsteuer-Anmeldung 2027** *(2026-12-31, ADR-011: neuer
+      Aufbau `LStA_2027`, `UStVA_2027`, lokal mit ERiC 45.2.6.0 geprüft; offen:
+      Testübermittlung, ERiC 45 auf den Instanzen, KSt und GewSt 2026)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
-      Korrektur der übergangsweise gerechneten Monate (§ 41c EStG), LStA 2027 mit ERiC 45
+      Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)
 
 ## Phase 4 – Internes Rechnungswesen (Backlog)
 

@@ -28,7 +28,7 @@ from app.services.elster_xml import (
     ustva_kennzahl_values,
     ustva_period,
 )
-from app.services.eric import parse_findings, parse_transfer_ticket
+from app.services.eric import explain_result, parse_findings, parse_transfer_ticket
 from domain.models import Base, Company, Tenant
 
 USTVA_NS = "http://finkonsens.de/elster/elsteranmeldung/ustva/v2026"
@@ -180,6 +180,16 @@ def test_build_ustva_elster_xml_structure() -> None:
     assert voranmeldung.find(f"{u}KzUSt") is None
 
 
+def test_build_ustva_elster_xml_2027_differs_only_in_the_year() -> None:
+    """2027 hat denselben Aufbau; die freiwillige W-IdNr. gibt OpenBuchhaltung nicht an."""
+    xml = _build(vat_return=_vat_return("2027-Q3"))
+    assert "WIdNr" not in xml
+    assert ustva_datenart_version(2027) == "UStVA_2027"
+    assert xml.replace("/ustva/v2027", "/ustva/v2026").replace(
+        'version="2027"', 'version="2026"'
+    ).replace("<Jahr>2027</Jahr>", "<Jahr>2026</Jahr>") == _build()
+
+
 def test_build_ustva_elster_xml_production_has_no_testmerker() -> None:
     xml = _build(options=ElsterXmlOptions(hersteller_id="12345", test=False))
     assert "Testmerker" not in xml
@@ -189,7 +199,7 @@ def test_build_ustva_elster_xml_validates_inputs() -> None:
     with pytest.raises(ElsterXmlError, match="Hersteller-ID"):
         _build(options=ElsterXmlOptions(hersteller_id="1234"))
     with pytest.raises(ElsterXmlError, match="Prüfmodul"):
-        _build(vat_return=_vat_return("2027-01"))
+        _build(vat_return=_vat_return("2028-01"))
     with pytest.raises(ElsterXmlError, match="Bundesfinanzamtsnummer"):
         _build(company=_company(tax_number="181/815/08155"))
     xml = _build(company=_company(street="Am Markt", postal_code="D-123"))
@@ -215,6 +225,15 @@ def test_parse_findings_and_transfer_ticket() -> None:
     assert parse_findings("<kaputt") == []
     assert parse_transfer_ticket("", "<a><TransferTicket> tt-1 </TransferTicket></a>") == "tt-1"
     assert parse_transfer_ticket("<a/>") is None
+
+
+def test_missing_check_module_is_explained() -> None:
+    """Mit ERiC 44 fehlt ``UStVA_2027``; der ERiC-Text allein nennt weder Modul noch Abhilfe."""
+    message = explain_result(610001042, "Plugin nicht gefunden.", "UStVA_2027")
+    assert "kein Prüfmodul UStVA_2027" in message
+    assert "ERiC 45" in message
+    assert message.endswith("Plugin nicht gefunden.")
+    assert explain_result(610001002, "Prüffehler", "UStVA_2027") == "Prüffehler"
 
 
 @pytest.fixture()
@@ -249,19 +268,21 @@ ERIC_LIBRARY = os.environ.get("OBH_TEST_ERIC_LIBRARY")
 
 
 @pytest.mark.skipif(not ERIC_LIBRARY, reason="OBH_TEST_ERIC_LIBRARY zeigt nicht auf ERiC")
-def test_generated_ustva_passes_real_eric_validation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("period", ["2021-05", "2026-Q3", "2027-01", "2027-Q3"])
+def test_generated_ustva_passes_real_eric_validation(tmp_path: Path, period: str) -> None:
     """Prüft den erzeugten Datensatz mit der echten ERiC-Bibliothek (nur lokal, ohne Senden)."""
     from app.services.eric import EricClient
 
-    xml = _build()
+    xml = _build(vat_return=_vat_return(period))
+    version = ustva_datenart_version(int(period[:4]))
     with EricClient(ERIC_LIBRARY, tmp_path) as client:
-        result = client.process(xml, "UStVA_2026", send=False)
+        result = client.process(xml, version, send=False)
         assert result.ok, (result.message, result.findings)
         assert client.check_tax_number("1096081508187") == 0
         assert client.make_elster_tax_number("181/815/08155", "9181") == elster_tax_number(
             "181/815/08155", "9181"
         )
         broken = xml.replace("<Steuernummer>1096081508187</Steuernummer>", "")
-        failed = client.process(broken, "UStVA_2026", send=False)
+        failed = client.process(broken, version, send=False)
         assert not failed.ok
         assert any(item.startswith("Steuernummer:") for item in failed.findings)
