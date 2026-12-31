@@ -351,4 +351,5 @@ def test_open_items_overdue_filter(tmp_path):
 
     start = client.get(f"/?company_id={company_id}").data.decode()
     assert "overdue=1" in start
-    assert "unlinked=1" in start
+    # Ohne unverknüpfte Belege steht der Bereich nicht mehr auf dem Dashboard.
+    assert "unlinked=1" not in start

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
@@ -18,8 +19,10 @@ from app.services.elster_postbox_auto import auto_fetch_failing
 from app.services.journal_entries import SOURCE_CARRYFORWARD
 from app.services.journal_templates import due_templates
 from app.services.reports import (
+    REVENUE_ACCOUNT_TYPES,
     balance_sheet_for_company,
     fiscal_year_for_date,
+    income_statement_conditions,
     income_statement_for_company,
 )
 from app.services.scoping import scoped_select
@@ -34,10 +37,13 @@ from domain.models import (
     JournalEntryLine,
     OpenBankingConnection,
     OpenItem,
+    Period,
     ReceiptMatchSuggestion,
 )
 
 ZERO = Decimal("0.00")
+# So viele offene Fristen zeigt das Dashboard.
+DEADLINE_LIMIT = 4
 
 # Geldkonten (Kasse, Postbank, Bank) je Kontenrahmen. Geldtransit (SKR03 1360,
 # SKR04 1460) liegt außerhalb: ein Verrechnungskonto, kein Bankkonto.
@@ -226,13 +232,95 @@ def bank_account_rows(session: Session, company_id: int) -> list[dict[str, objec
     return rows
 
 
+def _same_day_last_year(day: date) -> date:
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:  # 29. Februar
+        return day.replace(year=day.year - 1, day=28)
+
+
+def _months(start: date, end: date) -> list[str]:
+    """Kalendermonate ``JJJJ-MM`` von ``start`` bis ``end``."""
+    result = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        result.append(f"{year:04d}-{month:02d}")
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return result
+
+
+def monthly_income(
+    session: Session, company_id: int, date_from: date, date_to: date
+) -> list[dict[str, Any]]:
+    """Erträge und Aufwendungen je Kalendermonat, ohne Abschluss- und Vortragsbuchungen."""
+    stmt = (
+        select(
+            JournalEntry.entry_date,
+            Account.account_type,
+            func.sum(JournalEntryLine.debit_amount),
+            func.sum(JournalEntryLine.credit_amount),
+        )
+        .join(JournalEntryLine, JournalEntryLine.journal_entry_id == JournalEntry.id)
+        .join(Account, Account.id == JournalEntryLine.account_id)
+        .join(Period, Period.id == JournalEntry.period_id)
+        .where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.entry_date >= date_from,
+            JournalEntry.entry_date <= date_to,
+            Account.account_type.in_({*REVENUE_ACCOUNT_TYPES, "expense"}),
+            *income_statement_conditions(include_closing_entries=False),
+        )
+        .group_by(JournalEntry.entry_date, Account.account_type)
+    )
+    months = {
+        month: {"month": month, "revenue": ZERO, "expense": ZERO}
+        for month in _months(date_from, date_to)
+    }
+    for day, account_type, debit, credit in session.execute(stmt):
+        debit, credit = Decimal(debit or 0), Decimal(credit or 0)
+        row = months[f"{day:%Y-%m}"]
+        if account_type == "expense":
+            row["expense"] += debit - credit
+        else:
+            row["revenue"] += credit - debit
+    return list(months.values())
+
+
+def upcoming_deadlines(session: Session, company_id: int, as_of: date) -> list[dict[str, Any]]:
+    """Die nächsten noch nicht übermittelten Steueranmeldungen, überfällige zuerst."""
+    # Erst hier: Die Fristen rechnen mit Diensten, die ihrerseits Berichte brauchen.
+    from app.services.tax_deadlines import STATUS_FILED, tax_deadlines
+
+    company = session.get(Company, company_id)
+    pending = [
+        item
+        for item in tax_deadlines(session, company, as_of=as_of)["deadlines"]
+        if item.status != STATUS_FILED
+    ]
+    return [
+        {
+            "kind": item.kind,
+            "title": item.title,
+            "period": item.period,
+            "due_date": item.due_date,
+            "days_left": item.days_left,
+            "overdue": item.overdue,
+            "status": item.status,
+            "amount": item.amount,
+        }
+        for item in pending[:DEADLINE_LIMIT]
+    ]
+
+
 def dashboard_summary(
     *, session: Session, company_id: int, as_of: date | None = None
 ) -> dict[str, object]:
-    """Kompakte Übersicht für mobile Clients.
+    """Kompakte Übersicht für die Startseite und mobile Clients.
 
     Das Ergebnis läuft vom Beginn des Geschäftsjahres, das ``as_of`` enthält, bis
-    ``as_of`` (ohne Geschäftsjahr: alle Buchungen bis ``as_of``). Bankstände sind
+    ``as_of`` (ohne Geschäftsjahr: alle Buchungen bis ``as_of``). Dazu kommen derselbe
+    Abschnitt des Vorjahres, die Monate des Geschäftsjahres, die nächsten Fristen und die
+    Summe der Geldkonten. Bankstände sind
     die Buchsalden der Geldkonten (siehe :func:`money_account_ids`), daneben die
     Summe der Kontoauszugszeilen.
     """
@@ -247,12 +335,32 @@ def dashboard_summary(
     balance = balance_sheet_for_company(session=session, company_id=company_id, date_to=as_of)[
         "totals"
     ]
+    # Vorjahr im selben Abschnitt des Geschäftsjahres; ohne Buchungen dort kein Vergleich.
+    previous = None
+    monthly: list[dict[str, Any]] = []
+    if fiscal_year is not None:
+        totals = income_statement_for_company(
+            session=session,
+            company_id=company_id,
+            date_from=_same_day_last_year(fiscal_year.start_date),
+            date_to=_same_day_last_year(as_of),
+        )["totals"]
+        if totals["total_revenue"] or totals["total_expense"]:
+            previous = totals
+        monthly = monthly_income(
+            session, company_id, fiscal_year.start_date, fiscal_year.end_date
+        )
+    bank_accounts = bank_account_rows(session, company_id)
     return {
         "as_of": as_of,
         "fiscal_year": fiscal_year.label if fiscal_year else None,
         "tasks": open_task_counts(session, company_id),
-        "bank_accounts": bank_account_rows(session, company_id),
+        "bank_accounts": bank_accounts,
+        "liquid_funds": sum((row["book_balance"] for row in bank_accounts), ZERO),
         "income_statement": income,
+        "previous_income_statement": previous,
+        "monthly": monthly,
+        "deadlines": upcoming_deadlines(session, company_id, as_of),
         "balance_sheet": {
             "total_assets": balance["total_assets"],
             "total_liabilities_and_equity": balance["total_liabilities_and_equity"],

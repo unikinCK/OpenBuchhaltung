@@ -46,7 +46,7 @@ können, was gebucht, exportiert und protokolliert wird.
   lassen; die unterschriebene Fassung wird eine neue Version des Belegs.
 - **Ausgangsrechnungen:** Rechnungen mit lückenlosem Nummernkreis schreiben, ausstellen und stornieren;
   Buchung, offener Posten, XRechnung und PDF entstehen in einem Schritt.
-- **Bank & OPOS:** Kontoauszugs-Import (CSV, CAMT.053, MT940) und
+- **Zahlungen:** Kontoauszugs-Import (CSV, CAMT.053, MT940) und
   FinTS/HBCI-Direktabruf mit TAN-Flow, mehrere Bankkonten je Gesellschaft,
   Deduplizierung über Bankreferenzen, Matching, Saldenabgleich je Bankkonto,
   offene Posten und Zahlungsausgleich.
@@ -118,8 +118,8 @@ Wichtig zur Einordnung:
   berichtigte Meldungen geben Sie in Mein ELSTER ab. Die Lohnsteuer-Anmeldung (2021 bis 2026) geht ans
   Finanzamt, auch als Nullmeldung oder Berichtigung (Lohn → „Prüfen und senden“). Die Gewerbesteuererklärung (2022 bis 2025) von
   Kapitalgesellschaften mit einer Gemeinde und die Körperschaftsteuererklärung (2022 bis 2025) füllen Sie
-  unter Ertragsteuern aus. Die [E-Bilanz](#e-bilanz-über-elster) entsteht aus der Buchhaltung (Steuern & Berichte → „E-Bilanz“).
-  Bescheide und Schreiben des Finanzamts holt „[ELSTER-Postfach](#elster-postfach)“ (Steuern & Berichte) ab und legt
+  unter Ertragsteuern aus. Die [E-Bilanz](#e-bilanz-über-elster) entsteht aus der Buchhaltung (Abschluss → „E-Bilanz“).
+  Bescheide und Schreiben des Finanzamts holt „[ELSTER-Postfach](#elster-postfach)“ (Steuern) ab und legt
   sie als Belege ab, auf Wunsch täglich von selbst; Bekanntgabe und Einspruchsfrist stehen am Bescheid und unter „Fristen“.
   „[Steuerkonto](#steuerkonto-beim-finanzamt)“ zeigt, was laut Finanzamt offen, fällig und gezahlt ist.
   Anträge, Einsprüche und Belege schicken Sie über „[Finanzamt schreiben](#nachrichten-ans-finanzamt)“.
@@ -931,7 +931,7 @@ Beim Umhängen verbuchter Umsätze wird ebenfalls der gebuchte Betrag umgegliede
 
 ## Kassenbuch
 
-Unter **Bank & OPOS → Kassenbuch** führt jede Gesellschaft eine oder mehrere Kassen, jede an
+Unter **Zahlungen → Kassenbuch** führt jede Gesellschaft eine oder mehrere Kassen, jede an
 genau einem Aktivkonto (Entscheidungen in [ADR-007](docs/adr/ADR-007-kassenbuch.md)).
 
 > **Grenzen:** Das ist ein manuell geführtes Kassenbuch. Es ersetzt keine TSE und keinen
@@ -1065,7 +1065,7 @@ CSV unter `GET /api/v1/exports/partner-balances.csv`; MCP: `get_partner_balances
 
 ## Konsolidierte Auswertung mehrerer Gesellschaften
 
-Unter **Steuern & Berichte → Konsolidierung** fasst eine Gruppe mehrere Gesellschaften
+Unter **Abschluss → Konsolidierung** fasst eine Gruppe mehrere Gesellschaften
 desselben Mandanten mit derselben Währung zusammen (Entscheidungen in
 `docs/adr/ADR-008-konsolidierte-auswertung.md`). Der Bericht zeigt SuSa, GuV und Bilanz mit
 einer Spalte je Gesellschaft, Summe, Eliminierung, manueller Buchung und konsolidiertem Wert. Für
@@ -1466,7 +1466,7 @@ Die Buchhaltung läuft in Euro. Fremdbetrag und Kurs stehen zusätzlich an der B
 Posten und sind mit festgeschrieben (Hashversion 5, ADR-010). Kurse zählen wie bei der EZB: Einheiten der
 Fremdwährung je 1 Euro. Fremdwährung setzt den Euro als Firmenwährung voraus.
 
-- **Wechselkurse** (Bank & OPOS → Fremdwährung, `GET`/`POST /api/v1/exchange-rates`, MCP
+- **Wechselkurse** (Zahlungen → Fremdwährung, `GET`/`POST /api/v1/exchange-rates`, MCP
   `list_exchange_rates`, `set_exchange_rate`): je Mandant und Tag. **EZB-Kurse abrufen**
   (`POST /api/v1/exchange-rates/fetch`, MCP `fetch_exchange_rates`, CLI `flask fetch-exchange-rates` für einen
   Cron-Job) übernimmt die Referenzkurse der letzten 90 Tage und lässt manuell erfasste Kurse stehen. Ohne
@@ -1505,7 +1505,7 @@ Fremdwährung je 1 Euro. Fremdwährung setzt den Euro als Firmenwährung voraus.
   zählen mit ihrem Datum. Gewinne und Verluste werden je Posten bewertet und nicht verrechnet. Bei mehr als einem
   Jahr Restlaufzeit wird nur ein Verlust gebucht. Die Buchung wird am Folgetag aufgelöst, die Posten behalten
   ihren Buchwert.
-- **Umsatzsteuer-Umrechnungskurse** (Bank & OPOS → Fremdwährung, `GET`/`POST /api/v1/vat-exchange-rates`, MCP
+- **Umsatzsteuer-Umrechnungskurse** (Zahlungen → Fremdwährung, `GET`/`POST /api/v1/vat-exchange-rates`, MCP
   `list_vat_exchange_rates`, `set_vat_exchange_rate`): die monatlichen Durchschnittskurse nach § 16 Abs. 6 UStG, je
   Mandant und Monat und getrennt von den Tageskursen. **BMF-Kurse abrufen** (`POST /api/v1/vat-exchange-rates/fetch`,
   MCP `fetch_vat_exchange_rates`, CLI `flask fetch-vat-exchange-rates [--year JJJJ]` für einen Cron-Job, ab Anfang des
@@ -1745,7 +1745,7 @@ Gewinnausschüttungen, schädlicher Anteilserwerb (§ 8c KStG), Umwandlung, Kapi
 Für GmbH, UG, AG und SE mit SKR03 oder SKR04, als Einheitsbilanz oder als errechnete Steuerbilanz
 (ADR-015, ADR-016). Maßgeblich ist der Beginn des Wirtschaftsjahres: 2025 geht mit Taxonomie 6.8, 2026 mit Taxonomie 6.9.
 
-1. **Konten zuordnen** (Steuern & Berichte → „E-Bilanz“, REST `GET /api/v1/e-balance-sheets/proposal`, MCP
+1. **Konten zuordnen** (Abschluss → „E-Bilanz“, REST `GET /api/v1/e-balance-sheets/proposal`, MCP
    `get_e_balance_sheet_proposal`). OpenBuchhaltung schlägt je Konto eine Position nach Nummer, Kontoart und Saldoseite vor.
    Konten ohne Position stehen einzeln in `problems`. Zuordnen oder ändern:
    `POST /api/v1/e-balance-sheets/account-position`, MCP `set_e_balance_account_position`; erlaubte Positionen nennt
@@ -1790,7 +1790,7 @@ eigene Meldung. Diese Fälle übermitteln Sie mit einem anderen Programm oder ü
 Weicht das Steuerrecht vom Handelsrecht ab, etwa weil eine Rückstellung für drohende Verluste steuerlich verboten ist,
 führt die Gesellschaft ein **Steuerbuch** (ADR-016). Es hält nur die Unterschiede; das Hauptbuch bleibt die Handelsbilanz.
 
-1. **Einschalten** (Steuern & Berichte → „Steuerbilanz“, REST `POST /api/v1/tax-ledger/years`, MCP `set_tax_ledger_year`).
+1. **Einschalten** (Abschluss → „Steuerbilanz“, REST `POST /api/v1/tax-ledger/years`, MCP `set_tax_ledger_year`).
    Es gilt ab dem gewählten Wirtschaftsjahr auch für alle Folgejahre. E-Bilanz, Körperschaftsteuer,
    Gewerbesteuer und Schätzung rechnen dann mit der Steuerbilanz; Prüfen mit ERiC und Senden gehen erst nach dem
    [Festschreiben](#jahresabschluss-und-festschreiben-des-steuerbuchs).
@@ -1827,7 +1827,7 @@ Abschlussbuchungen. Antworten und Fassungen enthalten es mit Herkunft und Prüfs
 
 ### Jahresabschluss und Festschreiben des Steuerbuchs
 
-Steuern & Berichte → „Jahresabschluss“ (REST `GET /api/v1/year-end-checklist`, MCP `get_year_end_checklist`) zeigt je
+Abschluss → „Jahresabschluss“ (REST `GET /api/v1/year-end-checklist`, MCP `get_year_end_checklist`) zeigt je
 Wirtschaftsjahr acht Schritte in der richtigen Reihenfolge, was erledigt ist und was fehlt: Buchungen, steuerliche Werte,
 steuerliches Ergebnis, Steuerrückstellung, Handelsbilanz, Steuerbuch, Steuermeldungen, Offenlegung. Manches kann das Programm
 nicht beurteilen; dort steht „selbst prüfen“. Ohne Steuerbuch entfallen die steuerlichen Schritte.
@@ -1917,7 +1917,7 @@ außerdem das Festschreiben des Steuerbuchs.
 
 ## ELSTER-Postfach
 
-„ELSTER-Postfach“ (Steuern & Berichte) holt Bescheide und Schreiben der Finanzverwaltung ab und legt sie als Belege mit
+„ELSTER-Postfach“ (Steuern) holt Bescheide und Schreiben der Finanzverwaltung ab und legt sie als Belege mit
 der Kategorie „Steuerbescheid / Finanzamt“ ab. Erst wenn der Beleg gespeichert ist, bestätigt OpenBuchhaltung ELSTER den
 Empfang. Geladen wird nur, was die Steuernummer der Gesellschaft trägt; Dokumente ohne vergleichbare Steuernummer warten
 unter „Zuordnung prüfen“ auf eine Entscheidung.
@@ -1955,7 +1955,7 @@ Die Einspruchsfristen liefert auch `GET /api/v1/tax-deadlines` (`notice_deadline
 
 ## Steuerkonto beim Finanzamt
 
-„Steuerkonto“ (Steuern & Berichte) fragt das Steuerkonto der Gesellschaft über ELSTER ab. Der Abruf liest nur: Er
+„Steuerkonto“ (Steuern) fragt das Steuerkonto der Gesellschaft über ELSTER ab. Der Abruf liest nur: Er
 meldet, zahlt und bucht nichts, und er startet nur auf Klick oder Aufruf.
 
 **Login-Option:** Im Echtbetrieb lehnt ELSTER die Zertifikatsdatei (.pfx) eines Organisationskontos für diese Abfrage ab
@@ -1995,7 +1995,7 @@ nur bei `ELSTER_ENVIRONMENT=test`.
 
 ## Nachrichten ans Finanzamt
 
-„Finanzamt schreiben“ (Steuern & Berichte) sendet Anträge und Mitteilungen über ELSTER (Verfahren `ElsterNachricht`):
+„Finanzamt schreiben“ (Steuern) sendet Anträge und Mitteilungen über ELSTER (Verfahren `ElsterNachricht`):
 
 | Art (`kind`) | Zweck | Anhänge |
 |---|---|---|
@@ -2257,8 +2257,11 @@ Basis-Endpunkte:
 - `GET /api/v1/dashboard` — kompakte Übersicht (Startbildschirm der iOS-App): offene
   Aufgaben, Bankstände je Geldkonto (Buchsaldo ohne Saldovorträge, Auszugssumme, Zahl
   der importierten und der offenen Umsätze, letzter Umsatz, letzte Buchung), Ergebnis
-  des laufenden Geschäftsjahres bis `as_of` (Standard heute) und Bilanzsumme; MCP
-  `get_dashboard`. Geldkonten sind Konten mit Kontoauszugsimport oder Bankverbindung
+  des laufenden Geschäftsjahres bis `as_of` (Standard heute) und Bilanzsumme, dazu
+  derselbe Abschnitt des Vorjahres (`previous_income_statement`), Erträge und
+  Aufwendungen je Monat (`monthly`), Summe der Geldkonten (`liquid_funds`) und die
+  nächsten offenen Steueranmeldungen (`deadlines`); MCP `get_dashboard`. Die Startseite
+  der Oberfläche zeigt dasselbe. Geldkonten sind Konten mit Kontoauszugsimport oder Bankverbindung
   sowie – bei erkennbarem Kontenrahmen – bebuchte Kassen- und Bankkonten (SKR03
   1000–1299, SKR04 1600–1899), etwa Tages- oder Festgeld ohne Import
 - `GET /api/v1/liquidity-forecast` — voraussichtlicher Kontostand je Woche (`weeks` 1–26, Standard 8; optional `as_of`)
@@ -2645,7 +2648,7 @@ prüfen und freizugeben.
 
 ## Zahlungsavise (Kunde zahlt mehrere Rechnungen in einer Summe)
 
-Unter **Bank & OPOS → Zahlungsavise** wird ein Avis eines Kunden oder Zentralregulierers
+Unter **Zahlungen → Zahlungsavise** wird ein Avis eines Kunden oder Zentralregulierers
 hochgeladen (PDF oder Bild) oder ein vorhandener Beleg gewählt. Grundsatz (ADR-012): **die KI
 liest, das Programm rechnet.**
 
@@ -2836,7 +2839,7 @@ Systemprompt und Tool-Definitionen zusammen bleiben unter rund 50.000 Token
 cachen diesen festen Anfang.
 
 Details holt sich das Modell über das lesende Tool **`search_knowledge`** (API
-`GET /api/v1/knowledge?q=…&limit=…`, UI **Steuern & Berichte → Wissen**): eine lexikalische
+`GET /api/v1/knowledge?q=…&limit=…`, UI **KI → Wissen**): eine lexikalische
 Suche (BM25 mit Umlaut-Faltung, Suffix-Kürzung und Präfix-Treffern für zusammengesetzte
 Wörter) über die `##`-Abschnitte aller übrigen Dateien in `data/wissen/`. Ohne Suchbegriff
 kommt das Inhaltsverzeichnis. Eine Vektordatenbank ist für die kuratierte Basis (rund 70
