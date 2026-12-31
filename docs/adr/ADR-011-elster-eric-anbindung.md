@@ -231,7 +231,11 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte (Abgleich mit dem Angebot von Mein ELSTER und Reihenfolge:
   `docs/review/elster-portal-bestandsaufnahme-2026-12-30.md`):
-  - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden, sobald freigegeben.
+  - ERiC 45 (November-Release) für UStVA und Lohnsteuer-Anmeldung 2027 einbinden. Stand 31.12.2026: ERiC 44.3.6.0
+    enthält kein Prüfmodul `LStA_2027`, der Datensatzbau lehnt Zeiträume ab 2027 deshalb ab (`LSTA_MAX_YEAR`). ERiC
+    45.2.6.0 ist nach Angaben anderer Hersteller freigegeben und bringt `LStA_2027` und `UStVA_2027` mit; im
+    Entwicklerbereich noch nicht geprüft. Die erste Anmeldung (Januar 2027, monatlich) ist am 10.02.2027 fällig, bis
+    dahin bleibt sonst Mein ELSTER.
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
   - Übermittlungsprotokoll als PDF (`ERIC_DRUCKE`) ablegen.
   - Berichtigte Voranmeldung (Kennzahl 10).

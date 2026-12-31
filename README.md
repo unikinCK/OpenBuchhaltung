@@ -124,7 +124,8 @@ Wichtig zur Einordnung:
   „[Steuerkonto](#steuerkonto-beim-finanzamt)“ zeigt, was laut Finanzamt offen, fällig und gezahlt ist.
   Anträge, Einsprüche und Belege schicken Sie über „[Finanzamt schreiben](#nachrichten-ans-finanzamt)“.
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
-  nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026); sonstige
+  nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026; Lohnmonate 2027
+  übergangsweise nach dem PAP 2026 laut BMF-Schreiben vom 04.12.2026, mit Hinweis); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.
   Sozialversicherungsbeiträge laufen über Raten. Die Lohnsteuer-Anmeldung wird
   berechnet, festgehalten und über ELSTER übermittelt; Fälle, die OpenBuchhaltung

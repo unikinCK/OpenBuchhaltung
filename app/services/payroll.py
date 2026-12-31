@@ -32,6 +32,7 @@ from app.services.payroll_pap import (
     PayrollPapError,
     calculate_builtin_wage_tax,
     calculate_pap_wage_tax,
+    pap_transition_notices,
 )
 from domain.models import Account, Company, PayrollEmployee, PayrollRun, PayrollRunLine
 
@@ -427,6 +428,7 @@ def calculate_wage_tax_preview(
         "notes": [
             "Berechnung nach dem amtlichen Programmablaufplan des BMF für laufenden "
             "Monatslohn; Sozialversicherungsbeiträge sind nicht enthalten.",
+            *pap_transition_notices([{"tax": {"pap": result.details}}]),
         ],
     }
 
@@ -580,6 +582,7 @@ def create_payroll_run(*, session: Session, payload: PayrollRunInput) -> Payroll
         "employer_sv": Decimal("0.00"),
         "net": Decimal("0.00"),
     }
+    calculations: list[dict[str, object]] = []
     for employee in employees:
         line_values = calculate_payroll_line(
             employee,
@@ -605,6 +608,7 @@ def create_payroll_run(*, session: Session, payload: PayrollRunInput) -> Payroll
                 calculation=line_values["calculation"],
             )
         )
+        calculations.append(line_values["calculation"])
         totals["gross"] += line_values["gross_pay"]
         totals["wage_tax"] += line_values["wage_tax"]
         totals["church_tax"] += line_values["church_tax"]
@@ -634,10 +638,16 @@ def create_payroll_run(*, session: Session, payload: PayrollRunInput) -> Payroll
             "employee_count": len(employees),
             "gross_total": str(run.gross_total),
             "net_total": str(run.net_total),
+            "notices": pap_transition_notices(calculations),
         },
     )
     session.commit()
     return get_payroll_run(session=session, payroll_run_id=run.id)  # type: ignore[return-value]
+
+
+def payroll_run_notices(run: PayrollRun) -> list[str]:
+    """Hinweise zur Berechnung eines Lohnlaufs, z. B. zu einer Übergangsregelung beim PAP."""
+    return pap_transition_notices([line.calculation for line in run.lines])
 
 
 def post_payroll_run(
@@ -692,6 +702,7 @@ def post_payroll_run(
             "journal_entry_id": entry.id,
             "gross_total": str(run.gross_total),
             "net_total": str(run.net_total),
+            "notices": payroll_run_notices(run),
         },
     )
     session.commit()

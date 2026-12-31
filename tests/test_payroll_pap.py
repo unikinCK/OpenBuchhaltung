@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.services import pap
+from app.services.mcp_server import MCPServer
 from app.services.pap.lohnsteuer2026 import SOURCE_SHA256, Lohnsteuer2026
 from app.services.pap.runtime import BD, PapArithmeticError
 from app.services.payroll import (
@@ -20,6 +21,7 @@ from app.services.payroll import (
     calculate_wage_tax_preview,
     create_payroll_employee,
     create_payroll_run,
+    payroll_run_notices,
     post_payroll_run,
     update_payroll_employee,
 )
@@ -33,6 +35,7 @@ from app.services.wage_tax_returns import (
     wage_tax_period_bounds,
 )
 from domain.models import AuditLog, Base, PayrollEmployee, PayrollRun, WageTaxReturn
+from tests.test_mcp_server import _TestClientHttp
 from tests.test_payroll import _create_test_app, _employee_input, _seed
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +75,26 @@ def test_bigdecimal_runtime_follows_java_semantics() -> None:
 def test_unknown_year_is_reported() -> None:
     with pytest.raises(pap.PapNotAvailableError, match="2025"):
         pap.calculate(2025, {"LZZ": 2, "RE4": 100000, "STKL": 1})
+
+
+def test_2027_uses_pap_2026_only_by_explicit_transition(monkeypatch) -> None:
+    inputs = {"LZZ": 2, "RE4": 500000, "STKL": 1}
+    regular = pap.calculate(2026, inputs)
+    assert regular.transition is None and regular.pap_year == 2026
+    interim = pap.calculate(2027, inputs)
+    assert interim.outputs == regular.outputs
+    assert (interim.year, interim.pap_year) == (2027, 2026)
+    assert interim.transition is not None
+    assert "04.12.2026" in interim.transition.notice and "§ 41c" in interim.transition.notice
+    # Kein allgemeiner Rückfall: Für 2028 gibt es weder PAP noch Übergangsregelung.
+    with pytest.raises(pap.PapNotAvailableError, match="2028.*2027 übergangsweise"):
+        pap.calculate(2028, inputs)
+
+    # Sobald ein PAP 2027 hinterlegt ist, endet die Übergangsregelung von selbst.
+    monkeypatch.setitem(pap.PAP_MODULES, 2027, pap.PAP_MODULES[2026])
+    final = pap.calculate(2027, inputs)
+    assert final.transition is None and final.pap_year == 2027
+    assert pap.active_transitions() == []
 
 
 def _pap_employee(**overrides) -> PayrollEmployee:
@@ -165,8 +188,60 @@ def test_wage_tax_preview_matches_bmf_case_and_adds_church_tax() -> None:
         period_label="2026-03",
     )
     assert bavaria["church_tax"] == "62.86"  # 8 % in Bayern
-    with pytest.raises(PayrollError, match="2027"):
-        calculate_wage_tax_preview(values=base, period_label="2027-01")
+    assert result["pap"]["transition"] is None
+    assert not any("Übergangsregelung" in note for note in result["notes"])
+
+    interim = calculate_wage_tax_preview(values=base, period_label="2027-01")
+    assert interim["wage_tax"] == "785.83"
+    assert interim["pap"]["year"] == 2027
+    assert interim["pap"]["pap_year"] == 2026
+    assert interim["pap"]["transition"]["correction_expected"] is True
+    assert "Übergangsregelung 2027" in interim["version"]
+    assert any("PAP 2026" in note and "zu korrigieren" in note for note in interim["notes"])
+    with pytest.raises(PayrollError, match="2028"):
+        calculate_wage_tax_preview(values=base, period_label="2028-01")
+
+
+def test_transition_uses_personal_data_of_the_wage_year() -> None:
+    # 64. Lebensjahr 2026 vollendet: Der Altersentlastungsbetrag beginnt erst 2027.
+    senior = _pap_employee(birth_date=date(1962, 6, 15))
+    gross = Decimal("3000.00")
+    assert "ALTER1" not in build_pap_inputs(
+        employee=senior, gross_pay=gross, period_label="2026-12"
+    )
+    inputs = build_pap_inputs(employee=senior, gross_pay=gross, period_label="2027-01")
+    assert inputs["ALTER1"] == 1 and inputs["AJAHR"] == 2027
+    without_relief = {key: inputs[key] for key in inputs if key not in {"ALTER1", "AJAHR"}}
+    assert pap.calculate(2027, inputs).wage_tax < pap.calculate(2027, without_relief).wage_tax
+
+
+def test_payroll_run_2027_records_transition() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        company, _accounts, first, second = _pap_seed(session)
+        run = _run(session, company, "2027-01", date(2027, 1, 29))
+        by_employee = {line.employee_id: line for line in run.lines}
+        assert by_employee[first.id].wage_tax == Decimal("785.83")
+        transition = by_employee[first.id].calculation["tax"]["pap"]["transition"]
+        assert (transition["year"], transition["pap_year"]) == (2027, 2026)
+        notices = payroll_run_notices(run)
+        assert len(notices) == 1 and "Übergangsregelung 2027" in notices[0]
+        events = session.scalars(
+            select(AuditLog).where(AuditLog.entity_type == "payroll_run")
+        ).all()
+        assert {event.action for event in events} == {"created", "posted"}
+        assert all("Übergangsregelung 2027" in str(event.payload) for event in events)
+
+        result = compute_wage_tax_return(
+            session=session, company_id=company.id, period_label="2027-01"
+        )
+        assert not result.issues
+        assert any("Lohnlauf 2027-01: Übergangsregelung" in text for text in result.warnings)
+
+        # Nach Raten gerechnete Läufe betrifft die Übergangsregelung nicht.
+        manual = _run(session, company, "2027-02", date(2027, 2, 26), employee_ids=[second.id])
+        assert payroll_run_notices(manual) == []
 
 
 def _pap_seed(session: Session):
@@ -359,6 +434,8 @@ def test_readiness_reports_builtin_pap() -> None:
     readiness = payroll_compliance_readiness({})
     assert readiness["pap_available"] is True
     assert readiness["pap_years"] == [2026]
+    assert [item["year"] for item in readiness["pap_transitions"]] == [2027]
+    assert "2027 übergangsweise nach PAP 2026" in readiness["checks"][0]["detail"]
     assert readiness["full_payroll_ready"] is False
 
 
@@ -418,6 +495,17 @@ def test_wage_tax_api_flow(tmp_path: Path) -> None:
     assert calc.status_code == 200, calc.get_json()
     assert calc.get_json()["wage_tax"] == "785.83"
 
+    interim = client.post(
+        "/api/v1/payroll/runs",
+        json={
+            "company_id": company_id,
+            "period_label": "2027-01",
+            "payment_date": "2027-01-29",
+        },
+    )
+    assert interim.status_code == 201, interim.get_json()
+    assert "Übergangsregelung 2027" in interim.get_json()["notices"][0]
+
     run = client.post(
         "/api/v1/payroll/runs",
         json={
@@ -429,6 +517,7 @@ def test_wage_tax_api_flow(tmp_path: Path) -> None:
     )
     assert run.status_code == 201, run.get_json()
     assert run.get_json()["lines"][0]["church_denomination"] == "ev"
+    assert run.get_json()["notices"] == []
 
     preview = client.get(
         "/api/v1/payroll/wage-tax-returns/preview",
@@ -488,6 +577,23 @@ def test_wage_tax_ui_flow(tmp_path: Path) -> None:
     assert calc.status_code == 200
     calc_html = calc.get_data(as_text=True)
     assert "785,83" in calc_html and "70,72" in calc_html
+    notice = "Übergangsregelung 2027: gerechnet nach dem PAP 2026"
+    assert notice not in calc_html
+
+    interim = client.post(
+        "/lohn/lohnsteuer-rechner",
+        data={
+            "company_id": str(company_id),
+            "period_label": "2027-01",
+            "gross_monthly_salary": "5.000,00",
+            "tax_class": "1",
+            "birth_date": "1990-06-15",
+            "federal_state": "NW",
+            "health_insurance_additional_rate": "2,50",
+        },
+    )
+    interim_html = interim.get_data(as_text=True)
+    assert "785,83" in interim_html and notice in interim_html
 
     created = client.post(
         "/lohn/mitarbeiter",
@@ -585,3 +691,43 @@ def test_wage_tax_ui_flow(tmp_path: Path) -> None:
         assert session.execute(select(WageTaxReturn)).scalar_one().period_label == "2026-03"
     listing = client.get("/lohn", query_string={"company_id": company_id})
     assert "ERiC ist nicht eingerichtet" in listing.get_data(as_text=True)
+
+    client.post(
+        "/lohn/laeufe",
+        data={
+            "company_id": str(company_id),
+            "period_label": "2027-01",
+            "payment_date": "2027-01-29",
+        },
+    )
+    assert notice in client.get("/lohn", query_string={"company_id": company_id}).get_data(
+        as_text=True
+    )
+
+
+def test_wage_tax_2027_via_mcp(tmp_path: Path) -> None:
+    app, _company_id, _ = _create_test_app(tmp_path)
+    app.config["API_AUTH_TOKEN"] = "global-token"
+    server = MCPServer(http=_TestClientHttp(app.test_client(), token="global-token"))
+    result = server.handle(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "calculate_wage_tax",
+                "arguments": {
+                    "period_label": "2027-01",
+                    "gross_monthly_salary": "5000.00",
+                    "birth_date": "1990-06-15",
+                    "federal_state": "NW",
+                    "health_insurance_additional_rate": "2.50",
+                },
+            },
+        }
+    )["result"]
+    assert result["isError"] is False
+    body = json.loads(result["content"][0]["text"])
+    assert body["wage_tax"] == "785.83"
+    assert body["pap"]["transition"]["pap_year"] == 2026
+    assert any("Übergangsregelung 2027" in note for note in body["notes"])

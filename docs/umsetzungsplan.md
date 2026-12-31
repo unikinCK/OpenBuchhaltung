@@ -540,8 +540,12 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       2021–2026, prüfen, testen und senden, Nullmeldung und Berichtigung; UI/API/MCP,
       Migration 0077, Testübermittlung angenommen; offen: nicht berechnete Kennzahlen,
       siehe ADR-013)*
+- [x] **Lohnsteuer 2027 – Übergangsregelung** *(2026-12-31, ADR-013: Lohnmonate 2027
+      nach PAP 2026 laut BMF-Schreiben vom 04.12.2026, Hinweis in Rechner, Lohnlauf,
+      Anmeldung und Änderungsprotokoll; UI/API/MCP)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
-      (ElsterLohn2), ELStAM-Abruf, PAP 2027
+      (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
+      Korrektur der übergangsweise gerechneten Monate (§ 41c EStG), LStA 2027 mit ERiC 45
 
 ## Phase 4 – Internes Rechnungswesen (Backlog)
 

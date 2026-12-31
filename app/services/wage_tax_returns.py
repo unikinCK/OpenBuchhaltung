@@ -26,7 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.services.audit_log import log_audit_event
-from app.services.payroll_pap import CHURCH_DENOMINATIONS
+from app.services.payroll_pap import CHURCH_DENOMINATIONS, pap_transition_notices
 from app.services.vat_returns import VatReturnError, period_bounds
 from app.services.workdays import next_working_day
 from domain.models import (
@@ -177,6 +177,10 @@ def compute_wage_tax_return(
                 f"Lohnlauf {run.period_label} wurde erst am {run.payment_date.isoformat()} "
                 "gezahlt und zählt deshalb zu diesem Anmeldungszeitraum."
             )
+        warnings.extend(
+            f"Lohnlauf {run.period_label}: {notice}"
+            for notice in pap_transition_notices([line.calculation for line in run.lines])
+        )
     for run in drafts:
         warnings.append(
             f"Lohnlauf {run.period_label} (Zahlung {run.payment_date.isoformat()}) ist noch nicht "

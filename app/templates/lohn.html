@@ -195,6 +195,7 @@
                 </form>
               {% endif %}
             </div>
+            {% for notice in payroll_run_notices(run) %}<p class="callout callout-warning">{{ notice }}</p>{% endfor %}
             <table>
               <thead>
                 <tr>
@@ -320,7 +321,7 @@
 
   <section class="card" id="lohnsteuer-rechner">
     <h2>Lohnsteuer-Rechner</h2>
-    <p class="muted">Laufender Monatslohn nach dem amtlichen Programmablaufplan des BMF ({% for year in payroll_readiness.pap_years %}{{ year }}{% if not loop.last %}, {% endif %}{% endfor %}). Es wird nichts gespeichert.</p>
+    <p class="muted">Laufender Monatslohn nach dem amtlichen Programmablaufplan des BMF ({% for year in payroll_readiness.pap_years %}{{ year }}{% if not loop.last %}, {% endif %}{% endfor %}{% for item in payroll_readiness.pap_transitions %}; {{ item.year }} übergangsweise nach PAP {{ item.pap_year }}{% endfor %}). Es wird nichts gespeichert.</p>
     <form method="post" action="{{ url_for('main.calculate_wage_tax_action') }}#lohnsteuer-rechner" class="stacked">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
       <input type="hidden" name="company_id" value="{{ selected_company_id or '' }}" />
@@ -360,6 +361,7 @@
           <tr><td><strong>Steuerabzüge gesamt</strong></td><td class="num"><strong>{{ calc_result.total_tax | betrag }}</strong></td></tr>
         </tbody>
       </table>
+      {% if calc_result.pap.transition %}<p class="callout callout-warning">{{ calc_result.pap.transition.notice }}</p>{% endif %}
       <p class="muted">{{ calc_result.version }}; Sozialversicherungsbeiträge sind nicht enthalten.</p>
     {% endif %}
   </section>
