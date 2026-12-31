@@ -545,7 +545,8 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Anmeldung und Änderungsprotokoll; UI/API/MCP)*
 - [x] **ERiC 45 – UStVA und Lohnsteuer-Anmeldung 2027** *(2026-12-31, ADR-011: neuer
       Aufbau `LStA_2027`, `UStVA_2027`, lokal mit ERiC 45.2.6.0 geprüft; offen:
-      Testübermittlung, ERiC 45 auf den Instanzen, KSt und GewSt 2026)*
+      Testübermittlung, ERiC 45 auf den Instanzen, KSt 2026; für GewSt 2026 fehlt
+      in 45.2.6.0 noch das Prüfmodul)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
       Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)

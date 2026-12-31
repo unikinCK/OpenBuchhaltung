@@ -251,7 +251,7 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
     Abgabe, Zweimonatsmeldung.
   - Lohnsteuer-Anmeldung: nicht berechnete Kennzahlen (ADR-013), Verrechnungswunsch, Widerruf des Lastschriftmandats
     und ergänzende Angaben (Kz 29, 26, 23), eigene Steuernummer oder mehrere Betriebsstätten.
-  - Gewerbesteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`GewStZ`), Einheitswert bis 2024.
+  - Gewerbesteuererklärung: 2026 (ERiC 45.2.6.0 hat noch kein Prüfmodul `GewSt_2026`), Berichtigung, Zerlegung (`GewStZ`), Einheitswert bis 2024.
   - Körperschaftsteuererklärung: 2026 mit ERiC 45, Berichtigung, Zerlegung (`KStZ`), Beteiligungserträge (§ 8b KStG),
     mehrere Ausschüttungen mit Einlagenrückgewähr, Anteilseigner ohne deutsche Steuernummer.
   - Steuerkontoabfrage:
