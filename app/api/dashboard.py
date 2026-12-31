@@ -32,6 +32,7 @@ def get_dashboard():
         summary = dashboard_summary(session=session, company_id=company_id, as_of=as_of)
 
     income = summary["income_statement"]
+    previous = summary["previous_income_statement"]
     balance = summary["balance_sheet"]
     return (
         jsonify(
@@ -50,7 +51,27 @@ def get_dashboard():
                     }
                     for row in summary["bank_accounts"]
                 ],
+                "liquid_funds": str(summary["liquid_funds"]),
                 "income_statement": {key: str(value) for key, value in income.items()},
+                "previous_income_statement": (
+                    {key: str(value) for key, value in previous.items()} if previous else None
+                ),
+                "monthly": [
+                    {
+                        "month": row["month"],
+                        "revenue": str(row["revenue"]),
+                        "expense": str(row["expense"]),
+                    }
+                    for row in summary["monthly"]
+                ],
+                "deadlines": [
+                    {
+                        **row,
+                        "due_date": row["due_date"].isoformat(),
+                        "amount": str(row["amount"]) if row["amount"] is not None else None,
+                    }
+                    for row in summary["deadlines"]
+                ],
                 "balance_sheet": {key: str(value) for key, value in balance.items()},
             }
         ),

@@ -3152,7 +3152,10 @@ TOOLS: list[ToolSpec] = [
             "sowie bebuchte Kassen- und Bankkonten des Kontenrahmens, mit "
             "letzter Buchung und letztem Umsatz), "
             "Ergebnis des laufenden Geschäftsjahres bis as_of (Format JJJJ-MM-TT, "
-            "optional; Standard heute) und Bilanzsumme."
+            "optional; Standard heute) samt demselben Abschnitt des Vorjahres "
+            "(previous_income_statement), Erträge und Aufwendungen je Monat (monthly), "
+            "Summe der Geldkonten (liquid_funds), die nächsten offenen Steueranmeldungen "
+            "(deadlines) und Bilanzsumme."
         ),
         input_schema={
             "type": "object",

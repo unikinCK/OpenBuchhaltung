@@ -40,16 +40,16 @@ COST_REDUCTION_7G = "is.netIncome.regular.operatingTC.otherCost.deductValueEStG7
 UNSUPPORTED_REASONS = {
     "intan": (
         "Selbst geschaffene immaterielle Werte dürfen in der Steuerbilanz nicht stehen "
-        "(§ 5 Abs. 2 EStG). Bitte im Steuerbuch ausbuchen (Steuern & Berichte → "
+        "(§ 5 Abs. 2 EStG). Bitte im Steuerbuch ausbuchen (Abschluss → "
         "„Steuerbilanz“, Sachverhalt „Selbst geschaffene immaterielle Werte“)."
     ),
     "latent": (
         "Latente Steuern gehören nicht in die Steuerbilanz. Bitte im Steuerbuch ausbuchen "
-        "(Steuern & Berichte → „Steuerbilanz“, Sachverhalt „Latente Steuern“)."
+        "(Abschluss → „Steuerbilanz“, Sachverhalt „Latente Steuern“)."
     ),
     "drohverlust": (
         "Rückstellungen für drohende Verluste sind steuerlich nicht zulässig "
-        "(§ 5 Abs. 4a EStG). Bitte im Steuerbuch ausbuchen (Steuern & Berichte → "
+        "(§ 5 Abs. 4a EStG). Bitte im Steuerbuch ausbuchen (Abschluss → "
         "„Steuerbilanz“, Sachverhalt „Rückstellung für drohende Verluste“)."
     ),
     "privat": "Das Konto gilt für Einzelunternehmen und Personengesellschaften.",

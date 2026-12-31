@@ -21,32 +21,38 @@
         oder führen Sie <code>flask --app run.py seed-demo</code> aus.</p>
     </section>
   {% else %}
+    {% macro change(key, good_when_up=true) -%}
+      {% set value = comparison.get(key) %}
+      {% if value is not none and comparison %}
+        <div class="stat-change {{ 'up' if (value >= 0) == good_when_up else 'down' }}">{{ '+' if value > 0 else '' }}{{ value }} % zum Vorjahr</div>
+      {% endif %}
+    {%- endmacro %}
+
+    <p class="muted small dashboard-period">
+      {% if summary.fiscal_year %}Wirtschaftsjahr {{ summary.fiscal_year }} bis heute{% else %}Alle Buchungen bis heute{% endif %}{% if comparison %} · Vergleich mit demselben Abschnitt des Vorjahres{% endif %}
+    </p>
     <div class="stat-grid">
       <div class="stat-card">
         <div class="stat-label">Umsatzerlöse</div>
         <div class="stat-value">{{ totals.total_revenue | betrag }} €</div>
+        {{ change('total_revenue') }}
       </div>
       <div class="stat-card">
         <div class="stat-label">Aufwendungen</div>
         <div class="stat-value">{{ totals.total_expense | betrag }} €</div>
+        {{ change('total_expense', false) }}
       </div>
       <div class="stat-card">
         <div class="stat-label">Jahresergebnis</div>
         <div class="stat-value {% if totals.net_income < 0 %}negative{% endif %}">{{ totals.net_income | betrag }} €</div>
+        {{ change('net_income') }}
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Bilanzsumme</div>
-        <div class="stat-value">{{ balance_totals.total_assets | betrag }} €</div>
-      </div>
+      <a class="stat-card task-card" href="{{ url_for('main.liquidity_page', company_id=selected_company_id) }}">
+        <div class="stat-label">Liquide Mittel</div>
+        <div class="stat-value {% if summary.liquid_funds < 0 %}negative{% endif %}">{{ summary.liquid_funds | betrag }} €</div>
+        <div class="stat-change">Bank und Kasse laut Buchhaltung</div>
+      </a>
     </div>
-    <p class="muted small" style="margin:-0.5rem 0 1.25rem;">
-      {{ stats.journal_entries }} Buchungen · {{ stats.accounts }} Konten · {{ stats.documents }} Belege ·
-      {% if balance_totals.is_balanced %}
-        <span class="badge badge-success">Bilanzgleichheit: Ja</span>
-      {% else %}
-        <span class="badge badge-danger">Bilanzgleichheit: Nein</span>
-      {% endif %}
-    </p>
 
     {% if tasks.elster_auto_fetch_failing %}
       <ul class="flash-list">
@@ -54,53 +60,110 @@
       </ul>
     {% endif %}
 
-    <section class="card">
-      <h2>Offene Aufgaben</h2>
-      {% if tasks.open_bank_transactions or tasks.unlinked_documents
-            or tasks.overdue_open_items or tasks.pending_match_suggestions
-            or tasks.due_templates or tasks.agent_proposals
-            or tasks.elster_new_documents %}
-        <div class="stat-grid" style="margin-bottom:0;">
-          <a class="stat-card task-card {% if tasks.open_bank_transactions %}task-open{% endif %}"
-             href="{{ url_for('main.bank_page', company_id=selected_company_id, status='open') }}">
-            <div class="stat-label">Unverbuchte Bankumsätze</div>
-            <div class="stat-value">{{ tasks.open_bank_transactions }}</div>
-          </a>
-          <a class="stat-card task-card {% if tasks.unlinked_documents %}task-open{% endif %}"
-             href="{{ url_for('main.documents_page', company_id=selected_company_id, unlinked=1) }}">
-            <div class="stat-label">Unverknüpfte Belege</div>
-            <div class="stat-value">{{ tasks.unlinked_documents }}</div>
-          </a>
-          <a class="stat-card task-card {% if tasks.overdue_open_items %}task-open{% endif %}"
-             href="{{ url_for('main.open_items_page', company_id=selected_company_id, overdue=1) }}">
-            <div class="stat-label">Überfällige offene Posten</div>
-            <div class="stat-value">{{ tasks.overdue_open_items }}</div>
-          </a>
-          <a class="stat-card task-card {% if tasks.pending_match_suggestions %}task-open{% endif %}"
-             href="{{ url_for('main.receipt_matching_page', company_id=selected_company_id) }}">
-            <div class="stat-label">Offene Belegabgleich-Vorschläge</div>
-            <div class="stat-value">{{ tasks.pending_match_suggestions }}</div>
-          </a>
-          <a class="stat-card task-card {% if tasks.due_templates %}task-open{% endif %}"
-             href="{{ url_for('main.journal_page', company_id=selected_company_id) }}#vorlagen">
-            <div class="stat-label">Fällige Buchungsvorlagen</div>
-            <div class="stat-value">{{ tasks.due_templates }}</div>
-          </a>
-          <a class="stat-card task-card {% if tasks.agent_proposals %}task-open{% endif %}"
-             href="{{ url_for('main.agents_page', company_id=selected_company_id) }}">
-            <div class="stat-label">Vorschläge der Agenten</div>
-            <div class="stat-value">{{ tasks.agent_proposals }}</div>
-          </a>
-          <a class="stat-card task-card {% if tasks.elster_new_documents %}task-open{% endif %}"
-             href="{{ url_for('main.elster_postbox_page', company_id=selected_company_id) }}">
-            <div class="stat-label">Neue Dokumente im ELSTER-Postfach</div>
-            <div class="stat-value">{{ tasks.elster_new_documents }}</div>
-          </a>
+    <div class="dashboard-grid">
+      <section class="card">
+        <h2>Erträge und Aufwendungen je Monat</h2>
+        {% if chart %}
+          <div class="month-chart" role="img" aria-label="Erträge und Aufwendungen je Monat im Wirtschaftsjahr {{ summary.fiscal_year }}">
+            {% for bar in chart %}
+              <div class="month" title="{{ bar.label }}: Erträge {{ bar.revenue | betrag }} €, Aufwendungen {{ bar.expense | betrag }} €">
+                <svg viewBox="0 0 24 {{ chart_height }}" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="bar-revenue" x="1" width="10" y="{{ chart_height - bar.revenue_height }}" height="{{ bar.revenue_height }}" rx="1.5" />
+                  <rect class="bar-expense" x="13" width="10" y="{{ chart_height - bar.expense_height }}" height="{{ bar.expense_height }}" rx="1.5" />
+                </svg>
+                <span>{{ bar.label }}</span>
+              </div>
+            {% endfor %}
+          </div>
+          <p class="chart-legend small muted">
+            <span class="legend-dot bar-revenue"></span> Erträge
+            <span class="legend-dot bar-expense"></span> Aufwendungen
+            · ohne Abschlussbuchungen ·
+            <a href="{{ url_for('main.reports_page', company_id=selected_company_id, tab='guv') }}">Zur GuV</a>
+          </p>
+        {% else %}
+          <p class="muted">{% if summary.fiscal_year %}Im Wirtschaftsjahr {{ summary.fiscal_year }} gibt es noch keine Erträge oder Aufwendungen.{% else %}Für heute gibt es kein Wirtschaftsjahr.{% endif %}</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Offene Aufgaben</h2>
+        <ul class="task-list">
+          {% set quiet = namespace(count=0) %}
+          {% for key, label, endpoint, args, anchor, urgent in task_rows %}
+            {% if tasks[key] %}
+              <li>
+                <a href="{{ url_for(endpoint, company_id=selected_company_id, _anchor=anchor, **args) }}">
+                  <span>{{ label }}</span>
+                  <span class="badge {{ 'badge-danger' if urgent else 'badge-warning' }}">{{ tasks[key] }}</span>
+                </a>
+              </li>
+            {% else %}
+              {% set quiet.count = quiet.count + 1 %}
+            {% endif %}
+          {% endfor %}
+        </ul>
+        {% if quiet.count == task_rows | length %}
+          <p class="muted">Alles erledigt — keine offenen Aufgaben.</p>
+        {% elif quiet.count %}
+          <p class="muted small">{{ quiet.count }} {{ 'weiterer Bereich' if quiet.count == 1 else 'weitere Bereiche' }} ohne offene Punkte.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="dashboard-grid dashboard-grid-even">
+      <section class="card">
+        <div class="card-header">
+          <h2>Nächste Fristen</h2>
+          <a class="small" href="{{ url_for('main.tax_deadlines_page', company_id=selected_company_id) }}">Alle Fristen →</a>
         </div>
-      {% else %}
-        <p class="muted">Alles erledigt — keine offenen Aufgaben.</p>
-      {% endif %}
-    </section>
+        {% if summary.deadlines %}
+          <ul class="task-list">
+            {% for item in summary.deadlines %}
+              <li>
+                <a href="{{ url_for(deadline_pages[item.kind], company_id=selected_company_id) }}">
+                  <span>{{ item.title }} <span class="muted">{{ item.period }}</span></span>
+                  <span class="nowrap {% if item.overdue %}negative{% elif item.days_left <= 7 %}deadline-soon{% endif %}">
+                    {{ item.due_date | datum }} ·
+                    {% if item.overdue %}{{ -item.days_left }} {{ 'Tag' if item.days_left == -1 else 'Tage' }} überfällig
+                    {% elif item.days_left == 0 %}heute
+                    {% else %}in {{ item.days_left }} {{ 'Tag' if item.days_left == 1 else 'Tagen' }}{% endif %}
+                  </span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">Keine offenen Steueranmeldungen.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Bank und Kasse</h2>
+          <a class="small" href="{{ url_for('main.bank_page', company_id=selected_company_id) }}">Zur Bank →</a>
+        </div>
+        {% if summary.bank_accounts %}
+          <ul class="task-list">
+            {% for account in summary.bank_accounts %}
+              <li>
+                <a href="{{ url_for('main.account_detail_page', account_id=account.account_id) }}">
+                  <span>{{ account.account_code }} {{ account.account_name }}
+                    <span class="muted small">
+                      {% if account.latest_booking_date %}· letzter Umsatz {{ account.latest_booking_date | datum }}{% endif %}
+                      {% if account.open_transactions %}· {{ account.open_transactions }} offen{% endif %}
+                    </span>
+                  </span>
+                  <span class="num nowrap {% if account.book_balance < 0 %}negative{% endif %}">{{ account.book_balance | betrag }} €</span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">Noch kein Bank- oder Kassenkonto bebucht.</p>
+        {% endif %}
+      </section>
+    </div>
 
     <section class="card">
       <div class="card-header">
@@ -144,5 +207,13 @@
           <a href="{{ url_for('main.journal_page', company_id=selected_company_id, neu=1) }}#neue-buchung">Erste Buchung erfassen →</a></p>
       {% endif %}
     </section>
+    <p class="muted small">
+      {{ stats.journal_entries }} Buchungen · {{ stats.accounts }} Konten · {{ stats.documents }} Belege ·
+      {% if balance_totals.is_balanced %}
+        <span class="badge badge-success">Bilanzgleichheit: Ja</span>
+      {% else %}
+        <span class="badge badge-danger">Bilanzgleichheit: Nein</span>
+      {% endif %}
+    </p>
   {% endif %}
 {% endblock %}

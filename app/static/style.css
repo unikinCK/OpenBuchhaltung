@@ -227,30 +227,148 @@ a {
   color: #fff;
 }
 
-/* Gesellschaftsleiste */
-.company-bar {
+/* Werkzeuge rechts in der Kopfzeile: Suche, Gesellschaft, Verwaltung */
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nav-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cfdce6;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  margin: 0;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nav-search:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.nav-search kbd {
+  font: inherit;
+  font-size: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  padding: 0 0.3rem;
+}
+
+.company-switch {
+  margin: 0;
+}
+
+.company-switch select {
+  width: auto;
+  max-width: 15rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.88rem;
+}
+
+.company-switch select option {
+  color: var(--text);
   background: var(--surface);
+}
+
+.topbar .company-name {
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-menu .nav-group-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.45rem;
+}
+
+.admin-menu .nav-group-menu {
+  left: auto;
+  right: 0;
+}
+
+/* Schnellsuche (⌘K / Strg+K) */
+.search-dialog {
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  padding: 0;
+  width: min(38rem, calc(100vw - 2rem));
+  margin-top: 12vh;
+  color: var(--text);
+}
+
+.search-dialog::backdrop {
+  background: rgba(22, 52, 74, 0.35);
+}
+
+.search-dialog input {
+  width: 100%;
+  border: none;
   border-bottom: 1px solid var(--border);
-  padding: 0.4rem 1.25rem;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: 0.9rem;
+  border-radius: 0;
+  padding: 0.9rem 1rem;
+  font-size: 1.05rem;
+  outline: none;
 }
 
-.company-bar form {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
+.search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  max-height: 55vh;
+  overflow-y: auto;
 }
 
-.company-bar label {
+.search-results li a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.search-results li[aria-selected="true"] a,
+.search-results li a:hover {
+  background: var(--primary-soft);
+}
+
+.search-results .search-kind {
   color: var(--text-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
-.company-bar select {
-  min-width: 220px;
-  padding: 0.3rem 0.5rem;
+.search-results .search-detail {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  margin-left: 0.4rem;
+}
+
+.search-empty {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  color: var(--text-muted);
 }
 
 /* Layout */
@@ -1574,6 +1692,24 @@ fieldset {
   .user-menu .user-name {
     display: none;
   }
+  /* Suche nur als Lupe, Gesellschaft schmaler: so bleibt das Menü bei 1024 px einzeilig. */
+  .nav-search-text,
+  .nav-search kbd {
+    display: none;
+  }
+  .nav-search {
+    padding: 0.35rem 0.45rem;
+  }
+  .company-switch select,
+  .topbar .company-name {
+    max-width: 9rem;
+  }
+  .topbar-tools {
+    gap: 0.25rem;
+  }
+  .topbar .brand span {
+    display: none;
+  }
   .topbar {
     gap: 0.6rem;
   }
@@ -1624,6 +1760,9 @@ fieldset {
 
 @media (max-width: 680px) {
   /* Marke und Benutzermenü oben, Navigation darunter über die volle Breite. */
+  .topbar .company-name {
+    display: none;
+  }
   .topbar .brand {
     flex: 1;
   }
@@ -2050,5 +2189,123 @@ details.report-group .report-accounts .report-row {
   }
   .report-node > .report-accounts {
     display: block;
+  }
+}
+
+/* Dashboard: Vorjahresvergleich, Monatsverlauf, Aufgaben- und Fristenlisten */
+.dashboard-period {
+  margin: -0.4rem 0 0.6rem;
+}
+
+.stat-change {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.stat-change.up {
+  color: var(--success-text);
+}
+
+.stat-change.down {
+  color: var(--error-text);
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.25rem;
+}
+
+.dashboard-grid-even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.month-chart {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: end;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.month-chart .month {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.month-chart svg {
+  width: 100%;
+  max-width: 3rem;
+  height: 9rem;
+}
+
+.month-chart .month span {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  padding: 0.2rem 0;
+}
+
+.bar-revenue {
+  fill: var(--primary);
+  background: var(--primary);
+}
+
+.bar-expense {
+  fill: var(--border-strong);
+  background: var(--border-strong);
+}
+
+.chart-legend {
+  margin: 0.6rem 0 0;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 2px;
+  margin: 0 0.2rem 0 0.5rem;
+}
+
+.legend-dot:first-child {
+  margin-left: 0;
+}
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.task-list a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.4rem;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.task-list a:hover {
+  background: var(--primary-soft);
+}
+
+.deadline-soon {
+  color: var(--warning-text);
+}
+
+@media (max-width: 900px) {
+  .dashboard-grid,
+  .dashboard-grid-even {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

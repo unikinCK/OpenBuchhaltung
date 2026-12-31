@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Navigation neu gruppiert, Dashboard umgebaut, Schnellsuche
+- **Geändert:** Das Hauptmenü hat sieben Gruppen statt zwei überfüllter: Buchen, Belege, Zahlungen, Anlagen & Lohn,
+  Abschluss, Steuern und KI. Aus „Bank & OPOS“ wurden „Zahlungen“ und „Anlagen & Lohn“, aus „Steuern & Berichte“
+  wurden „Abschluss“ (Berichte, Jahresabschluss, Steuerbilanz, E-Bilanz, Konsolidierung), „Steuern“ und „KI“
+  (KI-Chat, Agenten, Wissen, Firmenwissen). Die Verwaltung liegt hinter dem Zahnrad, die Auswahl der Gesellschaft
+  steht in der Kopfzeile statt in einer eigenen Leiste. Adressen der Seiten ändern sich nicht.
+- **Neu:** Schnellsuche mit ⌘K bzw. Strg+K oder über die Lupe: springt zu Seiten, Konten, Partnern und Buchungen
+  (Belegnummer oder Buchungstext) der angezeigten Gesellschaft.
+- **Geändert:** Das Dashboard zeigt Umsatz, Aufwand und Ergebnis des laufenden Wirtschaftsjahres mit Vergleich zum
+  selben Abschnitt des Vorjahres, die liquiden Mittel statt der Bilanzsumme, Erträge und Aufwendungen je Monat, die
+  nächsten Fristen der Steueranmeldungen und die Stände von Bank und Kasse. Unter „Offene Aufgaben“ stehen nur noch
+  Bereiche mit offenen Punkten. Bisher lief das Ergebnis über alle Jahre.
+- **Neu:** REST `GET /api/v1/dashboard` und MCP `get_dashboard` liefern zusätzlich `previous_income_statement`,
+  `monthly`, `liquid_funds` und `deadlines`. Die bisherigen Felder bleiben unverändert.
+
 ### Berichte: Reiter, Bilanz als T-Konto, GuV in Staffelform
 - **Neu:** Die Seite „Berichte“ hat Reiter für Bilanz, GuV, Summen und Salden und Exporte. Die Bilanz steht als
   T-Konto mit Aktiva links und Passiva rechts, gegliedert nach Gruppen und Positionen (Anlagevermögen → Sachanlagen …);

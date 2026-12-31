@@ -159,7 +159,7 @@ def with_tax_result(
             raise IncomeTaxError(
                 f"{label}: Mit Steuerbuch gilt das {short} laut Steuerbilanz, "
                 f"{german_amount(amount)} €; angegeben sind {german_amount(given)} €. Bitte das "
-                "Feld leer lassen oder den Unterschied unter Steuern & Berichte → "
+                "Feld leer lassen oder den Unterschied unter Abschluss → "
                 "„Steuerbilanz“ klären."
             )
     return {**values, **{key: str(amount) for key, amount in computed.items()}}

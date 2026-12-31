@@ -294,7 +294,7 @@ def release_problem(session: Session, fiscal_year_id: int | None, fingerprint: s
         label = f" {fiscal_year.label}" if fiscal_year else ""
         return (
             f"Gesperrt: Das Steuerbuch{label} ist noch nicht festgeschrieben. Prüfen mit ERiC und "
-            "Senden gehen erst danach (Steuern & Berichte → Jahresabschluss)."
+            "Senden gehen erst danach (Abschluss → Jahresabschluss)."
         )
     broken = [
         item.fiscal_year.label

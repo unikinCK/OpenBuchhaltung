@@ -37,6 +37,7 @@ from app.web import (  # noqa: F401
     knowledge,
     mcp_bank_sync,
     mcp_servers,
+    navigation,
     open_banking,
     open_items,
     opening_balance,

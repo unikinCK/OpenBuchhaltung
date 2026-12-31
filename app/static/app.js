@@ -35,6 +35,7 @@
 
     setupTabs();
     setupToggleAll();
+    setupQuickSearch();
     setupPartnerPanel();
     setupPartnerFill();
     setupLineTotals();
@@ -135,6 +136,138 @@
         });
       });
     });
+  }
+
+  // Schnellsuche: <button data-search-open data-search-url="/suche?company_id=1"> öffnet
+  // einen Dialog, ebenso ⌘K / Strg+K. Treffer kommen als JSON ({results: [{kind, label,
+  // detail, url}]}); Pfeiltasten wählen, Enter öffnet.
+  function setupQuickSearch() {
+    var opener = document.querySelector("[data-search-open]");
+    if (!opener || typeof HTMLDialogElement === "undefined") return;
+    var dialog = document.createElement("dialog");
+    dialog.className = "search-dialog";
+    dialog.setAttribute("aria-label", "Suche");
+    var input = document.createElement("input");
+    input.type = "search";
+    input.placeholder = "Seite, Konto, Partner oder Buchung suchen …";
+    input.setAttribute("aria-label", "Suchbegriff");
+    input.setAttribute("autocomplete", "off");
+    var list = document.createElement("ul");
+    list.className = "search-results";
+    list.setAttribute("role", "listbox");
+    var note = document.createElement("p");
+    note.className = "search-empty";
+    note.setAttribute("aria-live", "polite");
+    dialog.appendChild(input);
+    dialog.appendChild(list);
+    dialog.appendChild(note);
+    document.body.appendChild(dialog);
+
+    var hint = "Tippen, um zu suchen. Mit den Pfeiltasten wählen, mit Enter öffnen.";
+    var selected = 0;
+    var timer = null;
+    var latest = 0;
+
+    function mark() {
+      Array.prototype.forEach.call(list.children, function (item, index) {
+        item.setAttribute("aria-selected", index === selected ? "true" : "false");
+        if (index === selected) item.scrollIntoView({ block: "nearest" });
+      });
+    }
+
+    function show(results, query) {
+      list.textContent = "";
+      results.forEach(function (result) {
+        var item = document.createElement("li");
+        item.setAttribute("role", "option");
+        var link = document.createElement("a");
+        link.href = result.url;
+        var text = document.createElement("span");
+        text.textContent = result.label;
+        if (result.detail) {
+          var detail = document.createElement("span");
+          detail.className = "search-detail";
+          detail.textContent = result.detail;
+          text.appendChild(detail);
+        }
+        var kind = document.createElement("span");
+        kind.className = "search-kind";
+        kind.textContent = result.kind;
+        link.appendChild(text);
+        link.appendChild(kind);
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+      selected = 0;
+      mark();
+      note.hidden = results.length > 0;
+      note.textContent = query ? "Keine Treffer für „" + query + "“." : hint;
+    }
+
+    function search() {
+      var query = input.value.trim();
+      var request = ++latest;
+      if (!query) {
+        show([], "");
+        return;
+      }
+      var url = new URL(opener.dataset.searchUrl, window.location.href);
+      url.searchParams.set("q", query);
+      fetch(url.pathname + url.search, { headers: { Accept: "application/json" } })
+        .then(function (response) {
+          return response.ok ? response.json() : { results: [] };
+        })
+        .then(function (data) {
+          // Eine ältere Antwort darf die jüngere nicht überschreiben.
+          if (request === latest) show(data.results || [], query);
+        })
+        .catch(function () {
+          if (request === latest) show([], query);
+        });
+    }
+
+    function open() {
+      if (dialog.open) return;
+      input.value = "";
+      show([], "");
+      dialog.showModal();
+      input.focus();
+    }
+
+    opener.addEventListener("click", open);
+    document.addEventListener("keydown", function (event) {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        open();
+      }
+    });
+    input.addEventListener("input", function () {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(search, 150);
+    });
+    input.addEventListener("keydown", function (event) {
+      var count = list.children.length;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!count) return;
+        selected = (selected + (event.key === "ArrowDown" ? 1 : -1) + count) % count;
+        mark();
+      } else if (event.key === "Enter") {
+        var link = list.children[selected] && list.children[selected].querySelector("a");
+        if (link) {
+          event.preventDefault();
+          window.location.href = link.href;
+        }
+      }
+    });
+    // Klick neben den Dialog schließt ihn.
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) dialog.close();
+    });
+    if (!/Mac|iPhone|iPad/.test(window.navigator.platform || "")) {
+      var key = opener.querySelector("kbd");
+      if (key) key.textContent = "Strg K";
+    }
   }
 
   // <button data-toggle-all="#bereich" data-label-open="…" data-label-close="…">:
