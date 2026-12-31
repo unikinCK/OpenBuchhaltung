@@ -22,6 +22,9 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   Bereiche mit offenen Punkten. Bisher lief das Ergebnis über alle Jahre.
 - **Neu:** REST `GET /api/v1/dashboard` und MCP `get_dashboard` liefern zusätzlich `previous_income_statement`,
   `monthly`, `liquid_funds` und `deadlines`. Die bisherigen Felder bleiben unverändert.
+- **Behoben:** In Bilanz und GuV bleibt der Pfeil zum Aufklappen vor der ersten Zeile, auch wenn die Bezeichnung
+  einer Position umbricht.
+- Webseite: Die Aufnahmen der Oberfläche zeigen das neue Menü, das neue Dashboard und die Bilanz als T-Konto.
 
 ### Berichte: Reiter, Bilanz als T-Konto, GuV in Staffelform
 - **Neu:** Die Seite „Berichte“ hat Reiter für Bilanz, GuV, Summen und Salden und Exporte. Die Bilanz steht als
