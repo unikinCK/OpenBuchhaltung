@@ -231,17 +231,18 @@ Datensätze nach amtlichem Schema prüft (Schema- und Plausibilitätsprüfung), 
   ELSTER-Server am 25.12.2026 fehlerfrei angenommen (macOS-Bibliothek), sechs davon mit PDF-Anhang.
 - ERiC 45.2.6.0 (Linux, 31.12.2026): Erfundene Datensätze UStVA und Lohnsteuer-Anmeldung 2027 (Monat, Quartal, Jahr,
   Nullmeldung, Berichtigung, Vor- und Folgejahr) bestehen die lokale Prüfung, die Jahre bis 2026 und die übrigen
-  Meldungen ebenso. An den ELSTER-Server gesendet wurde davon nichts. Im Aufbau weicht die UStVA 2027 von 2026 nur bei der
-  W-IdNr. (siehe offene Punkte) und der auf fünf Ziffern festgelegten Kennzahl 09 ab; beides ändert unseren Datensatz
-  nicht.
+  Meldungen ebenso. Im Aufbau weicht die UStVA 2027 von 2026 nur bei der W-IdNr. (siehe offene Punkte) und der auf fünf
+  Ziffern festgelegten Kennzahl 09 ab; beides ändert unseren Datensatz nicht.
+- Je eine UStVA und Lohnsteuer-Anmeldung für Januar 2027 mit erfundenen Daten, Testfinanzamt, Testzertifikat und
+  Testmerker hat der ELSTER-Server am 31.12.2026 fehlerfrei angenommen (ERiC 45.2.6.0, Linux).
 - Fehlt der Bibliothek das Prüfmodul (Code `610001042`, etwa ERiC 44 für 2027), nennt die Meldung Modul und nötige Version.
 - Negativ: Jede Prüfung startet einen Prozess und initialisiert ERiC (etwa eine Sekunde). Jedes November-Release verlangt neue Prüfmodule und eine Anpassung
   der unterstützten Jahre (`USTVA_MAX_YEAR`, `LSTA_MAX_YEAR`, `GEWST_MAX_YEAR`, `KST_MAX_YEAR`). Die PIN liegt verschlüsselt auf dem Server, damit Übermittlungen
   ohne erneute Eingabe laufen; wer `SECRET_KEY` und Datenbank hat, kann sie entschlüsseln.
 - Offene Punkte (Abgleich mit dem Angebot von Mein ELSTER und Reihenfolge:
   `docs/review/elster-portal-bestandsaufnahme-2026-12-30.md`):
-  - UStVA und Lohnsteuer-Anmeldung 2027: Testübermittlung an den ELSTER-Server steht aus. Instanzen brauchen vor der
-    ersten Abgabe (Januar 2027, monatlich, fällig am 10.02.2027) ERiC 45.
+  - UStVA und Lohnsteuer-Anmeldung 2027: Instanzen brauchen vor der ersten Abgabe (Januar 2027, monatlich, fällig am
+    10.02.2027) ERiC 45.
   - W-IdNr. in der UStVA: freiwillig, ERiC gibt ohne sie nur einen Hinweis. Wer sie ergänzt, muss sie ab 2027 mit
     Unterscheidungsmerkmal angeben (17 Zeichen, `DE123456789-00001`), bis 2026 ohne (11 Zeichen).
   - Erinnerung vor Ablauf des Zertifikats (Gültigkeit wird schon angezeigt).
