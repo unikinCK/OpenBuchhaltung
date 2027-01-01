@@ -550,6 +550,9 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
 - [x] **Umfang der Lohnabrechnung statt Payroll-Readiness** *(2027-01-01: Karte, API und
       MCP nennen, was OpenBuchhaltung übernimmt und was außerhalb zu erledigen ist;
       wirkungslose Variablen für ELStAM, DEÜV und Parametersatz entfernt)*
+- [x] **Gehaltsabrechnung als PDF** *(2027-01-01: je Mitarbeiter und Lohnmonat mit
+      Abzügen, Auszahlungsbetrag und Jahressummen, Lohnsteuermerkmale im Lohnlauf
+      festgehalten; UI/API/MCP; offen: Sozialversicherung nach Zweigen, Sachbezüge)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
       Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)

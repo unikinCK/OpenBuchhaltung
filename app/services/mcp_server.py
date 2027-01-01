@@ -9009,6 +9009,27 @@ TOOLS: list[ToolSpec] = [
         arg_location="json",
     ),
     ToolSpec(
+        name="download_payslip",
+        description=(
+            "Gehaltsabrechnung eines Mitarbeiters aus einem Lohnlauf als PDF mit Jahressummen: "
+            "content_base64 und download_url (mit download_link=true nur der Link); Link "
+            "unverändert weitergeben. Ungebuchte Läufe sind als Entwurf gekennzeichnet."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "payroll_run_id": {"type": "integer", "description": "ID des Lohnlaufs."},
+                "employee_id": {"type": "integer", "description": "ID des Mitarbeiters."},
+                "download_link": {"type": "boolean"},
+            },
+            "required": ["payroll_run_id", "employee_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/payroll/runs/{payroll_run_id}/employees/{employee_id}/payslip/content",
+        arg_location="query",
+    ),
+    ToolSpec(
         name="preview_wage_tax_return",
         description=(
             "Berechnet die Lohnsteuer-Anmeldung eines Anmeldungszeitraums aus den gebuchten "

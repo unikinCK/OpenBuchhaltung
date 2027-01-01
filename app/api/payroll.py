@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import date
+from io import BytesIO
 
-from flask import current_app, jsonify, request
+from flask import current_app, jsonify, request, send_file
 from sqlalchemy.exc import IntegrityError
 
 from app.api.blueprint import api_bp
+from app.api.downloads import download_link_payload, linkable_download
 from app.api.helpers import (
     api_can_write,
     api_scoped_company,
+    bool_arg,
     forbidden,
     get_session_factory,
     validation_error,
 )
 from app.auth import current_api_user
+from app.services.download_links import DOWNLOAD_LINK_ARG
 from app.services.elster import elster_readiness
 from app.services.payroll import (
     UPDATABLE_EMPLOYEE_FIELDS,
@@ -33,6 +38,7 @@ from app.services.payroll import (
     update_payroll_employee,
 )
 from app.services.payroll_pap import payroll_scope
+from app.services.payslip import PDF_MIME_TYPE, build_payslip_pdf, load_payslip
 from app.services.wage_tax_returns import (
     WageTaxReturnError,
     compute_wage_tax_return,
@@ -405,6 +411,62 @@ def post_payroll_run_via_api(payroll_run_id: int):
         except PayrollError as exc:
             return validation_error(str(exc))
         return jsonify(_run_dict(posted)), 200
+
+
+def _payslip_file(session, payroll_run_id: int, employee_id: int):
+    """Abrechnung und PDF; sonst ``(None, None, Fehlerantwort)``."""
+    run = session.get(PayrollRun, payroll_run_id)
+    if run is None or api_scoped_company(session, run.company_id) is None:
+        return None, None, (jsonify({"error": "Payroll run not found."}), 404)
+    try:
+        payslip = load_payslip(
+            session=session, run=run, employee_id=employee_id, config=current_app.config
+        )
+    except PayrollError as exc:
+        return None, None, (jsonify({"error": str(exc)}), 404)
+    return payslip, build_payslip_pdf(payslip), None
+
+
+@api_bp.get("/payroll/runs/<int:payroll_run_id>/employees/<int:employee_id>/payslip")
+@linkable_download
+def download_payslip_via_api(payroll_run_id: int, employee_id: int):
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        payslip, pdf_bytes, error = _payslip_file(session, payroll_run_id, employee_id)
+        if error is not None:
+            return error
+        return send_file(
+            BytesIO(pdf_bytes),
+            mimetype=PDF_MIME_TYPE,
+            as_attachment=True,
+            download_name=payslip.file_name,
+        )
+
+
+@api_bp.get("/payroll/runs/<int:payroll_run_id>/employees/<int:employee_id>/payslip/content")
+def get_payslip_content_via_api(payroll_run_id: int, employee_id: int):
+    """PDF als Base64 plus Download-Link; ``download_link=1`` nur den Link."""
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        payslip, pdf_bytes, error = _payslip_file(session, payroll_run_id, employee_id)
+        if error is not None:
+            return error
+        payload = {
+            "payroll_run_id": payroll_run_id,
+            "employee_id": employee_id,
+            "period_label": payslip.run.period_label,
+            "run_status": payslip.run.status,
+            "file_name": payslip.file_name,
+            "mime_type": PDF_MIME_TYPE,
+            "file_size_bytes": len(pdf_bytes),
+            "notices": payslip.notices,
+            **download_link_payload(
+                f"/payroll/runs/{payroll_run_id}/employees/{employee_id}/payslip"
+            ),
+        }
+        if not bool_arg(DOWNLOAD_LINK_ARG):
+            payload["content_base64"] = base64.b64encode(pdf_bytes).decode("ascii")
+        return jsonify(payload)
 
 
 @api_bp.patch("/payroll/employees/<int:employee_id>")

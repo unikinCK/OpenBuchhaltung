@@ -23,6 +23,16 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   `foreign_partners_caught_up` und die Felder `caught_up_by`, `document_entry` und `successor_asset`. Bestehende Felder
   bleiben unverändert.
 
+### Lohn: Gehaltsabrechnung als PDF
+- **Neu:** Zu jedem Mitarbeiter eines Lohnlaufs gibt es eine Gehaltsabrechnung als PDF: Brutto, Lohnsteuer,
+  Solidaritätszuschlag, Kirchensteuer, Sozialversicherung, Auszahlungsbetrag und die Jahressummen der gebuchten
+  Lohnmonate. Herunterladen unter „Lohn → Lohnläufe“, per REST
+  (`GET /api/v1/payroll/runs/<id>/employees/<id>/payslip`, mit `/content` als Base64) und per MCP (`download_payslip`).
+- Ungebuchte Lohnläufe sind als Entwurf gekennzeichnet; die Übergangsregelung 2027 steht als Hinweis auf der Abrechnung.
+- **Geändert:** Ein Lohnlauf hält die Lohnsteuermerkmale fest, damit spätere Änderungen am Mitarbeiter alte
+  Abrechnungen nicht verändern. Ältere Läufe zeigen, was die Lohnsteuerberechnung festgehalten hat.
+- Die Sozialversicherung steht in einer Summe auf der Abrechnung, weil der Lohnlauf sie nicht nach Zweigen aufteilt.
+
 ### Buchungstext offener Buchungen berichtigen
 - **Neu:** Der Buchungstext lässt sich ändern, solange die Buchung nicht festgeschrieben ist: auf der Detailseite der
   Buchung, per REST (`PATCH /api/v1/journal-entries/<id>` mit `description`) und per MCP (`amend_journal_entry`). Alter

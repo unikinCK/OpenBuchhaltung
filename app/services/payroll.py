@@ -804,6 +804,15 @@ def calculate_payroll_line(
             "tax": tax_calculation,
             "employee_social_security_rate": str(employee.employee_social_security_rate),
             "employer_social_security_rate": str(employee.employer_social_security_rate),
+            # Lohnsteuermerkmale zum Zeitpunkt des Lohnlaufs: Die Gehaltsabrechnung soll sich
+            # durch spätere Änderungen am Mitarbeiter nicht ändern.
+            "tax_features": {
+                "tax_class": int(employee.tax_class),
+                "child_allowances": str(employee.child_allowances or 0),
+                "tax_factor": str(employee.tax_factor) if employee.tax_factor else None,
+                "monthly_tax_allowance": str(employee.monthly_tax_allowance or 0),
+                "monthly_tax_addition": str(employee.monthly_tax_addition or 0),
+            },
         },
     }
 
