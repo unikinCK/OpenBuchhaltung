@@ -78,6 +78,7 @@ from app.services.receipt_ocr import (
     extract_document_text,
     sanitize_text,
 )
+from app.services.result_pages import ResultView, view_result
 from app.services.tool_titles import tool_title
 from domain.models import ChatConversation, ChatMessage, Company
 
@@ -98,7 +99,8 @@ CHAT_TOOL_NAMES = {
 # Token-/Passwortverwaltung, ELSTER-Übermittlung, SEPA-Zahlläufe, FinTS
 # (PIN/TAN), Open Banking (Bank-Zustimmung), Mobilgeräte für Push-Mitteilungen und
 # die MCP-Server, auf die Obi zugreift (Obi soll seine Werkzeuge nicht selbst
-# erweitern). Sie sind entweder zu privilegiert oder verarbeiten Geheimnisse.
+# erweitern) und die Anbindung an Documenso. Sie sind entweder zu privilegiert oder
+# verarbeiten Geheimnisse.
 CHAT_BLOCKED_TOOL_KEYWORDS = (
     "user",
     "token",
@@ -110,6 +112,8 @@ CHAT_BLOCKED_TOOL_KEYWORDS = (
     "sepa",
     "push",
     "mcp_server",
+    # Wohin Belege zur Unterschrift gehen, legt nur der Administrator selbst fest (ADR-014).
+    "documenso",
     # Agenten starten und freigeben Menschen; Obi soll sich nicht selbst beauftragen (ADR-017).
     "agent",
 )
@@ -134,6 +138,15 @@ CHAT_BLOCKED_TOOL_NAMES = {
     "import_company_knowledge",
     "upload_company_knowledge_document",
     "retry_company_knowledge_upload",
+    # Belegpostfach (ADR-018): Zugangsdaten, und im Protokoll stehen Absender und Betreff
+    # Fremder, die Obi nicht als Anweisung lesen soll.
+    "get_document_mailbox",
+    "check_document_mailbox",
+    "set_document_mailbox",
+    "delete_document_mailbox",
+    "set_document_mailbox_auto_fetch",
+    "fetch_document_mailbox",
+    "list_document_mailbox_messages",
 }
 
 # POST-Tools ohne Schreibwirkung, die wie lesende Tools sofort laufen dürfen.
@@ -574,11 +587,12 @@ def compact_json_text(text: str) -> str:
     return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
 
 
-def truncate_tool_result(text: str, limit: int) -> str:
+def truncate_tool_result(text: str, limit: int, *, note: str = "") -> str:
     """Kürzt ein Tool-Ergebnis mit unmissverständlichem Hinweis für das Modell.
 
     Ein knappes „gekürzt“ reichte nicht: Das Modell schloss aus einer
-    abgeschnittenen Kontenliste, dass ein Konto nicht existiert.
+    abgeschnittenen Kontenliste, dass ein Konto nicht existiert. ``note`` nennt,
+    wie viel einer Liste noch zu sehen ist.
     """
     if len(text) <= limit:
         return text
@@ -586,7 +600,7 @@ def truncate_tool_result(text: str, limit: int) -> str:
     total = f"{len(text):,}".replace(",", ".")
     return (
         text[:limit]
-        + f"\n… [{TRUNCATION_MARKER}: nur die ersten {shown} von {total} Zeichen. "
+        + f"\n… [{TRUNCATION_MARKER}: nur die ersten {shown} von {total} Zeichen. {note}"
         "Das Ergebnis ist UNVOLLSTÄNDIG – was hier fehlt, kann trotzdem existieren. "
         "Abfrage mit Filtern eingrenzen (z. B. code/q, account_code, Zeitraum, "
         "limit/offset) statt aus dem Fehlen zu schließen.]"
@@ -600,6 +614,7 @@ def build_tool_executor(
     external: ExternalTools = NO_EXTERNAL_TOOLS,
     tool_definitions: list[dict[str, Any]] | None = None,
     extra_tools: Collection[str] = (),
+    on_result: Callable[[str, dict[str, Any], ResultView], None] | None = None,
 ):
     """Erzeugt den ``execute_tool``-Callback für :func:`run_chat_turn`.
 
@@ -607,6 +622,7 @@ def build_tool_executor(
     wie die der eigenen Tools gekürzt und als Fremddaten gekennzeichnet.
     ``tool_definitions`` ist die Liste der Tool-Schleife, die ``load_tools`` ergänzt.
     ``extra_tools`` gibt einzelne im Chat gesperrte Werkzeuge frei (lesende für Agenten).
+    ``on_result`` erfährt von jedem gelungenen Aufruf, was davon beim Modell ankommt.
     """
     server = MCPServer(
         http=InProcessApiClient(
@@ -652,10 +668,13 @@ def build_tool_executor(
             for block in result.get("content", [])
             if isinstance(block, dict)
         ]
-        text = truncate_tool_result(
-            compact_json_text(sanitize_text("\n".join(parts))), TOOL_RESULT_LLM_LIMIT
-        )
-        return mark_untrusted(f"Tool-Ergebnis {name}", text), bool(result.get("isError"))
+        full_text = compact_json_text(sanitize_text("\n".join(parts)))
+        is_error = bool(result.get("isError"))
+        view = view_result(full_text, TOOL_RESULT_LLM_LIMIT)
+        if on_result is not None and not is_error:
+            on_result(name, arguments, view)
+        text = truncate_tool_result(full_text, TOOL_RESULT_LLM_LIMIT, note=view.note())
+        return mark_untrusted(f"Tool-Ergebnis {name}", text), is_error
 
     return execute_tool
 

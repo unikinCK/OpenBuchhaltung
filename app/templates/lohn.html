@@ -5,27 +5,31 @@
 {% block content %}
   <h1 class="page-title">Lohnbuchhaltung</h1>
 
-  <section class="card">
-    <h2>Payroll-Compliance</h2>
-    <p>
-      <strong>Status:</strong>
-      <span class="badge">{{ "vollständig bereit" if payroll_readiness.full_payroll_ready else "Runner fehlen" }}</span>
-      <span class="muted">Parameter {{ payroll_readiness.parameter_version }}</span>
-    </p>
-    <table>
-      <thead>
-        <tr>
-          <th>Check</th>
-          <th>Status</th>
-          <th>Detail</th>
-        </tr>
-      </thead>
+  <section class="card" id="lohn-umfang">
+    <h2>Umfang der Lohnabrechnung</h2>
+    <h3 id="lohn-umfang-intern">Das übernimmt OpenBuchhaltung</h3>
+    <table class="scope-table" aria-labelledby="lohn-umfang-intern">
       <tbody>
-        {% for check in payroll_readiness.checks %}
+        {% for item in payroll_scope.covered %}
           <tr>
-            <td>{{ check.label }}</td>
-            <td>{{ "ok" if check.ok else "offen" }}</td>
-            <td class="muted">{{ check.detail }}</td>
+            <th scope="row">{{ item.label }}</th>
+            <td>
+              {{ item.detail }}
+              {% for status in item.status %}
+                <span class="badge badge-{{ 'success' if status.level == 'ok' else 'warning' }}">{{ status.text }}</span>
+              {% endfor %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <h3 id="lohn-umfang-extern">Das erledigen Sie außerhalb</h3>
+    <table class="scope-table" aria-labelledby="lohn-umfang-extern">
+      <tbody>
+        {% for item in payroll_scope.external %}
+          <tr>
+            <th scope="row">{{ item.label }}</th>
+            <td>{{ item.detail }}</td>
           </tr>
         {% endfor %}
       </tbody>
@@ -321,7 +325,7 @@
 
   <section class="card" id="lohnsteuer-rechner">
     <h2>Lohnsteuer-Rechner</h2>
-    <p class="muted">Laufender Monatslohn nach dem amtlichen Programmablaufplan des BMF ({% for year in payroll_readiness.pap_years %}{{ year }}{% if not loop.last %}, {% endif %}{% endfor %}{% for item in payroll_readiness.pap_transitions %}; {{ item.year }} übergangsweise nach PAP {{ item.pap_year }}{% endfor %}). Es wird nichts gespeichert.</p>
+    <p class="muted">Laufender Monatslohn nach dem amtlichen Programmablaufplan des BMF ({% for year in payroll_scope.pap_years %}{{ year }}{% if not loop.last %}, {% endif %}{% endfor %}{% for item in payroll_scope.pap_transitions %}; {{ item.year }} übergangsweise nach PAP {{ item.pap_year }}{% endfor %}). Es wird nichts gespeichert.</p>
     <form method="post" action="{{ url_for('main.calculate_wage_tax_action') }}#lohnsteuer-rechner" class="stacked">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
       <input type="hidden" name="company_id" value="{{ selected_company_id or '' }}" />

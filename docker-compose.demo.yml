@@ -62,6 +62,10 @@ services:
   agents:
     profiles: ["agents"]
 
+  # Das Belegpostfach ist in der Demo gesperrt.
+  document-mailbox:
+    profiles: ["document-mailbox"]
+
   mcp:
     environment:
       # Kein Server-Token: Der Eingangstoken MCP_HTTP_AUTH_TOKEN öffnet so keinen

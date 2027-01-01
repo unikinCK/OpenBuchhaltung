@@ -547,6 +547,9 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Aufbau `LStA_2027`, `UStVA_2027`, lokal mit ERiC 45.2.6.0 geprüft,
       Testübermittlungen angenommen; offen: ERiC 45 auf den Instanzen, KSt 2026;
       für GewSt 2026 fehlt in 45.2.6.0 noch das Prüfmodul)*
+- [x] **Umfang der Lohnabrechnung statt Payroll-Readiness** *(2027-01-01: Karte, API und
+      MCP nennen, was OpenBuchhaltung übernimmt und was außerhalb zu erledigen ist;
+      wirkungslose Variablen für ELStAM, DEÜV und Parametersatz entfernt)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
       Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)
@@ -877,12 +880,15 @@ dann selbst betriebener Modellserver).
       Differenz), Vorschlag vom Programm nachgerechnet, höchstens gelb.
 - [ ] Skontofrist und -satz aus den Zahlungsbedingungen des Partners.
 - [ ] Gutschriften im Avis verrechnen; getrennte Konten je Abzugskategorie.
-- [ ] Avise aus einem Postfach abholen; Excel-/CSV-Avise.
+- [ ] Avise aus einem Postfach abholen (Grundlage: Belegpostfach, ADR-018); Excel-/CSV-Avise.
 
 ## Phase 10 – Elektronische Unterschriften (Stand 2026-12-20)
 - [x] **Belege über Documenso unterschreiben lassen (ADR-014):** Versand mit angehängtem
       Unterschriftenblatt oder als Entwurf, Webhook, Ablage als neue Belegversion, Rückzug, Audit;
       UI/API/MCP, Compose-Overlay, Migration 0072 *(2026-12-20)*.
+- [x] **Anbindung in der Verwaltung einstellen (ADR-014, Nachtrag):** Adressen, Token und
+      Webhook-Geheimnis in der Datenbank, Verbindungsprüfung, Vorrang der Umgebungsvariablen;
+      UI/API/MCP, Migration 0090 *(2027-01-01)*.
 - [ ] Unterzeichner aus dem Partnerstamm vorbelegen; Erinnerungen aus OpenBuchhaltung auslösen.
 - [ ] Qualifizierte Signatur über einen Vertrauensdiensteanbieter.
 
@@ -920,6 +926,13 @@ Danach:
 - [x] **Geprüfte Fakten:** Berichte mit Verweisen, Prüfung der Vorschläge, Fristen und Liquidität vom Programm gerechnet
       *(2026-12-30, Migration 0088)*.
 - [ ] Push-Nachricht nach einem geplanten Lauf.
+
+## Phase 13 – Belegpostfach (Stand 2027-01-01)
+- [x] **Belege per IMAP übernehmen (ADR-018):** ein Ordner je Gesellschaft, nur lesend, Abruf von Hand und über den
+      Compose-Dienst `document-mailbox`, Protokoll mit Herkunft; UI/API/MCP *(2027-01-01, Migration 0091)*.
+- [ ] XML-Rechnungen aus dem Postfach direkt als E-Rechnung buchen.
+- [ ] Anmeldung mit OAuth (Microsoft 365), verarbeitete E-Mails verschieben, Regeln je Absender.
+- [ ] Zahlungsavise im Postfach erkennen und an ADR-012 übergeben.
 
 ## 8. Priorisierte Backlog-Tasks (sofort umsetzbar)
 1. **Architektur-ADR 001** (Monolith + modulare Schichten)

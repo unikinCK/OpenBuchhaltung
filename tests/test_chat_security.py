@@ -106,6 +106,14 @@ EXPECTED_BLOCKED_TOOLS = {
     "complete_open_banking_authorization",
     "sync_open_banking_transactions",
     "enable_open_banking_auto_sync",
+    # Belegpostfach: Passwort, Absender und Betreff Fremder
+    "get_document_mailbox",
+    "check_document_mailbox",
+    "set_document_mailbox",
+    "delete_document_mailbox",
+    "set_document_mailbox_auto_fetch",
+    "fetch_document_mailbox",
+    "list_document_mailbox_messages",
     # ELSTER
     "list_elster_submissions",
     "get_elster_submission_summary",
@@ -162,6 +170,10 @@ EXPECTED_BLOCKED_TOOLS = {
     "set_mcp_server_token",
     "clear_mcp_server_credential",
     "start_mcp_server_oauth",
+    "get_documenso_settings",
+    "update_documenso_settings",
+    "check_documenso_connection",
+    "clear_documenso_settings",
 }
 
 

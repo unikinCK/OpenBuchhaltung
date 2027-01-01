@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from flask import jsonify, request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -14,12 +14,14 @@ from app.api.helpers import (
     DateArgError,
     api_can_write,
     api_scoped_company,
+    bool_arg,
     date_arg,
     forbidden,
     get_session_factory,
     validation_error,
 )
 from app.auth import current_api_user
+from app.services.booking_review import BookingReviewError, booking_review, review_page
 from app.services.controlling import (
     ControllingError,
     find_filter_unit,
@@ -38,7 +40,9 @@ from app.services.journal_entries import (
     parse_decimal,
     reverse_journal_entry,
 )
+from app.services.journal_listing import compact_page
 from app.services.partners import find_partner_by_number, partner_display_number
+from app.services.result_pages import next_offset
 from domain.models import Account, JournalEntry, JournalEntryLine
 from domain.services.journal_entry_validation import JournalEntryValidationError
 
@@ -128,9 +132,11 @@ def list_journal_entries_via_api():
 
     source = (request.args.get("source") or "").strip() or None
     is_finalized_raw = request.args.get("is_finalized")
-    limit = request.args.get("limit", default=100, type=int)
-    if limit is None:
-        return jsonify({"error": "limit must be an integer."}), 400
+    # Die kompakte Liste endet von selbst, wenn die Seite voll ist.
+    compact = bool_arg("compact")
+    limit = request.args.get("limit", default=500 if compact else 100, type=int)
+    limit = max(1, min(limit, 500))
+    offset = max(0, request.args.get("offset", default=0, type=int))
     partner_id_raw = (request.args.get("partner_id") or "").strip()
     if partner_id_raw and not partner_id_raw.isdigit():
         return jsonify({"error": "partner_id must be an integer."}), 400
@@ -182,8 +188,6 @@ def list_journal_entries_via_api():
                 selectinload(JournalEntry.lines).selectinload(JournalEntryLine.profit_center),
                 selectinload(JournalEntry.lines).selectinload(JournalEntryLine.partner),
             )
-            .order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
-            .limit(max(1, min(limit, 500)))
         )
         if date_from is not None:
             stmt = stmt.where(JournalEntry.entry_date >= date_from)
@@ -216,7 +220,31 @@ def list_journal_entries_via_api():
         if line_filter is not None:
             stmt = stmt.where(JournalEntry.id.in_(line_filter))
 
-        entries = session.execute(stmt).scalars().all()
+        total = session.execute(
+            select(func.count()).select_from(stmt.subquery())
+        ).scalar_one()
+        stmt = stmt.order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
+        entries = session.execute(stmt.limit(limit).offset(offset)).scalars().all()
+        frame = {
+            "company_id": company_id,
+            "period": {
+                "date_from": date_from.isoformat() if date_from else None,
+                "date_to": date_to.isoformat() if date_to else None,
+            },
+            "limit": limit,
+            "offset": offset,
+            "total": total,
+        }
+        if compact:
+            page, account_names = compact_page(session, entries)
+            return jsonify(
+                {
+                    **frame,
+                    "next_offset": next_offset(offset, len(page), total),
+                    "accounts": account_names,
+                    "entries": page,
+                }
+            )
         documents_by_entry = documents_by_journal_entry(
             session, [entry.id for entry in entries]
         )
@@ -224,12 +252,8 @@ def list_journal_entries_via_api():
     return (
         jsonify(
             {
-                "company_id": company_id,
-                "period": {
-                    "date_from": date_from.isoformat() if date_from else None,
-                    "date_to": date_to.isoformat() if date_to else None,
-                },
-                "limit": max(1, min(limit, 500)),
+                **frame,
+                "next_offset": next_offset(offset, len(entries), total),
                 "partner_id": partner_id,
                 "account_id": account_id,
                 "cost_center_id": unit_filters["cost_center"],
@@ -255,6 +279,34 @@ def list_journal_entries_via_api():
         ),
         200,
     )
+
+
+@api_bp.get("/booking-review")
+def get_booking_review_via_api():
+    """Auffälligkeiten eines Zeitraums, vom Programm über alle Buchungen gerechnet."""
+    company_id = request.args.get("company_id", type=int)
+    if not company_id:
+        return jsonify({"error": "company_id is required."}), 400
+    limit = request.args.get("limit", default=50, type=int)
+    offset = request.args.get("offset", default=0, type=int)
+    with get_session_factory()() as session:
+        company = api_scoped_company(session, company_id)
+        if company is None:
+            return jsonify({"error": "Company not found."}), 404
+        try:
+            review = booking_review(
+                session, company, date_from=date_arg("date_from"), date_to=date_arg("date_to")
+            )
+            return jsonify(
+                review_page(
+                    review,
+                    group=(request.args.get("group") or "").strip() or None,
+                    limit=max(1, min(limit, 500)),
+                    offset=max(0, offset),
+                )
+            )
+        except (BookingReviewError, DateArgError) as exc:
+            return jsonify({"error": str(exc)}), 400
 
 
 @api_bp.post("/journal-entries")

@@ -15,6 +15,69 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - Gesperrt bleibt der Text bei Ausgangsrechnungen und im Kassenbuch, wo er am Eintrag steht, sowie bei importierten
   E-Rechnungen: Daran erkennt der Import, dass eine Rechnung schon gebucht ist.
 
+### Lohn: Umfang der Lohnabrechnung statt „Payroll-Compliance“
+- **Geändert:** Die Seite „Lohn“ zeigt oben, was OpenBuchhaltung übernimmt (Lohnsteuer, Lohnsteuer-Anmeldung,
+  SV-Beiträge nach hinterlegten Prozentsätzen) und was außerhalb zu erledigen ist (ELStAM, DEÜV-Meldungen,
+  Lohnsteuerbescheinigung). Der Stand von ERiC und die Übergangsregelung 2027 stehen dabei; ein externer PAP wird nur
+  genannt, wenn er eingerichtet ist.
+- **Entfernt:** `PAYROLL_ELSTAM_COMMAND`, `PAYROLL_DEUEV_COMMAND` und `PAYROLL_PARAMETER_VERSION`. Sie hatten außer der
+  Anzeige keine Wirkung, konnten aber „vollständig bereit“ melden. Noch gesetzte Werte werden ignoriert.
+- **Geändert (API/MCP):** `GET /api/v1/payroll/readiness` und `get_payroll_readiness` liefern dieselben Listen als
+  `covered` und `external`. Die Felder `full_payroll_ready`, `missing_requirements`, `parameter_version` und `checks`
+  entfallen.
+
+### Belegpostfach: Belege aus E-Mails übernehmen (ADR-018)
+- **Neu:** Unter „Belegpostfach“ (Belege) richtet ein Administrator je Gesellschaft einen IMAP-Ordner ein. PDF-, JPG- und
+  PNG-Anhänge sowie XML-Rechnungen daraus werden Belege ohne Buchung, von Hand abgerufen oder automatisch. „Verbindung
+  prüfen“ zeigt die Ordner zur Auswahl, gespeichert wird erst nach gelungener Anmeldung.
+- **Neu:** Zu jedem Beleg aus einer E-Mail stehen Absender, Betreff, Datum und Message-ID im Protokoll des
+  Belegpostfachs, dort auch jeder nicht übernommene Anhang mit Grund. Dieselbe E-Mail und dieselbe Datei werden nur
+  einmal übernommen.
+- **Sicherheit:** Der Abruf liest nur und lässt E-Mails ungelesen. TLS ist Pflicht, das Passwort liegt verschlüsselt und
+  wird nie ausgegeben. Links in E-Mails werden nicht abgerufen; Obi sieht weder Absender noch Betreff.
+- **Neu:** REST `/api/v1/companies/<id>/document-mailbox` (mit `/check`, `/auto-fetch`, `/fetch`, `/messages`, `/delete`)
+  und sieben MCP-Werkzeuge (`get_document_mailbox`, `set_document_mailbox` …). Belege tragen `capture_source` `email`.
+- **Betrieb:** Migration 0091. Neuer Compose-Dienst `document-mailbox` (`flask document-mailbox-fetch --loop`), neue
+  Variablen `DOCUMENT_MAILBOX_INTERVAL_MINUTES` (Standard 60) und `DOCUMENT_MAILBOX_ALLOWED_HOSTS` (Mailserver mit interner
+  Adresse oder anderem Port).
+
+### Documenso in der Verwaltung einrichten (ADR-014)
+- **Neu:** Unter **Verwaltung → Documenso** trägt der globale Administrator interne und öffentliche Adresse, API-Token
+  und Webhook-Geheimnis ein, prüft die Verbindung und entfernt die Anbindung wieder. Die Seite zeigt die fertige
+  Webhook-Adresse und die Ereignisse zum Übernehmen in Documenso. Änderungen gelten sofort, ohne Neustart.
+- **Neu:** Das Webhook-Geheimnis lässt sich erzeugen und wird genau einmal angezeigt. Token und Geheimnis liegen
+  verschlüsselt in der Datenbank und werden nie wieder ausgegeben; eine andere interne Adresse verlangt den Token neu.
+- **Neu:** REST `GET`/`PATCH /api/v1/documenso-settings`, `POST …/check`, `POST …/delete`; MCP
+  `get_documenso_settings`, `update_documenso_settings`, `check_documenso_connection`, `clear_documenso_settings`. Im
+  KI-Chat und in der Demo-Instanz sind sie gesperrt. Änderungen stehen ohne Geheimnisse im Audit-Log jedes Mandanten.
+- **Unverändert:** Gesetzte `DOCUMENSO_*`-Umgebungsvariablen gehen vor; die Seite zeigt die betroffenen Felder gesperrt
+  an. `DOCUMENSO_API_TOKEN` zählt wie bisher nur zusammen mit `DOCUMENSO_URL`.
+- **Behoben:** Externe MCP-Server unter `localhost` wurden abgelehnt, wenn der Name auf die IPv6-Adresse `::1` zeigt.
+- **Betrieb:** Migration 0090 (`documenso_settings`).
+
+### Buchungsprüfung über alle Buchungen (ADR-017)
+- **Neu:** Seite „Buchen → Buchungsprüfung“. Das Programm prüft alle Buchungen eines Zeitraums (Standard: die letzten
+  60 Tage) auf mögliche Doppelbuchungen, fehlende Belege, Einkäufe und Verkäufe mit Partnern im Ausland ohne passende
+  steuerliche Behandlung und Stornos samt Neubuchung zum selben Anlagegut. Zahlungen, Umbuchungen, Abschreibungen, Stornos
+  und automatische Buchungen ohne Beleg stehen getrennt, denn sie brauchen keinen eigenen. REST
+  `GET /api/v1/booking-review`, MCP `get_booking_review`.
+- **Geändert:** Der Agent „Buchungsprüfung“ bekommt diese Ergebnisse vom Programm, sie stehen in jedem seiner Berichte. Er
+  beurteilt die Treffer und sieht die Buchungen selbst durch, statt Doppelbuchungen in Listen zu suchen.
+- **Neu:** REST `GET /api/v1/journal-entries` und MCP `list_journal_entries` liefern `total` und `next_offset` und blättern
+  mit `offset`. Mit `compact=true` kommen die Buchungen in Kurzform, und jede Seite ist so groß, dass ein Sprachmodell sie
+  ungekürzt bekommt. Ohne diese Angaben bleibt das Format wie bisher.
+- **Behoben:** Agenten berichteten über den ganzen Zeitraum, obwohl sie von langen Listen nur den Anfang gesehen hatten.
+  OpenBuchhaltung zählt jetzt mit: Fehlen Einträge, geht der Bericht einmal zurück. Liest der Agent sie nicht nach, steht am
+  Anfang des Berichts „Unvollständige Datenbasis“ mit den Zahlen, zum Beispiel „20 von 150 Buchungen“. Dieselbe gekürzte
+  Abfrage ein zweites Mal zu stellen, bringt dem Agenten nur noch den Hinweis, wie er weiterblättert.
+
+### Entwicklung: schnellere CI
+- **Geändert:** Die Testsuite spielt die Migrationen nicht mehr für jeden Test neu ein, sondern einmal je Testprozess, und
+  kopiert danach die fertige Datenbank (`tests/conftest.py`). Tests, die den Migrationsweg selbst prüfen, tragen den
+  Marker `real_migrations`. Die CI verteilt die Tests auf alle Kerne (`pytest -n auto`, neu: `pytest-xdist`).
+- **Geändert:** Die CI läuft je Pull Request und auf `main`, nicht mehr zusätzlich bei jedem Push auf einen Branch. Ein
+  neuer Commit im Pull Request bricht den überholten Lauf ab.
+
 ### Backup: Datenbank von Documenso
 - **Neu:** `backup.sh` sichert mit dem Overlay `docker-compose.documenso.yml` auch die Datenbank von Documenso
   (`documenso.dump`), also offene Unterschriften, Konten und Protokoll. `meta.txt` nennt den Stand und die Version von

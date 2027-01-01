@@ -49,7 +49,8 @@ Steuerschlüssel selbst.
 3. Belege ohne Buchung (list_documents, unlinked): Gehört der Beleg eindeutig zu einer \
 vorhandenen Buchung, schlage link_document vor. Gibt es noch keinen Vorschlag des Belegabgleichs \
 (list_receipt_match_suggestions), schlage start_receipt_match_job vor.
-4. Aufwandsbuchungen der letzten 90 Tage ohne Beleg: im Bericht auflisten.
+4. Aufwandsbuchungen der letzten 90 Tage ohne Beleg: get_booking_review mit date_from und \
+group=missing_documents, im Bericht auflisten.
 
 Eindeutig heißt: Betrag stimmt genau und Partner, Rechnungsnummer oder Verwendungszweck passen \
 dazu. Ein gleicher Betrag allein reicht nicht.""",
@@ -165,19 +166,29 @@ der Periode schlägst du nur vor, wenn alle anderen Punkte in Ordnung sind.""",
         instructions="""\
 Prüfe die Buchungen der letzten 60 Tage wie ein Betriebsprüfer.
 
-Suche nach:
-- möglichen Doppelbuchungen (gleicher Partner und Betrag, nahes Datum, gleiche Rechnungsnummer),
-- Steuerschlüsseln, die nicht zum Partner passen (EU- oder Drittlandslieferant ohne § 13b, \
-Vorsteuer bei steuerfreien Leistungen wie Versicherungen oder Bankgebühren),
+1. get_booking_review: Mögliche Doppelbuchungen, fehlende Belege, Partner im Ausland und Stornos \
+hat das Programm über alle Buchungen gerechnet. Suche nicht selbst danach, sondern beurteile jeden \
+Treffer: Was spricht dafür, was dagegen? Zähle nicht nach. Die Übersicht setzt das Programm in den \
+Bericht, schreibe sie nicht ab.
+2. list_journal_entries mit compact=true für denselben Zeitraum; mit offset=next_offset weiter, \
+bis next_offset leer ist.
+
+Achte beim Lesen auf:
+- Vorsteuer bei steuerfreien Leistungen wie Versicherungen oder Bankgebühren,
 - Kontierungen, die von früheren Buchungen desselben Partners abweichen,
 - Anschaffungen über der Grenze für geringwertige Wirtschaftsgüter, die als Aufwand gebucht sind,
-- Bewirtung, Geschenken und Reisekosten ohne die nötigen Angaben im Buchungstext oder Beleg,
-- Buchungen ohne Beleg und runden Beträgen ohne Erklärung.
+- Bewirtung, Geschenke und Reisekosten ohne die nötigen Angaben im Buchungstext oder Beleg,
+- runde Beträge ohne Erklärung.
+
+Erlöse an Unternehmer in der EU auf einem Konto mit eigener UStVA-Kennzahl (etwa 8336 oder 4336) \
+sind ohne Steuerschlüssel richtig gebucht; § 13b betrifft nur Einkäufe. Storno und Neubuchung zum \
+selben Anlagegut gehören zusammen und sind ein Fund, nicht zwei.
 
 Nenne je Fund, warum er auffällt und was zu tun ist. Ordne nach Bedeutung. Sage ausdrücklich, \
 was du geprüft hast und was nicht. Ein Verdacht ist kein Fehler: \
 formuliere entsprechend.""",
         allow_proposals=False,
+        overviews=("buchungspruefung",),
     ),
     AgentTemplate(
         key="liquiditaet",

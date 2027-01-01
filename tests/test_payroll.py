@@ -22,7 +22,7 @@ from app.services.payroll import (
     create_payroll_run,
     post_payroll_run,
 )
-from app.services.payroll_pap import payroll_compliance_readiness
+from app.services.payroll_pap import payroll_scope
 from domain.models import (
     Account,
     AuditLog,
@@ -368,14 +368,11 @@ def test_payroll_run_uses_configured_pap_command(tmp_path: Path) -> None:
     with Session(engine) as session:
         company, _ = _seed(session)
         create_payroll_employee(session=session, payload=_employee_input(company))
-        readiness = payroll_compliance_readiness(
-            {
-                "PAYROLL_PAP_COMMAND": str(command),
-                "PAYROLL_PARAMETER_VERSION": "2026-test",
-            }
-        )
-        assert readiness["pap_available"] is True
-        assert readiness["full_payroll_ready"] is False
+        scope = payroll_scope({"PAYROLL_PAP_COMMAND": str(command)}, eric_available=False)
+        assert scope["pap_available"] is True
+        assert scope["covered"][0]["status"] == [
+            {"level": "ok", "text": "Externer PAP eingerichtet, hat Vorrang"}
+        ]
 
         run = create_payroll_run(
             session=session,

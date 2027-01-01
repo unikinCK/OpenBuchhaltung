@@ -24,7 +24,6 @@ from .db import auto_migrate_enabled, create_session_factory, running_from_cli
 from .demo_mode import register_demo_mode
 from .logging_config import configure_logging, init_request_id
 from .oauth import oauth_bp
-from .services.documenso import signing_enabled
 from .services.document_fetch import parse_allowed_hosts
 from .version import get_commit, get_version
 from .web import main_bp
@@ -187,6 +186,11 @@ def create_app(test_config: dict | None = None) -> Flask:
         FINTS_PRODUCT_ID=os.environ.get("FINTS_PRODUCT_ID"),
         # Uhrzeit (Europe/Berlin), ab der `flask bank-auto-sync --loop` täglich abruft.
         BANK_AUTO_SYNC_TIME=os.environ.get("BANK_AUTO_SYNC_TIME", "06:00"),
+        # Belegpostfach (ADR-018): Abstand der automatischen Abrufe durch
+        # `flask document-mailbox-fetch --loop` und Mailserver, die intern oder auf einem
+        # anderen Port als 993/143 erreichbar sein dürfen.
+        DOCUMENT_MAILBOX_INTERVAL_MINUTES=os.environ.get("DOCUMENT_MAILBOX_INTERVAL_MINUTES", "60"),
+        DOCUMENT_MAILBOX_ALLOWED_HOSTS=os.environ.get("DOCUMENT_MAILBOX_ALLOWED_HOSTS", ""),
         # Open Banking (PSD2) über Enable Banking für Banken ohne FinTS: ID und
         # privater Schlüssel der dort registrierten Anwendung; die Redirect-URL
         # muss in der Anwendung hinterlegt sein (Default: Callback dieser Instanz).
@@ -194,8 +198,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         ENABLE_BANKING_KEY_FILE=os.environ.get("ENABLE_BANKING_KEY_FILE"),
         ENABLE_BANKING_REDIRECT_URL=os.environ.get("ENABLE_BANKING_REDIRECT_URL"),
         ENABLE_BANKING_API_URL=os.environ.get("ENABLE_BANKING_API_URL"),
-        # Unterschriften über eine selbst betriebene Documenso-Instanz (ADR-014); ohne
-        # DOCUMENSO_URL und DOCUMENSO_API_TOKEN ist die Funktion aus.
+        # Unterschriften über eine selbst betriebene Documenso-Instanz (ADR-014). Gesetzte
+        # Werte gehen den Einstellungen unter Verwaltung → Documenso vor; nur über
+        # app.services.documenso_settings lesen.
         DOCUMENSO_URL=os.environ.get("DOCUMENSO_URL", ""),
         DOCUMENSO_PUBLIC_URL=os.environ.get("DOCUMENSO_PUBLIC_URL", ""),
         DOCUMENSO_API_TOKEN=os.environ.get("DOCUMENSO_API_TOKEN", ""),
@@ -234,12 +239,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         ELSTER_ERIC_TIMEOUT_SECONDS=int(os.environ.get("ELSTER_ERIC_TIMEOUT_SECONDS", "60")),
         # Uhrzeit (Europe/Berlin), ab der `flask elster-postbox-fetch --loop` täglich abruft.
         ELSTER_POSTBOX_FETCH_TIME=os.environ.get("ELSTER_POSTBOX_FETCH_TIME", "07:00"),
-        # Lohn: externe Runner für Lohnsteuer-PAP, ELStAM und DEÜV – optional.
+        # Lohn: externer Runner für den Lohnsteuer-PAP – optional.
         PAYROLL_PAP_COMMAND=os.environ.get("PAYROLL_PAP_COMMAND"),
         PAYROLL_PAP_TIMEOUT_SECONDS=int(os.environ.get("PAYROLL_PAP_TIMEOUT_SECONDS", "30")),
-        PAYROLL_PARAMETER_VERSION=os.environ.get("PAYROLL_PARAMETER_VERSION", "manual"),
-        PAYROLL_ELSTAM_COMMAND=os.environ.get("PAYROLL_ELSTAM_COMMAND"),
-        PAYROLL_DEUEV_COMMAND=os.environ.get("PAYROLL_DEUEV_COMMAND"),
     )
 
     if test_config:
@@ -301,7 +303,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         return {
             "csrf_token": ensure_csrf_token,
             "two_factor_setup_forced": two_factor_setup_required,
-            "document_signing_enabled": signing_enabled(app.config),
         }
 
     @app.after_request

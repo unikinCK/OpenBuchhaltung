@@ -495,6 +495,49 @@ def register_cli_commands(app: Flask) -> None:
                 logging.getLogger(__name__).exception("Automatischer ELSTER-Abruf fehlgeschlagen")
             time.sleep(CHECK_INTERVAL_SECONDS)
 
+    @app.cli.command("document-mailbox-fetch")
+    @click.option(
+        "--loop",
+        is_flag=True,
+        help="Dauerbetrieb: je Postfach alle DOCUMENT_MAILBOX_INTERVAL_MINUTES Minuten.",
+    )
+    @click.option("--company-id", type=int, default=None, help="Nur diese Gesellschaft.")
+    def document_mailbox_fetch(loop: bool, company_id: int | None):
+        """Holt Belege aus allen Belegpostfächern mit eingeschaltetem automatischem Abruf."""
+        import time
+
+        from app.services.document_mailbox import (
+            CHECK_INTERVAL_SECONDS,
+            DocumentMailboxError,
+            fetch_interval,
+            run_auto_fetches,
+        )
+
+        try:
+            minutes = int(fetch_interval(app.config).total_seconds() // 60)
+        except DocumentMailboxError as exc:
+            raise click.ClickException(str(exc)) from exc
+        session_factory = app.extensions["db_session_factory"]
+
+        def run(only_due: bool) -> None:
+            for item in run_auto_fetches(
+                session_factory, config=app.config, company_id=company_id, only_due=only_due
+            ):
+                click.echo(
+                    f"Gesellschaft {item['company_id']}: {item['status']} – {item['message']}"
+                )
+
+        if not loop:
+            run(only_due=False)
+            return
+        click.echo(f"Belegpostfach: automatischer Abruf alle {minutes} Minuten.")
+        while True:
+            try:
+                run(only_due=True)
+            except Exception:  # Dauerbetrieb: Fehler protokollieren, weiterlaufen
+                logging.getLogger(__name__).exception("Abruf der Belegpostfächer fehlgeschlagen")
+            time.sleep(CHECK_INTERVAL_SECONDS)
+
     @app.cli.command("agents")
     @click.option("--loop", is_flag=True, help="Dauerbetrieb: prüft jede Minute auf Termine.")
     def agents(loop: bool):

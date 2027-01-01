@@ -7,6 +7,7 @@ from flask import current_app, jsonify, request
 from app.api.blueprint import api_bp
 from app.api.helpers import api_can_write, api_scoped_company, forbidden, get_session_factory
 from app.auth import constant_time_equals, current_api_user
+from app.services.documenso_settings import webhook_secret
 from app.services.document_signatures import (
     PLACEMENT_PAGE,
     STATUS_LABELS,
@@ -162,7 +163,8 @@ def document_signature_webhook():
     OpenBuchhaltung selbst über die API ab. Bei einem Fehler antwortet der Endpunkt mit 502,
     damit Documenso die Zustellung als fehlgeschlagen zeigt und wiederholen kann.
     """
-    secret = (current_app.config.get("DOCUMENSO_WEBHOOK_SECRET") or "").strip()
+    with get_session_factory()() as session:
+        secret = webhook_secret(session, current_app.config)
     if not secret:
         return jsonify({"error": "Webhook is not configured."}), 404
     if not constant_time_equals(request.headers.get("X-Documenso-Secret", ""), secret):

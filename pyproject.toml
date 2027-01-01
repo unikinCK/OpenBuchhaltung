@@ -18,4 +18,5 @@ pythonpath = ["."]
 markers = [
   "e2e: End-to-End Kernflows",
   "performance: Performance smoke tests with synthetic accounting data",
+  "real_migrations: Leere Datenbanken durchlaufen alle Migrationen statt der Kopie aus conftest.py",
 ]

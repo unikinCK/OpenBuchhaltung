@@ -963,6 +963,52 @@ table select[data-line-partner] {
   max-width: 18rem;
 }
 
+.scope-table {
+  table-layout: fixed;
+}
+
+#lohn-umfang-extern {
+  margin-top: 1.25rem;
+}
+
+.scope-table th {
+  width: 31%;
+  color: var(--text);
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.scope-table .badge {
+  display: block;
+  width: fit-content;
+  margin-top: 0.25rem;
+  border-radius: 0.7rem;
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .scope-table tr,
+  .scope-table th,
+  .scope-table td {
+    display: block;
+    width: auto;
+  }
+
+  .scope-table th {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .scope-table td {
+    padding-top: 0.15rem;
+  }
+}
+
 .doc-table td:first-child {
   min-width: 200px;
 }
@@ -1250,6 +1296,14 @@ a.account-link:hover {
 .journal-table td.col-partner {
   min-width: 9rem;
   max-width: 12rem;
+}
+
+.mailbox-table td.col-mail {
+  min-width: 14rem;
+}
+
+.mailbox-table td.col-files {
+  min-width: 10rem;
 }
 
 .journal-table td.col-posting {

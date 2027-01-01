@@ -61,11 +61,12 @@ class DocumentFileMetadata:
 # nur ``API_CAPTURE_SOURCES``; ``web`` und ``einvoice`` setzt die Weboberfläche selbst,
 # ``sales_invoice`` das Ausstellen einer Ausgangsrechnung, ``signature`` das unterschriebene
 # PDF aus Documenso, ``elster`` der Abruf aus dem ELSTER-Postfach, ``tax_ledger`` das
-# Festschreiben des Steuerbuchs.
+# Festschreiben des Steuerbuchs, ``email`` der Abruf des Belegpostfachs.
 CAPTURE_SOURCE_SALES_INVOICE = "sales_invoice"
 CAPTURE_SOURCE_SIGNATURE = "signature"
 CAPTURE_SOURCE_ELSTER = "elster"
 CAPTURE_SOURCE_TAX_LEDGER = "tax_ledger"
+CAPTURE_SOURCE_EMAIL = "email"
 TAX_LEDGER_DOCUMENT_LOCKED = (
     "Dieser Bericht gehört zum festgeschriebenen Steuerbuch und lässt sich nicht ersetzen."
 )
@@ -79,6 +80,7 @@ CAPTURE_SOURCE_LABELS = {
     CAPTURE_SOURCE_SIGNATURE: "Unterschrieben",
     CAPTURE_SOURCE_ELSTER: "ELSTER-Postfach",
     CAPTURE_SOURCE_TAX_LEDGER: "Steuerbuch",
+    CAPTURE_SOURCE_EMAIL: "E-Mail",
 }
 API_CAPTURE_SOURCES = ("api", "mobile_scan", "mobile_share")
 MOBILE_CAPTURE_SOURCES = ("mobile_scan", "mobile_share")
