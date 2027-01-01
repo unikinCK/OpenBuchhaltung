@@ -431,6 +431,8 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 |---|---|---|
 | `FINTS_PRODUCT_ID` | – | FinTS-Registrierungsnummer der DK, genau 25 Zeichen (Pflicht für den Direktabruf). |
 | `BANK_AUTO_SYNC_TIME` | `06:00` | Uhrzeit (Europe/Berlin) des täglichen automatischen Bankabrufs durch `flask bank-auto-sync --loop` (Compose-Dienst `bank-sync`). |
+| `DOCUMENT_MAILBOX_INTERVAL_MINUTES` | `60` | Abstand der automatischen Abrufe des [Belegpostfachs](#belegpostfach-belege-aus-e-mails) in Minuten, 5 bis 1440 (Compose-Dienst `document-mailbox`). |
+| `DOCUMENT_MAILBOX_ALLOWED_HOSTS` | – | Mailserver (`host` oder `host:port`, kommagetrennt), die eine interne Adresse oder einen anderen Port als 993/143 haben dürfen. |
 | `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_KEY_FILE` | – | Open Banking (PSD2) über Enable Banking: Anwendungs-ID und Pfad zum privaten RSA-Schlüssel (PEM). |
 | `ENABLE_BANKING_REDIRECT_URL` | Callback der Instanz | Rücksprung-URL nach der Bank-Zustimmung (in der Enable-Banking-Anwendung hinterlegen, https). |
 | `ENABLE_BANKING_API_URL` | `https://api.enablebanking.com` | API-Basis-URL von Enable Banking. |
@@ -2589,10 +2591,50 @@ Dashboard-Kachel; ersetzte Fassungen zählen nicht), blättern mit `limit`/`offs
 MCP-Tools: `list_document_categories`, `create_document_category`,
 `set_document_category_active`, `set_document_category`.
 
+## Belegpostfach: Belege aus E-Mails
+
+„Belegpostfach“ (Belege) übernimmt Anhänge aus einem IMAP-Ordner als Belege ohne Buchung (ADR-018). Je Gesellschaft
+richtet ein Administrator einen Ordner ein: Mailserver, Verschlüsselung, Benutzer, Passwort, Ordner und den Tag, ab dem
+E-Mails zählen. Am besten ist ein eigener Ordner, in den nur Belege kommen, etwa über eine Regel im Mailprogramm: Der
+Abruf übernimmt daraus jeden passenden Anhang.
+
+**Einrichten:** „Verbindung prüfen und Ordner laden“ meldet sich an und zeigt die Ordner zur Auswahl; gespeichert wird
+erst, wenn Anmeldung und Ordner stimmen. Das Passwort liegt Fernet-verschlüsselt in der Datenbank (Schlüssel aus
+`SECRET_KEY`) und wird nie ausgegeben. Wer Server, Port, Verschlüsselung oder Benutzer ändert, gibt es neu ein. Viele
+Anbieter verlangen für IMAP ein App-Passwort. Microsoft 365 lässt IMAP mit Passwort nicht zu und geht deshalb nicht.
+
+**Abrufen:** von Hand mit „Jetzt abrufen“ (bis zu 50 E-Mails je Aufruf) oder automatisch, wenn ein Administrator das
+einschaltet. Dann ruft der Compose-Dienst `document-mailbox` (`flask document-mailbox-fetch --loop`) alle
+`DOCUMENT_MAILBOX_INTERVAL_MINUTES` Minuten ab; ohne `--loop` läuft der Befehl einmal. Lehnt der Mailserver die Anmeldung
+ab, hält der automatische Abruf an, damit Fehlversuche das Konto nicht sperren. Er läuft weiter, sobald der Zugang neu
+gespeichert ist oder ein Abruf von Hand gelingt. Das Dashboard meldet einen gestörten automatischen Abruf.
+
+**Was übernommen wird:** PDF, JPG, PNG und lesbare XML-Rechnungen (CII, UBL), auch aus angehängten E-Mails. Den Typ
+bestimmt der Inhalt der Datei, nicht ihr Name. Es gelten die Größengrenzen `DOCUMENT_MIN_UPLOAD_BYTES` und
+`DOCUMENT_MAX_UPLOAD_BYTES`, dazu 40 MB je E-Mail. Belegdatum ist der Tag des Eingangs, bei XML-Rechnungen das
+Rechnungsdatum. Bilder, die der Mailtext einbettet (Logos), zählen nicht. Alles andere steht mit Grund im Protokoll.
+Dieselbe E-Mail und derselbe Dateiinhalt (SHA-256) werden nur einmal übernommen. Gebucht wird nichts.
+XML-Rechnungen ohne PDF liest der Belegabgleich nicht; gebucht werden sie über „E-Rechnung“, das die Datei dabei noch
+einmal als Beleg ablegt.
+
+**Im Postfach ändert sich nichts:** Der Ordner wird nur lesend geöffnet, E-Mails bleiben ungelesen. Was schon verarbeitet
+ist, merkt sich OpenBuchhaltung selbst.
+
+**Schutz:** E-Mails stammen von Fremden. Links werden nie abgerufen, Archive nicht entpackt, der Mailtext nicht
+gespeichert. Absender, Betreff, Datum und Message-ID stehen nur im Protokoll des Belegpostfachs („Herkunft“ am Beleg führt
+dorthin); Obi sieht es nicht, und die Werkzeuge des Belegpostfachs sind im KI-Chat gesperrt. Die Verbindung ist immer
+verschlüsselt und prüft das Zertifikat. Mailserver mit interner Adresse gibt der Betreiber in
+`DOCUMENT_MAILBOX_ALLOWED_HOSTS` frei.
+
+| Schicht | Lesen | Einrichten (Administrator) | Abrufen |
+|---|---|---|---|
+| REST | `GET /api/v1/companies/<id>/document-mailbox`, `GET …/document-mailbox/messages` (`document_id`, `limit`, `offset`) | `POST …/document-mailbox`, `…/check`, `…/auto-fetch` (`enabled`), `…/delete` | `POST …/document-mailbox/fetch` |
+| MCP | `get_document_mailbox`, `list_document_mailbox_messages` | `set_document_mailbox`, `check_document_mailbox`, `set_document_mailbox_auto_fetch`, `delete_document_mailbox` | `fetch_document_mailbox` |
+
 ## Mobile Belegerfassung (iOS-App)
 
 Jeder Beleg speichert seinen **Erfassungsweg** (`capture_source`): `web`, `api`,
-`einvoice`, `mobile_scan` (Scan in der App) oder `mobile_share` (aus einer anderen App
+`einvoice`, `email` (Belegpostfach), `mobile_scan` (Scan in der App) oder `mobile_share` (aus einer anderen App
 geteilt). Vor Einführung des Feldes erfasste Belege bleiben ohne Angabe. Die
 Belegliste zeigt den Weg unter „Hochgeladen“; bei mobiler Erfassung stehen
 Aufnahmezeit und Gerät im Tooltip.

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import pagination %}
+
+{% block title %}Belegpostfach – OpenBuchhaltung{% endblock %}
+
+{% macro hidden_fields() %}
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+  <input type="hidden" name="company_id" value="{{ company.id }}" />
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Belegpostfach</h1>
+      <p class="page-subtitle">Anhänge aus einem E-Mail-Ordner als Belege übernehmen</p>
+    </div>
+    <div class="page-actions">
+      <a class="button-secondary btn-sm" href="{{ url_for('main.documents_page', company_id=selected_company_id, unlinked=1) }}">Belege ohne Buchung</a>
+    </div>
+  </div>
+
+  {% if not company %}
+    <section class="card"><p class="muted">Bitte zuerst unter <a href="{{ url_for('main.admin_page') }}">Verwaltung</a> eine Gesellschaft anlegen.</p></section>
+  {% else %}
+    {% if mailbox.configured %}
+      <section class="card">
+        <h2>Abruf</h2>
+        {% if mailbox.paused %}
+          <p class="callout callout-warning"><strong>Angehalten: {{ mailbox.paused_label }}.</strong> {{ mailbox.last_message }} Der automatische Abruf läuft weiter, sobald der Zugang neu gespeichert ist oder ein Abruf von Hand gelingt.</p>
+        {% elif mailbox.stale %}
+          <p class="callout callout-warning">Der automatische Abruf ist eingeschaltet, lief aber seit über einem Tag nicht. Der Betreiber sollte prüfen, ob der Dienst <code>document-mailbox</code> läuft.</p>
+        {% endif %}
+        <p>Ordner <strong>{{ mailbox.folder }}</strong> von {{ mailbox.username }} auf {{ mailbox.host }}{% if mailbox.fetch_since %}, E-Mails ab {{ mailbox.fetch_since | datum }}{% endif %}.
+          {% if mailbox.auto_fetch %}Automatischer Abruf alle {{ mailbox.interval_minutes }} Minuten.{% else %}Automatischer Abruf ausgeschaltet.{% endif %}</p>
+        {% if mailbox.last_run_at %}
+          <p>Letzter Abruf {{ mailbox.last_run_at | datum_zeit }}:
+            <span class="badge {{ 'badge-success' if mailbox.last_status == 'ok' else 'badge-danger' }}">{{ mailbox.last_status_label }}</span>
+            {% if not mailbox.paused %}{{ mailbox.last_message }}{% endif %}</p>
+        {% endif %}
+        <p class="muted">Übernommen werden PDF, JPG, PNG und XML-Rechnungen als Belege ohne Buchung. Im Postfach ändert OpenBuchhaltung nichts, auch der Gelesen-Status bleibt.</p>
+        {% if can_write %}
+          <form method="post" action="{{ url_for('main.fetch_document_mailbox_action') }}" class="inline-form">
+            {{ hidden_fields() }}
+            <button type="submit">Jetzt abrufen</button>
+          </form>
+        {% endif %}
+        {% if is_admin %}
+          <form method="post" action="{{ url_for('main.document_mailbox_auto_fetch_action') }}" class="inline-form">
+            {{ hidden_fields() }}
+            {% if mailbox.auto_fetch %}
+              <button type="submit" class="secondary" name="action" value="disable">Automatischen Abruf ausschalten</button>
+            {% else %}
+              <button type="submit" class="secondary" name="action" value="enable">Automatischen Abruf einschalten</button>
+            {% endif %}
+          </form>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    {% if is_admin %}
+      <details class="card" id="zugang"{% if rejected_input or not mailbox.configured or mailbox.paused %} open{% endif %}>
+        <summary><strong>{{ "Zugang ändern" if mailbox.configured else "Zugang einrichten" }}</strong></summary>
+        <p class="hint">Am besten ein eigener Ordner, in den nur Belege kommen, etwa über eine Regel im Mailprogramm: OpenBuchhaltung übernimmt daraus jeden passenden Anhang.</p>
+        <form method="post" action="{{ url_for('main.save_document_mailbox_action') }}" data-mailbox-form="{{ url_for('main.check_document_mailbox_action') }}" autocomplete="off">
+          {{ hidden_fields() }}
+          <div class="form-grid">
+            <div class="field field-wide">
+              <label for="mailbox-host">Mailserver (IMAP)</label>
+              <input id="mailbox-host" name="host" required maxlength="255" placeholder="imap.example.com" value="{{ values.host or '' }}" />
+            </div>
+            <div class="field">
+              <label for="mailbox-security">Verschlüsselung</label>
+              <select id="mailbox-security" name="security">
+                {% for value, label in security_labels.items() %}
+                  <option value="{{ value }}"{% if value == values.security %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="mailbox-port">Port</label>
+              <input id="mailbox-port" name="port" type="number" min="1" max="65535" placeholder="leer = Standard" value="{{ values.port or '' }}" />
+            </div>
+            <div class="field field-wide">
+              <label for="mailbox-username">Benutzer</label>
+              <input id="mailbox-username" name="username" required maxlength="255" autocomplete="off" value="{{ values.username or '' }}" />
+            </div>
+            <div class="field field-wide">
+              <label for="mailbox-password">Passwort</label>
+              <input id="mailbox-password" name="password" type="password" maxlength="500" autocomplete="new-password"{% if mailbox.configured %} placeholder="leer lassen = gespeichertes Passwort behalten"{% else %} required{% endif %} />
+              <p class="hint">Wird verschlüsselt gespeichert und nie angezeigt. Bei vielen Anbietern ist ein App-Passwort nötig. Microsoft 365 lässt IMAP mit Passwort nicht zu.</p>
+            </div>
+          </div>
+          <p>
+            <button type="button" class="secondary" data-mailbox-check hidden>Verbindung prüfen und Ordner laden</button>
+            <span data-mailbox-result role="status" aria-live="polite"></span>
+          </p>
+          <div class="form-grid">
+            <div class="field field-wide">
+              <label for="mailbox-folder">Ordner</label>
+              <input id="mailbox-folder" name="folder" required maxlength="255" placeholder="Belege" value="{{ values.folder or '' }}" />
+              <select data-mailbox-folders aria-label="Ordner aus dem Postfach wählen" hidden></select>
+            </div>
+            <div class="field">
+              <label for="mailbox-since">E-Mails ab</label>
+              <input id="mailbox-since" name="fetch_since" type="date" value="{{ values.fetch_since or '' }}" />
+              <p class="hint">Tag des Eingangs; leer = alle. Ältere E-Mails bleiben außen vor, auch wenn sie später in den Ordner kommen.</p>
+            </div>
+          </div>
+          <button type="submit">Prüfen und speichern</button>
+        </form>
+        {% if mailbox.configured %}
+          <form method="post" action="{{ url_for('main.delete_document_mailbox_action') }}" class="inline-form">
+            {{ hidden_fields() }}
+            <button type="submit" class="secondary">Zugang entfernen</button>
+            <span class="muted small">Löscht auch das Passwort. Belege und Protokoll bleiben.</span>
+          </form>
+        {% endif %}
+      </details>
+    {% elif not mailbox.configured %}
+      <section class="card"><p class="muted">Für diese Gesellschaft ist kein Belegpostfach eingerichtet. Das kann ein Administrator tun.</p></section>
+    {% endif %}
+
+    <section class="card" id="protokoll">
+      <h2>{{ "Herkunft des Belegs" if document_id else "Gelesene E-Mails" }}</h2>
+      {% if document_id %}<p><a href="{{ url_for('main.document_mailbox_page', company_id=company.id, _anchor='protokoll') }}">Alle E-Mails anzeigen</a></p>{% endif %}
+      {% if messages %}
+        <p class="muted small">Absender und Betreff stammen aus der E-Mail und lassen sich fälschen.</p>
+        <div class="table-scroll">
+          <table class="data mailbox-table" data-no-sort>
+            <thead><tr><th>Eingang</th><th>E-Mail</th><th>Anhänge</th><th>Ergebnis</th></tr></thead>
+            <tbody>
+              {% for message in messages %}
+                <tr>
+                  <td class="datetime">{{ (message.received_at or message.fetched_at) | datum_zeit }}</td>
+                  <td class="col-mail">{{ message.subject or "(ohne Betreff)" }}<br />
+                    <span class="muted small" title="Message-ID: {{ message.message_id or 'keine' }}">{{ message.sender or "Absender unbekannt" }}{% if message.sent_at %} · gesendet {{ message.sent_at | datum_zeit }}{% endif %}</span></td>
+                  <td class="col-files">
+                    {% for item in message.attachments %}
+                      {% if item.document_id in documents %}<a href="{{ url_for('main.download_document', document_id=item.document_id) }}">{{ item.file_name }}</a>{% else %}{{ item.file_name }}{% endif %}
+                      {% if item.status != "stored" %}<span class="muted small">{{ item.status_label }}{% if item.reason %}: {{ item.reason }}{% endif %}</span>{% endif %}
+                      {% if not loop.last %}<br />{% endif %}
+                    {% else %}<span class="muted">–</span>{% endfor %}
+                  </td>
+                  <td><span class="badge {{ {'stored': 'badge-success', 'rejected': 'badge-warning'}.get(message.status, '') }}">{{ message.status_label }}</span>
+                    {% if message.reason %}<br /><span class="muted small">{{ message.reason }}</span>{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {{ pagination('main.document_mailbox_page', messages_total, limit, offset, selected_company_id, extra={'document_id': document_id} if document_id else {}) }}
+      {% else %}
+        <p class="muted">{{ "Zu diesem Beleg ist keine E-Mail vermerkt." if document_id else "Noch keine E-Mails gelesen." }}</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

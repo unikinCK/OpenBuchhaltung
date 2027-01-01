@@ -20,6 +20,7 @@ from app.api import (  # noqa: F401
     controlling,
     dashboard,
     documenso_settings,
+    document_mailbox,
     document_signatures,
     documents,
     downloads,

@@ -29,6 +29,7 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         "Belege",
         (
             ("main.documents_page", "Belege"),
+            ("main.document_mailbox_page", "Belegpostfach"),
             ("main.sales_invoices_page", "Rechnungen"),
             ("main.receipt_ocr_page", "Beleg-OCR"),
             ("main.receipt_matching_page", "Belegabgleich"),

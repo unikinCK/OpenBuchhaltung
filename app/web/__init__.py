@@ -23,6 +23,7 @@ from app.web import (  # noqa: F401
     corporate_tax,
     dashboard,
     documenso_settings,
+    document_mailbox,
     document_signatures,
     documents,
     dunning,
