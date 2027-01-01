@@ -140,6 +140,13 @@ def payroll_scope(config: Mapping[str, object], *, eric_available: bool) -> dict
                 "„Lohnläufe“.",
                 "status": [],
             },
+            {
+                "id": "wage_tax_certificate",
+                "label": "Lohnsteuerbescheinigung (PDF)",
+                "detail": "Je Lohnmonat unter „Lohnläufe“, für das Jahr beim Mitarbeiter, in der "
+                "Reihenfolge des amtlichen Musters.",
+                "status": [],
+            },
         ],
         "external": [
             {
@@ -154,9 +161,10 @@ def payroll_scope(config: Mapping[str, object], *, eric_available: bool) -> dict
                 "detail": "Über das SV-Meldeportal oder ein zugelassenes Lohnprogramm.",
             },
             {
-                "id": "wage_tax_certificate",
-                "label": "Lohnsteuerbescheinigung",
-                "detail": "In Mein ELSTER, jeweils bis Ende Februar des Folgejahres.",
+                "id": "wage_tax_certificate_transmission",
+                "label": "Lohnsteuerbescheinigung übermitteln",
+                "detail": "In Mein ELSTER mit den Werten der PDF, jeweils bis Ende Februar "
+                "des Folgejahres.",
             },
         ],
         "pap_available": bool(years) or pap_command_exists,

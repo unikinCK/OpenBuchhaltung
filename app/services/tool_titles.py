@@ -350,6 +350,7 @@ TOOL_TITLES: dict[str, str] = {
     "create_payroll_benefit": "Sachbezug anlegen",
     "update_payroll_benefit": "Sachbezug ändern",
     "delete_payroll_benefit": "Sachbezug löschen",
+    "download_wage_tax_certificate": "Lohnsteuerbescheinigung herunterladen",
     "download_payslip": "Gehaltsabrechnung herunterladen",
     "update_payroll_employee": "Mitarbeiter ändern",
     "calculate_wage_tax": "Lohnsteuer berechnen",

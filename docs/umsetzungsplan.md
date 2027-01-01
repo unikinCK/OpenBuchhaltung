@@ -559,7 +559,9 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       E-Auto-Ermäßigung, Sachbezüge mit Monatswert und 50-€-Freigrenze, Buchung mit
       Umsatzsteuer, Migration 0092; UI/API/MCP; offen: Fahrtenbuch, Zuzahlungen,
       Pauschalversteuerung)*
-- [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
+- [x] **Lohnsteuerbescheinigung als PDF** *(2027-01-01: Jahr und Lohnmonat in der
+      Zeilenfolge des amtlichen Musters, ohne Übermittlung; UI/API/MCP)*
+- [ ] **Lohnsteuer – weitere Verfahren**: Übermittlung der LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
       Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)
 

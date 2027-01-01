@@ -40,7 +40,8 @@ from app.services.payroll import (
     update_payroll_run,
 )
 from app.services.payroll_pap import payroll_scope
-from app.services.payslip import PDF_MIME_TYPE, build_payslip_pdf, load_payslip
+from app.services.payroll_pdf import PDF_MIME_TYPE
+from app.services.payslip import build_payslip_pdf, load_payslip
 from app.services.wage_tax_returns import (
     WageTaxReturnError,
     compute_wage_tax_return,

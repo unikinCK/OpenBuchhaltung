@@ -181,6 +181,7 @@ CHAT_TOOL_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "create_payroll_benefit",
             "update_payroll_benefit",
             "delete_payroll_benefit",
+            "download_wage_tax_certificate",
             "download_payslip",
             "update_payroll_employee",
             "calculate_wage_tax",

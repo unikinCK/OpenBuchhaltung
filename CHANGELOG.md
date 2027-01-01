@@ -8,6 +8,15 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Lohn: Lohnsteuerbescheinigung als PDF
+- **Neu:** Zu jedem Mitarbeiter gibt es die Lohnsteuerbescheinigung als PDF, für ein Jahr aus den gebuchten Lohnläufen
+  („Lohn → Mitarbeiter“) und für einen Lohnmonat mit den Jahreswerten daneben („Lohnläufe“). Die Zeilen folgen dem
+  amtlichen Muster: Bruttoarbeitslohn samt Sachbezügen, Lohnsteuer, Solidaritätszuschlag, Kirchensteuer.
+- **Neu (API/MCP):** `GET /api/v1/payroll/employees/<id>/wage-tax-certificates/<JJJJ oder JJJJ-MM>` (mit `/content` als
+  Base64) und `download_wage_tax_certificate`.
+- Übermittelt wird nichts. Die Abgabe bis Ende Februar des Folgejahres läuft weiter über Mein ELSTER, das PDF liefert die
+  Werte dafür. Was OpenBuchhaltung nicht führt, etwa die Sozialversicherung nach Zweigen, steht als Hinweis darauf.
+
 ### Lohn: Sachbezüge und Firmenwagen
 - **Neu:** Beim Mitarbeiter lassen sich laufende Sachbezüge hinterlegen. Ein Firmenwagen wird nach der 1-%-Regelung samt
   0,03 % je Entfernungskilometer bewertet, bei Elektro- und begünstigten Hybridfahrzeugen mit einem Viertel oder der

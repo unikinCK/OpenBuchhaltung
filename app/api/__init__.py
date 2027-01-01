@@ -61,6 +61,7 @@ from app.api import (  # noqa: F401
     two_factor,
     users,
     vat_returns,
+    wage_tax_certificates,
 )
 from app.api.blueprint import api_bp
 

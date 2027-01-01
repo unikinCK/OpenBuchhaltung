@@ -8625,7 +8625,7 @@ TOOLS: list[ToolSpec] = [
             "Zeigt den Umfang der Lohnabrechnung: 'covered' nennt, was OpenBuchhaltung "
             "uebernimmt (Lohnsteuer, Lohnsteuer-Anmeldung, Sachbezuege, SV-Beitraege nach Raten) "
             "samt Stand der Einrichtung, 'external', was ausserhalb zu erledigen ist (ELStAM, "
-            "DEUEV-Meldungen, Lohnsteuerbescheinigung)."
+            "DEUEV-Meldungen, Uebermittlung der Lohnsteuerbescheinigung)."
         ),
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
         http_method="GET",
@@ -9179,6 +9179,28 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="GET",
         path="/payroll/runs/{payroll_run_id}/employees/{employee_id}/payslip/content",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="download_wage_tax_certificate",
+        description=(
+            "Lohnsteuerbescheinigung eines Mitarbeiters als PDF für ein Jahr (gebuchte "
+            "Lohnläufe) oder einen Lohnmonat mit Jahreswerten: content_base64 und download_url "
+            "(mit download_link=true nur der Link); Link unverändert weitergeben. Sie wird nicht "
+            "übermittelt, das macht der Arbeitgeber in Mein ELSTER."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "employee_id": {"type": "integer", "description": "ID des Mitarbeiters."},
+                "period": {"type": "string", "description": "Jahr JJJJ oder Lohnmonat JJJJ-MM."},
+                "download_link": {"type": "boolean"},
+            },
+            "required": ["employee_id", "period"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/payroll/employees/{employee_id}/wage-tax-certificates/{period}/content",
         arg_location="query",
     ),
     ToolSpec(

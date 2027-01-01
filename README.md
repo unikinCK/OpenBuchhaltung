@@ -132,8 +132,8 @@ Wichtig zur Einordnung:
   Sozialversicherungsbeiträge laufen über Raten und stehen auf der Gehaltsabrechnung in einer Summe,
   nicht nach Zweigen; eine Entgeltbescheinigung nach der EBV ist sie nicht. Die Lohnsteuer-Anmeldung wird
   berechnet, festgehalten und über ELSTER übermittelt; Fälle, die OpenBuchhaltung
-  nicht berechnet, nennt [der eigene Abschnitt](#lohnsteuer-anmeldung-über-elster). ELStAM-Abruf,
-  Lohnsteuerbescheinigung und DEÜV-Meldungen fehlen noch. Ein lokaler
+  nicht berechnet, nennt [der eigene Abschnitt](#lohnsteuer-anmeldung-über-elster). Die Lohnsteuerbescheinigung gibt es
+  als PDF je Jahr und Lohnmonat; ihre Übermittlung, ELStAM-Abruf und DEÜV-Meldungen fehlen noch. Ein lokaler
   `PAYROLL_PAP_COMMAND`-Runner kann den integrierten PAP ersetzen. Die Seite „Lohn“ zeigt oben,
   was OpenBuchhaltung übernimmt und was außerhalb zu erledigen ist.
 
