@@ -277,7 +277,8 @@ Anschließend `./redeploy.sh` und `verify-integrity` (prüft u. a., dass alle
 Belegdateien vorhanden sind).
 
 `backup.sh` schreibt `pg_dump` (Custom-Format), ein Archiv der Belegablage,
-Metadaten (Commit, Alembic-Revision, Image) und Prüfsummen nach `./backups/`
+mit dem Documenso-Overlay auch dessen Datenbank, dazu Metadaten (Commit,
+Alembic-Revision, Image) und Prüfsummen nach `./backups/`
 (`BACKUP_DIR`; Aufbewahrung `BACKUP_KEEP`, Default 14). Das Restore-Runbook, die
 systemd-Timer für tägliches Backup und `verify-integrity` (`deploy/systemd/`) sowie
 die Betriebsanforderungen stehen in
@@ -1389,9 +1390,10 @@ Zweifel bitte rechtlich prüfen lassen.
    `document.completed`, `document.rejected` und `document.cancelled`. Liegt Documenso woanders, gilt die öffentliche Adresse der App.
 6. `DOCUMENSO_URL=http://documenso:3000` setzen und die App neu starten.
 
-`backup.sh` sichert die Datenbank von Documenso nicht. Die unterschriebenen PDFs liegen nach dem
-Abschluss in OpenBuchhaltung; für offene Vorgänge und das Protokoll dort `documenso-db` gesondert
-sichern. Alle Mandanten einer Installation nutzen dasselbe Documenso-Team: Wer dort ein Konto hat, sieht
+`backup.sh` sichert mit diesem Overlay auch die Datenbank von Documenso (`documenso.dump`: offene Vorgänge,
+Konten, Protokoll). Nicht enthalten sind die `.env` mit den `DOCUMENSO_*`-Schlüsseln und das Zertifikat unter
+`secrets/documenso`; beides getrennt sichern, zum Zurückspielen wird es gebraucht
+([Runbook](docs/compliance/produktionsbetrieb.md), Abschnitt 6.2). Alle Mandanten einer Installation nutzen dasselbe Documenso-Team: Wer dort ein Konto hat, sieht
 alle versandten Dokumente.
 
 API: `GET`/`POST /api/v1/document-signatures` (`document_id`, `recipients` mit `name` und `email`, optional
