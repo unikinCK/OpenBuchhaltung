@@ -2210,17 +2210,20 @@ Rechnungen von vor dem Wechsel zur Istversteuerung bleiben nach dem Buchungsdatu
 wird ein zusammenhängender Zeitraum; ein erneuter Wechsel danach geht nicht. Im DATEV-Mandat ist die
 Istversteuerung gesondert einzustellen, der Export kennzeichnet sie nicht.
 
-**Offene Buchungen ergänzen.** Vor der Festschreibung lassen sich Leistungsdatum,
-Geschäftspartner (auf Sammelkonten mit passender Rolle) sowie Kostenstelle und
-Profitcenter je Zeile nachtragen: auf der Detailseite der Buchung (Beleg-Nr. im
+**Offene Buchungen ergänzen.** Vor der Festschreibung lassen sich der Buchungstext
+berichtigen und Leistungsdatum, Geschäftspartner (auf Sammelkonten mit passender Rolle)
+sowie Kostenstelle und Profitcenter je Zeile nachtragen: auf der Detailseite der Buchung (Beleg-Nr. im
 Journal anklicken) oder per **Partner zuordnen** in der Journal-Liste; API `PATCH
-/api/v1/journal-entries/<id>` mit `service_date` (null entfernt es),
+/api/v1/journal-entries/<id>` mit `description` (einzeilig, höchstens 500 Zeichen),
+`service_date` (null entfernt es),
 `partner_id`/`partner_number` für die ganze Buchung (alle Zeilen außer Steuerzeilen,
 null entfernt den Partner) und/oder `lines: [{"line_number": 1, "partner_id": …,
 "cost_center_id": …, "profit_center_id": …}]` (fehlende Felder bleiben unverändert,
 null entfernt den Wert; Einheiten müssen wie beim Buchen aktiv und am Buchungsdatum
 gültig sein), MCP `amend_journal_entry`. Beträge, Konten und Datum bleiben
 unverändert; jede Änderung steht mit altem und neuem Wert im Audit-Log (`amended`).
+Gesperrt ist der Buchungstext bei Ausgangsrechnungen und im Kassenbuch (dort steht er am
+Eintrag) sowie bei importierten E-Rechnungen, weil der Import daran Dubletten erkennt.
 Festgeschriebene und stornierte Buchungen (das festgeschriebene Storno spiegelt den
 alten Stand), gesperrte Perioden und abgeschlossene Geschäftsjahre lehnt die Funktion
 ab – dort bleibt Storno und Neubuchung. Neue Festschreibungen versiegeln das

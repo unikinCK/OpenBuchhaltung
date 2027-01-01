@@ -560,8 +560,8 @@ def _amend_lines(session, company_id: int, raw_lines) -> tuple[dict, dict, list]
 
 @api_bp.patch("/journal-entries/<int:journal_entry_id>")
 def amend_journal_entry_via_api(journal_entry_id: int):
-    """Offene Buchung ergänzen: Leistungsdatum, Geschäftspartner (Buchung/Zeile) sowie
-    Kostenstelle und Profitcenter je Zeile."""
+    """Offene Buchung ergänzen: Buchungstext, Leistungsdatum, Geschäftspartner (Buchung/Zeile)
+    sowie Kostenstelle und Profitcenter je Zeile."""
     if not api_can_write():
         return forbidden()
 
@@ -587,6 +587,19 @@ def amend_journal_entry_via_api(journal_entry_id: int):
                     }
                 ],
             )
+    if "description" in payload:
+        raw_description = payload.get("description")
+        if not isinstance(raw_description, str) or not raw_description.strip():
+            return validation_error(
+                "Validation failed.",
+                details=[
+                    {
+                        "field": "description",
+                        "message": "description must be a non-empty string.",
+                    }
+                ],
+            )
+        options["description"] = raw_description
 
     session_factory = get_session_factory()
     with session_factory() as session:

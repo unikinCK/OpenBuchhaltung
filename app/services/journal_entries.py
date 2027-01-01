@@ -1338,6 +1338,37 @@ def finalize_journal_entries_until(
 KEEP_SERVICE_DATE = object()
 # Platzhalter für „Partner der Buchung nicht ändern“ (None entfernt ihn).
 KEEP_PARTNER = object()
+# Platzhalter für „Buchungstext nicht ändern“.
+KEEP_DESCRIPTION = object()
+MAX_DESCRIPTION_LENGTH = 500
+# Text importierter E-Rechnungen; daran erkennt ``einvoice_import.find_booked_einvoice`` Dubletten.
+_EINVOICE_TEXT = re.compile(r"e-rechnung .*\(", re.IGNORECASE)
+
+
+def single_line_text(value: str | None) -> str:
+    """Buchungstext einzeilig: Umbrüche und Mehrfach-Leerzeichen werden zu einem Leerzeichen."""
+    return " ".join((value or "").split())
+
+
+def description_lock_reason(session: Session, entry: JournalEntry) -> str | None:
+    """Warum sich der Text dieser Buchung nicht ändern lässt; None, wenn er änderbar ist.
+
+    Gesperrt ist er, wo ihn ein anderer Datensatz vorgibt oder eine Prüfung darauf aufbaut.
+    """
+    invoice_number = _sales_invoice_number(session, entry.id)
+    if invoice_number is not None:
+        return f"Der Buchungstext gehört zur Ausgangsrechnung {invoice_number}."
+    cash_entry_number = session.execute(
+        select(CashEntry.entry_number).where(CashEntry.journal_entry_id == entry.id)
+    ).scalar()
+    if cash_entry_number is not None:
+        return f"Der Buchungstext gehört zu Eintrag Nr. {cash_entry_number} im Kassenbuch."
+    if _EINVOICE_TEXT.match(entry.description or ""):
+        return (
+            "Am Buchungstext einer E-Rechnung erkennt der Import, dass die Rechnung schon "
+            "gebucht ist."
+        )
+    return None
 
 
 def amend_journal_entry(
@@ -1351,8 +1382,10 @@ def amend_journal_entry(
     partner_id: int | None | object = KEEP_PARTNER,
     line_cost_centers: dict[int, int | None] | None = None,
     line_profit_centers: dict[int, int | None] | None = None,
+    description: str | object = KEEP_DESCRIPTION,
 ) -> JournalEntry:
-    """Ergänzt eine offene Buchung um Leistungsdatum, Geschäftspartner und Kontierung.
+    """Ergänzt eine offene Buchung um Leistungsdatum, Geschäftspartner und Kontierung und
+    berichtigt ihren Buchungstext.
 
     Vor der Festschreibung dürfen Buchungen berichtigt werden (GoBD, Katalog
     BOOK-001); jede Änderung steht mit altem und neuem Wert im Audit-Log.
@@ -1361,7 +1394,9 @@ def amend_journal_entry(
     Partner); ``partner_id`` setzt den Partner der Buchung auf alle übrigen Zeilen
     außer Steuerzeilen (None entfernt ihn dort). ``line_cost_centers`` und
     ``line_profit_centers`` (Zeilennummer → Einheit-ID, None entfernt sie) prüfen die
-    Einheit wie beim Buchen (aktiv, gültig am Buchungsdatum). Festgeschriebene, stornierte und
+    Einheit wie beim Buchen (aktiv, gültig am Buchungsdatum). ``description`` ersetzt den
+    Buchungstext, außer ``description_lock_reason`` nennt einen Grund dagegen; die Zeilentexte
+    bleiben. Festgeschriebene, stornierte und
     Vortragsbuchungen, gesperrte Perioden und abgeschlossene Geschäftsjahre lehnt
     die Funktion ab – das festgeschriebene Storno spiegelt den alten Stand, ein
     Nachtrag am Original verschöbe Partnersaldo und Meldezeitraum.
@@ -1402,6 +1437,24 @@ def amend_journal_entry(
             "Das Geschäftsjahr ist abgeschlossen. Ergänzung nicht möglich."
         )
     _ensure_period_is_open(session=session, period_id=entry.period_id)
+
+    new_description = None
+    if description is not KEEP_DESCRIPTION:
+        new_description = single_line_text(description)
+        if not new_description:
+            raise JournalEntryCreationError("Der Buchungstext darf nicht leer sein.")
+        if new_description == single_line_text(entry.description):
+            new_description = None
+        elif len(new_description) > MAX_DESCRIPTION_LENGTH:
+            raise JournalEntryCreationError(
+                f"Der Buchungstext darf höchstens {MAX_DESCRIPTION_LENGTH} Zeichen lang sein."
+            )
+        else:
+            lock_reason = description_lock_reason(session, entry)
+            if lock_reason is not None:
+                raise JournalEntryCreationError(
+                    f"Buchung {entry.posting_number}: {lock_reason} Er lässt sich nicht ändern."
+                )
 
     changes: dict[str, object] = {}
     if service_date is not KEEP_SERVICE_DATE and service_date != entry.service_date:
@@ -1504,6 +1557,10 @@ def amend_journal_entry(
             setattr(line, field, unit_id)
         if unit_changes:
             changes[f"{unit_type}s"] = unit_changes
+
+    if new_description is not None:
+        changes["description"] = {"old": entry.description, "new": new_description}
+        entry.description = new_description
 
     if not changes:
         return entry

@@ -2828,8 +2828,10 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="amend_journal_entry",
         description=(
-            "Ergänzt eine offene (nicht festgeschriebene) Buchung: Leistungsdatum setzen "
-            "oder entfernen und Geschäftspartner zuordnen – für die ganze Buchung per "
+            "Ergänzt eine offene (nicht festgeschriebene) Buchung: Buchungstext berichtigen "
+            "('description'; gesperrt bei Ausgangsrechnungen, Kassenbuch und importierten "
+            "E-Rechnungen), Leistungsdatum setzen oder entfernen und Geschäftspartner "
+            "zuordnen – für die ganze Buchung per "
             "'partner_id'/'partner_number' (alle Zeilen außer Steuerzeilen, null entfernt "
             "ihn) oder je Zeile über 'lines'. Über 'lines' auch Kostenstelle und "
             "Profitcenter je Zeile setzen oder entfernen (cost_center_id/profit_center_id, "
@@ -2843,6 +2845,13 @@ TOOLS: list[ToolSpec] = [
             "type": "object",
             "properties": {
                 "journal_entry_id": {"type": "integer", "description": "ID der Buchung."},
+                "description": {
+                    "type": "string",
+                    "description": (
+                        "Neuer Buchungstext (einzeilig, höchstens 500 Zeichen), ersetzt den "
+                        "bisherigen ganz; weglassen lässt ihn unverändert."
+                    ),
+                },
                 "service_date": {
                     "type": ["string", "null"],
                     "description": (

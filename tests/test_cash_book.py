@@ -819,6 +819,14 @@ def test_open_booking_can_be_amended_without_touching_the_cash_book(session, see
     )
     assert session.get(JournalEntry, entry.journal_entry_id).service_date == YESTERDAY
     assert verify_cash_book_integrity(session=session, cash_book_id=book.id).valid
+    with pytest.raises(JournalEntryCreationError, match="Eintrag Nr. .* im Kassenbuch"):
+        amend_journal_entry(
+            session=session,
+            company_id=seed.company_id,
+            journal_entry_id=entry.journal_entry_id,
+            description="Anderer Text",
+            changed_by="pytest",
+        )
 
 
 def test_finalized_booking_can_still_be_reversed_through_the_cash_book(session, seed) -> None:

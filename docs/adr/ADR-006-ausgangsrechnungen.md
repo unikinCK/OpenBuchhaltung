@@ -100,7 +100,7 @@ Fußtext).
 
 ## Alternativen
 - **Festschreiben beim Ausstellen:** Die Buchung bliebe sofort unveränderlich, die Kontierung ließe sich aber
-  nicht mehr ergänzen. Stattdessen sperrt `amend_journal_entry` nur Leistungsdatum und Partner.
+  nicht mehr ergänzen. Stattdessen sperrt `amend_journal_entry` nur Buchungstext, Leistungsdatum und Partner.
 - **Nummer im Entwurf vergeben:** ergäbe Lücken, sobald ein Entwurf gelöscht wird.
 - **Negative Beträge im XML mit Typ 380:** Empfängersysteme erkennen eine Gutschrift am Typ; BR-27 verbietet
   negative Einzelpreise, deshalb sind auch Nachlässe negative Mengen.

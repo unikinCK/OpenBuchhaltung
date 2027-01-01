@@ -778,6 +778,15 @@ def test_invoice_booking_cannot_be_reversed_or_amended_directly(
             service_date=date(2026, 2, 1),
         )
     session.rollback()
+    with pytest.raises(JournalEntryCreationError, match="gehört zur Ausgangsrechnung"):
+        amend_journal_entry(
+            session=session,
+            company_id=books.company.id,
+            journal_entry_id=issued.journal_entry_id,
+            changed_by="pytest",
+            description="Anderer Text",
+        )
+    session.rollback()
 
 
 # ---------------------------------------------------------------------------
