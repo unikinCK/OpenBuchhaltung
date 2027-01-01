@@ -34,6 +34,8 @@ from app.services.payroll import (
     update_payroll_employee,
     update_payroll_run,
 )
+from app.services.payroll_benefit_values import BENEFIT_KINDS, benefit_value
+from app.services.payroll_benefits import list_payroll_benefits
 from app.services.payroll_pap import (
     CHURCH_DENOMINATIONS,
     FEDERAL_STATES,
@@ -502,10 +504,16 @@ def payroll_employee_page(employee_id: int):
             .scalars()
             .all()
         )
+        benefits = [
+            (item, benefit_value(item))
+            for item in list_payroll_benefits(session=session, employee_id=employee.id)
+        ]
         session.expunge_all()
     return render_template(
         "lohn_mitarbeiter.html",
         employee=employee,
+        benefits=benefits,
+        benefit_kinds=BENEFIT_KINDS,
         accounts=accounts,
         cost_centers=[u for u in controlling_units if u.unit_type == "cost_center"],
         profit_centers=[u for u in controlling_units if u.unit_type == "profit_center"],

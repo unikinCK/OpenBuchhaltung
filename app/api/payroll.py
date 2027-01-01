@@ -195,6 +195,7 @@ def _run_dict(run: PayrollRun) -> dict[str, object]:
                 "employee_number": line.employee.employee_number,
                 "employee_name": f"{line.employee.first_name} {line.employee.last_name}",
                 "gross_pay": str(line.gross_pay),
+                "benefits_in_kind": str(line.benefits_in_kind),
                 "wage_tax": str(line.wage_tax),
                 "church_tax": str(line.church_tax),
                 "solidarity_surcharge": str(line.solidarity_surcharge),

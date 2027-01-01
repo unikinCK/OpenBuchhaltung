@@ -127,7 +127,8 @@ Wichtig zur Einordnung:
 - Lohnbuchhaltung: Die Lohnsteuer für laufenden Monatslohn rechnet OpenBuchhaltung
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026; Lohnmonate 2027
   übergangsweise nach dem PAP 2026 laut BMF-Schreiben vom 04.12.2026, mit Hinweis); sonstige
-  Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.
+  Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet. Laufende Sachbezüge stehen beim
+  Mitarbeiter: Firmenwagen nach der 1-%-Regelung (ohne Fahrtenbuch und Zuzahlungen) und feste Monatswerte.
   Sozialversicherungsbeiträge laufen über Raten und stehen auf der Gehaltsabrechnung in einer Summe,
   nicht nach Zweigen; eine Entgeltbescheinigung nach der EBV ist sie nicht. Die Lohnsteuer-Anmeldung wird
   berechnet, festgehalten und über ELSTER übermittelt; Fälle, die OpenBuchhaltung

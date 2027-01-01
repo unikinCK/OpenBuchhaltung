@@ -4,6 +4,9 @@ Lohnsteuer, Solidaritätszuschlag und Kirchensteuer rechnet der Lohnlauf je Mita
 entweder nach dem amtlichen PAP des BMF (``tax_calculation = "pap"``) oder nach
 hinterlegten Raten (``"manual"``). Sozialversicherungsbeiträge laufen über Raten;
 ELStAM-Abruf und DEÜV-Meldungen sind nicht enthalten.
+
+Laufende Sachbezüge (``payroll_benefit_values``) erhöhen den Bruttolohn und damit Steuer und
+Beiträge, werden aber nicht ausgezahlt.
 """
 
 from __future__ import annotations
@@ -26,6 +29,12 @@ from app.services.journal_entries import (
     create_journal_entry,
     parse_decimal,
 )
+from app.services.payroll_benefit_values import (
+    BenefitValueError,
+    active_benefits,
+    month_benefits,
+    taxable_total,
+)
 from app.services.payroll_pap import (
     CHURCH_DENOMINATIONS,
     FEDERAL_STATES,
@@ -34,7 +43,14 @@ from app.services.payroll_pap import (
     calculate_pap_wage_tax,
     pap_transition_notices,
 )
-from domain.models import Account, Company, PayrollEmployee, PayrollRun, PayrollRunLine
+from domain.models import (
+    Account,
+    Company,
+    PayrollEmployee,
+    PayrollRun,
+    PayrollRunLine,
+    TaxCode,
+)
 
 
 class PayrollError(ValueError):
@@ -558,6 +574,7 @@ def create_payroll_run(*, session: Session, payload: PayrollRunInput) -> Payroll
         company_id=company.id,
         payment_date=payload.payment_date,
         employee_ids=payload.employee_ids,
+        period_label=period_label,
     )
     if not employees:
         raise PayrollError("Keine aktiven Mitarbeiter mit Gehalt für den Lohnlauf gefunden.")
@@ -597,6 +614,7 @@ def create_payroll_run(*, session: Session, payload: PayrollRunInput) -> Payroll
                 payroll_run_id=run.id,
                 employee_id=employee.id,
                 gross_pay=line_values["gross_pay"],
+                benefits_in_kind=line_values["benefits_in_kind"],
                 wage_tax=line_values["wage_tax"],
                 church_tax=line_values["church_tax"],
                 solidarity_surcharge=line_values["solidarity_surcharge"],
@@ -661,7 +679,7 @@ def post_payroll_run(
     if not run.lines:
         raise PayrollError("Lohnlauf hat keine Zeilen.")
 
-    journal_lines = _journal_lines_for_run(run)
+    journal_lines = _journal_lines_for_run(session, run)
     if len(journal_lines) < 2:
         raise PayrollError("Lohnlauf erzeugt keine buchbare Journalbuchung.")
     # Der Lohnaufwand gehört periodengerecht in den Lohnmonat (Monatsende),
@@ -746,7 +764,11 @@ def update_payroll_run(
             {
                 employee.id
                 for employee in _payroll_employees_for_run(
-                    session=session, company_id=run.company_id, payment_date=day, employee_ids=None
+                    session=session,
+                    company_id=run.company_id,
+                    payment_date=day,
+                    employee_ids=None,
+                    period_label=run.period_label,
                 )
             }
             for day in (before, payment_date)
@@ -834,7 +856,16 @@ def calculate_payroll_line(
     period_label: str | None = None,
     config: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    gross = _money(employee.gross_monthly_salary)
+    try:
+        benefits = (
+            month_benefits(employee.benefits, _normalize_period(period_label))
+            if period_label is not None
+            else []
+        )
+    except BenefitValueError as exc:
+        raise PayrollError(str(exc)) from exc
+    benefits_in_kind = _money(taxable_total(benefits))
+    gross = _money(employee.gross_monthly_salary + benefits_in_kind)
     pap_result = None
     mode = "manual_rates"
     try:
@@ -880,13 +911,22 @@ def calculate_payroll_line(
         }
     employee_sv = _money(gross * Decimal(employee.employee_social_security_rate))
     employer_sv = _money(gross * Decimal(employee.employer_social_security_rate))
-    net = _money(gross - wage_tax - church_tax - solidarity - employee_sv)
+    net = _money(
+        gross - wage_tax - church_tax - solidarity - employee_sv - benefits_in_kind
+    )
     if net < Decimal("0.00"):
+        if benefits_in_kind:
+            # § 38 Abs. 4 EStG: Der Arbeitnehmer muss den Fehlbetrag zur Verfügung stellen.
+            raise PayrollError(
+                f"Das Gehalt von Mitarbeiter {employee.employee_number} reicht nicht für die "
+                "Abzüge auf Gehalt und Sachbezüge."
+            )
         raise PayrollError(
             f"Abzüge für Mitarbeiter {employee.employee_number} übersteigen den Bruttolohn."
         )
     return {
         "gross_pay": gross,
+        "benefits_in_kind": benefits_in_kind,
         "wage_tax": wage_tax,
         "church_tax": church_tax,
         "solidarity_surcharge": solidarity,
@@ -897,6 +937,7 @@ def calculate_payroll_line(
         "church_denomination": employee.church_denomination,
         "calculation": {
             "tax": tax_calculation,
+            "benefits": benefits,
             "employee_social_security_rate": str(employee.employee_social_security_rate),
             "employer_social_security_rate": str(employee.employer_social_security_rate),
             # Lohnsteuermerkmale zum Zeitpunkt des Lohnlaufs: Die Gehaltsabrechnung soll sich
@@ -927,6 +968,7 @@ def _payroll_employees_for_run(
     company_id: int,
     payment_date: date,
     employee_ids: list[int] | None,
+    period_label: str,
 ) -> list[PayrollEmployee]:
     stmt = (
         select(PayrollEmployee)
@@ -934,9 +976,8 @@ def _payroll_employees_for_run(
             PayrollEmployee.company_id == company_id,
             PayrollEmployee.status == "active",
             PayrollEmployee.employment_start <= payment_date,
-            # Ohne Gehalt (z. B. Gesellschafter-Geschäftsführer) gibt es nichts abzurechnen.
-            PayrollEmployee.gross_monthly_salary > 0,
         )
+        .options(selectinload(PayrollEmployee.benefits))
         .order_by(PayrollEmployee.last_name, PayrollEmployee.first_name)
     )
     if employee_ids:
@@ -945,13 +986,20 @@ def _payroll_employees_for_run(
     return [
         employee
         for employee in employees
-        if employee.employment_end is None or employee.employment_end >= payment_date
+        if (employee.employment_end is None or employee.employment_end >= payment_date)
+        # Ohne Gehalt und Sachbezug (z. B. Gesellschafter-Geschäftsführer) gibt es nichts
+        # abzurechnen.
+        and (
+            employee.gross_monthly_salary > 0
+            or active_benefits(employee.benefits, period_label)
+        )
     ]
 
 
-def _journal_lines_for_run(run: PayrollRun) -> list[JournalLineInput]:
+def _journal_lines_for_run(session: Session, run: PayrollRun) -> list[JournalLineInput]:
     debit_totals: dict[tuple[int, int | None, int | None], Decimal] = {}
     credit_totals: dict[int, Decimal] = {}
+    benefit_lines: list[JournalLineInput] = []
     for line in run.lines:
         employee = line.employee
         dimension_key = (
@@ -962,8 +1010,18 @@ def _journal_lines_for_run(run: PayrollRun) -> list[JournalLineInput]:
             debit_totals,
             employee.wage_expense_account_id,
             *dimension_key,
-            line.gross_pay,
+            line.gross_pay - line.benefits_in_kind,
         )
+        for benefit in (line.calculation or {}).get("benefits") or []:
+            if benefit["tax_free"]:
+                continue
+            _add_dimensioned(
+                debit_totals,
+                benefit["expense_account_id"],
+                *dimension_key,
+                Decimal(benefit["value"]),
+            )
+            benefit_lines.extend(_benefit_offset_lines(session, run, benefit))
         _add_dimensioned(
             debit_totals,
             employee.employer_social_security_expense_account_id,
@@ -1004,7 +1062,47 @@ def _journal_lines_for_run(run: PayrollRun) -> list[JournalLineInput]:
         for account_id, amount in sorted(credit_totals.items())
         if amount > Decimal("0.00")
     )
+    journal_lines.extend(benefit_lines)
     return journal_lines
+
+
+def _benefit_offset_lines(
+    session: Session, run: PayrollRun, benefit: Mapping[str, object]
+) -> list[JournalLineInput]:
+    """Habenseite eines Sachbezugs: verrechneter Erlös, mit Steuercode samt Umsatzsteuer.
+
+    Die Bemessungsgrundlage der Umsatzsteuer kann höher sein als der Lohnwert (Elektrofahrzeuge:
+    voller Listenpreis). Das Gegenkonto ohne Umsatzsteuer gleicht die Differenz aus, dann auch
+    im Soll. Die Steuerzeile ergänzt ``create_journal_entry``.
+    """
+    description = f"Sachbezug {benefit['description']} {run.period_label}"[:255]
+    remainder = Decimal(str(benefit["value"]))
+    lines = []
+    if benefit.get("tax_code_id"):
+        tax_code = session.get(TaxCode, benefit["tax_code_id"])
+        if tax_code is None:
+            raise PayrollError("Der Steuercode des Sachbezugs existiert nicht mehr.")
+        rate = Decimal(tax_code.rate) / 100
+        net = _money(Decimal(str(benefit["vat_gross"])) / (1 + rate))
+        remainder -= net + _money(net * rate)
+        lines.append(
+            JournalLineInput(
+                account_id=benefit["taxed_offset_account_id"],  # type: ignore[arg-type]
+                credit_amount=net,
+                description=description,
+                tax_code_id=tax_code.id,
+            )
+        )
+    if remainder:
+        side = "credit_amount" if remainder > 0 else "debit_amount"
+        lines.append(
+            JournalLineInput(
+                account_id=benefit["offset_account_id"],  # type: ignore[arg-type]
+                description=description,
+                **{side: abs(remainder)},
+            )
+        )
+    return lines
 
 
 def _account_id(

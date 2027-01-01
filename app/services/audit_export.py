@@ -50,6 +50,7 @@ from domain.models import (
     JournalEntryLine,
     OpenItem,
     OpenItemSettlement,
+    PayrollBenefit,
     PayrollEmployee,
     PayrollRun,
     PayrollRunLine,
@@ -136,6 +137,7 @@ EXPORT_TABLE_MODELS = {
     "depreciation_entries": DepreciationEntry,
     "depreciation_reversals": DepreciationReversal,
     "payroll_employees": PayrollEmployee,
+    "payroll_benefits": PayrollBenefit,
     "payroll_runs": PayrollRun,
     "payroll_run_lines": PayrollRunLine,
     "vat_returns": VatReturn,
@@ -217,6 +219,7 @@ TABLE_DESCRIPTIONS = {
         "Buchungen; ohne Buchungen, wenn beim Abgang kein Restbuchwert bestand."
     ),
     "payroll_employees": "Prüfungsrelevante Beschäftigten- und Abrechnungsstammdaten.",
+    "payroll_benefits": "Laufende Sachbezüge der Beschäftigten, z. B. Firmenwagen.",
     "payroll_runs": "Lohnabrechnungsläufe und Summen.",
     "payroll_run_lines": "Beschäftigtenbezogene Ergebnisse der Lohnabrechnungsläufe.",
     "vat_returns": "Festgehaltene Umsatzsteuer-Voranmeldungen und Jahreserklärungen.",
@@ -679,6 +682,15 @@ def build_audit_export_package(
                 PayrollEmployee,
                 PayrollEmployee.company_id == company.id,
                 order_by=(PayrollEmployee.last_name, PayrollEmployee.first_name),
+            )
+        ],
+        "payroll_benefits": [
+            _model_dict(row)
+            for row in _rows(
+                session,
+                PayrollBenefit,
+                PayrollBenefit.company_id == company.id,
+                order_by=(PayrollBenefit.employee_id, PayrollBenefit.id),
             )
         ],
         "payroll_runs": [_model_dict(row) for row in payroll_runs],

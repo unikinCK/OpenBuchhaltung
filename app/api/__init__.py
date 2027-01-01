@@ -45,6 +45,7 @@ from app.api import (  # noqa: F401
     payment_advices,
     payment_runs,
     payroll,
+    payroll_benefits,
     periods,
     planning,
     push,
