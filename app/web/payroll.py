@@ -3,8 +3,18 @@
 from __future__ import annotations
 
 from datetime import date
+from io import BytesIO
 
-from flask import current_app, flash, redirect, render_template, request, url_for
+from flask import (
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
 from sqlalchemy.exc import IntegrityError
 
 from app.services.elster import elster_readiness
@@ -27,6 +37,7 @@ from app.services.payroll_pap import (
     FEDERAL_STATES,
     payroll_scope,
 )
+from app.services.payslip import PDF_MIME_TYPE, build_payslip_pdf, load_payslip
 from app.services.scoping import scoped_select
 from app.services.wage_tax_returns import (
     WageTaxReturnError,
@@ -378,6 +389,28 @@ def post_payroll_run_action(payroll_run_id: int):
         "success",
     )
     return redirect(url_for("main.payroll_page", company_id=company_id))
+
+
+@main_bp.get("/lohn/laeufe/<int:payroll_run_id>/mitarbeiter/<int:employee_id>/abrechnung")
+def download_payslip(payroll_run_id: int, employee_id: int):
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        run = session.get(PayrollRun, payroll_run_id)
+        if run is None:
+            abort(404)
+        require_company_access(session, run.company_id)
+        try:
+            payslip = load_payslip(
+                session=session, run=run, employee_id=employee_id, config=current_app.config
+            )
+        except PayrollError:
+            abort(404)
+        return send_file(
+            BytesIO(build_payslip_pdf(payslip)),
+            mimetype=PDF_MIME_TYPE,
+            as_attachment=True,
+            download_name=payslip.file_name,
+        )
 
 
 @main_bp.get("/lohn/mitarbeiter/<int:employee_id>")
