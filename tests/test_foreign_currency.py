@@ -2843,7 +2843,11 @@ def test_api_covers_rates_items_journal_and_valuation(tmp_path: Path) -> None:
     settled = client.post(
         f"/api/v1/open-items/{payload['id']}/settle",
         headers=WRITER,
-        json={"foreign_amount": "540.00", "exchange_rate": "1.08"},
+        json={
+            "foreign_amount": "540.00",
+            "exchange_rate": "1.08",
+            "settlement_date": "2026-12-15",
+        },
     )
     assert settled.status_code == 200, settled.get_json()
     assert settled.get_json()["foreign_open_amount"] == "540.00"

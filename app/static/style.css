@@ -2007,6 +2007,35 @@ tr.consolidation-difference td { background: var(--warning-bg); }
   color: #fff;
 }
 
+/* Schnellauswahl des Auswertungszeitraums: Absendeknöpfe im Aussehen des Umschalters */
+.period-presets {
+  flex-wrap: wrap;
+}
+
+.period-presets button {
+  margin: 0;
+  padding: 0.25rem 0.8rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--primary-dark);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.period-presets button + button {
+  border-left: 1px solid var(--border-strong);
+}
+
+.period-presets button:hover {
+  background: var(--primary-soft);
+}
+
+.period-presets button.active {
+  background: var(--primary);
+  color: #fff;
+}
+
 /* T-Konto: Kopfstrich über beide Seiten, Mittelstrich zwischen Aktiva und Passiva */
 .t-account {
   display: grid;

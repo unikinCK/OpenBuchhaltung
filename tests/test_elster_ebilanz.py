@@ -563,7 +563,8 @@ def test_page_tests_first_and_files_once(app, db, tmp_path: Path) -> None:
     assert _state(db, sheet) == expected
     with pytest.raises(IncomeTaxConflict, match="schon übermittelt"):
         _save(books, sheet.calculation["inputs"])
-    form = _text(client.get(f"/e-bilanz?company_id={sheet.company_id}"))
+    scope = {"company_id": sheet.company_id, "fiscal_year_id": sheet.fiscal_year_id}
+    form = _text(client.get("/e-bilanz", query_string=scope))
     assert "Protokoll ansehen" in form and "Festhalten</button>" not in form
 
 

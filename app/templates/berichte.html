@@ -113,6 +113,13 @@
           inkl. Abschlussbuchungen
         </label>
         <button type="submit">Anzeigen</button>
+        {# Nach „Anzeigen“, damit die Eingabetaste in den Datumsfeldern weiter dieses auslöst. #}
+        <div class="segmented period-presets" role="group" aria-label="Schnellauswahl Zeitraum">
+          {% for item in report_periods %}
+            {% set is_active = item.date_from == date_from and item.date_to == date_to %}
+            <button type="submit" name="zeitraum" value="{{ item.key }}" title="{{ item.description }}: {{ item.date_from.strftime('%d.%m.%Y') }} bis {{ item.date_to.strftime('%d.%m.%Y') }}" {% if is_active %}class="active" aria-pressed="true"{% else %}aria-pressed="false"{% endif %}>{{ item.label }}</button>
+          {% endfor %}
+        </div>
       </form>
       <p class="muted">
         Ohne Häkchen zeigen SuSa, GuV und Bilanz den Stand vor den Abschlussbuchungen

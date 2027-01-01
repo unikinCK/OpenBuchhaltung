@@ -15,6 +15,7 @@ from app.services.datev_export import (
     datev_fiscal_years,
     resolve_datev_export_period,
 )
+from app.services.report_periods import ReportPeriod, report_periods
 from app.services.report_structure import (
     COMMERCIAL,
     TAX,
@@ -32,6 +33,7 @@ from app.web.helpers import (
     require_company_access,
     search_args,
 )
+from domain.models import Company
 
 
 def _include_closing_entries() -> bool:
@@ -113,7 +115,18 @@ def reports_page():
         basis_error = None
         datev_chart = None
         datev_years: list[DatevFiscalYear] = []
+        periods: list[ReportPeriod] = []
         if selected_company_id:
+            periods = report_periods(
+                session=session,
+                company=session.get(Company, selected_company_id),
+                today=date.today(),
+            )
+            # Schnellauswahl geht vor: Die Datumsfelder desselben Formulars kommen immer mit.
+            wanted = request.args.get("zeitraum")
+            for item in periods:
+                if item.key == wanted:
+                    date_from, date_to = item.date_from, item.date_to
             trial_balance = trial_balance_for_company(
                 session=session,
                 company_id=selected_company_id,
@@ -156,6 +169,7 @@ def reports_page():
         is_tax=basis == TAX,
         report_tabs=REPORT_TABS,
         active_tab=_active_tab(),
+        report_periods=periods,
         date_from=date_from,
         date_to=date_to,
         include_closing_entries=include_closing_entries,

@@ -299,7 +299,8 @@ def test_reports_page_tabs_and_basis_switch(app) -> None:
     assert "Bilanzgleichheit: <span class=\"badge badge-success\">Ja</span>" in page
     assert "Steuerlicher Ausgleichsposten" not in page
 
-    page = _page(anna.get("/berichte", query_string={**scope, "tab": "guv", "basis": "tax"}))
+    tax_args = {"tab": "guv", "basis": "tax", "date_to": YEAR_END.isoformat()}
+    page = _page(anna.get("/berichte", query_string={**scope, **tax_args}))
     assert 'data-tab-panel="guv" >' in page and 'data-tab-panel="bilanz" hidden>' in page
     assert "Steuerlicher Ausgleichsposten" in page and "Abweichung zur Handelsbilanz" in page
     assert 'name="basis" value="tax"' in page and 'name="tab" value="guv"' in page
