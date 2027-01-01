@@ -22,6 +22,7 @@ from app.services.documents import documents_by_journal_entry
 from app.services.journal_entries import (
     CARRYFORWARD_SOURCES,
     KEEP_PARTNER,
+    MAX_DESCRIPTION_LENGTH,
     SOURCE_CASH_BOOK,
     SOURCE_VAT_FX_DIFFERENCE,
     JournalEntryCreationError,
@@ -30,10 +31,12 @@ from app.services.journal_entries import (
     amend_journal_entry,
     apply_entry_partner,
     create_journal_entry,
+    description_lock_reason,
     finalize_journal_entries_until,
     finalize_journal_entry,
     parse_decimal,
     reverse_journal_entry,
+    single_line_text,
     tax_account_ids,
 )
 from app.services.journal_templates import (
@@ -800,8 +803,12 @@ def _render_entry_detail(journal_entry_id: int):
                 .order_by(AuditLog.changed_at, AuditLog.id)
             ).scalars()
         ]
+        amendable = _is_amendable(entry, reversed_by)
         context = {
             "entry": entry,
+            "description_text": single_line_text(entry.description),
+            "description_lock": description_lock_reason(session, entry) if amendable else None,
+            "max_description_length": MAX_DESCRIPTION_LENGTH,
             "overview": overview,
             "lines": lines,
             "documents": documents_by_journal_entry(session, [entry.id]).get(entry.id, []),
@@ -809,7 +816,7 @@ def _render_entry_detail(journal_entry_id: int):
             "reversal_of_number": posting_number_by_id.get(entry.reversal_of_id),
             "fiscal_year": fiscal_year,
             "period_number": entry.period.period_number if entry.period else None,
-            "amendable": _is_amendable(entry, reversed_by),
+            "amendable": amendable,
             "is_system_entry": entry.source in CARRYFORWARD_SOURCES,
             "can_reverse": (
                 not entry.reversal_of_id
@@ -857,6 +864,8 @@ def amend_journal_entry_action(journal_entry_id: int):
         except ValueError:
             flash("Ungültiges Leistungsdatum.", "error")
             return redirect(_safe_next(detail_url))
+    if "description" in request.form:
+        options["description"] = request.form.get("description", "")
     # Partner der Buchung (Schnellzuordnung im Journal): alle Zeilen außer Steuerzeilen.
     entry_partner = KEEP_PARTNER
     if "partner_id" in request.form:
@@ -883,6 +892,7 @@ def amend_journal_entry_action(journal_entry_id: int):
 
         def snapshot(current: JournalEntry) -> tuple:
             return (
+                current.description,
                 current.service_date,
                 {
                     line.line_number: (line.partner_id, line.cost_center_id, line.profit_center_id)
@@ -909,7 +919,7 @@ def amend_journal_entry_action(journal_entry_id: int):
         changed = before != snapshot(entry)
 
     if changed:
-        flash(f"Buchung {posting_number} wurde ergänzt.", "success")
+        flash(f"Buchung {posting_number} wurde geändert.", "success")
     else:
         flash(f"Buchung {posting_number}: keine Änderungen.", "info")
     return redirect(

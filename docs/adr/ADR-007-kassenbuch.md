@@ -67,7 +67,7 @@ den Beleg nur einzeln); Eintrag und Storno behalten den Verweis, und das Audit-L
 ### 6. Buchung bleibt bis zur regulären Festschreibung offen
 Die Buchung eines Eintrags wird nicht sofort festgeschrieben, sondern folgt der normalen Festschreibung
 wie jede Bankbuchung. Das Kassenbuch braucht das Siegel nicht: `amend_journal_entry` ändert weder Betrag
-noch Konto noch Datum, Bestand und Prüfung bleiben also stimmig, und Kostenstelle, Profitcenter sowie
+noch Konto noch Datum und beim Kassenbuch auch nicht den Text, Bestand und Prüfung bleiben also stimmig, und Kostenstelle, Profitcenter sowie
 Leistungsdatum lassen sich weiterhin ergänzen. Der Eintrag selbst bleibt dabei unverändert; er hält fest,
 was an der Kasse erfasst wurde.
 

@@ -8,6 +8,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Buchungstext offener Buchungen berichtigen
+- **Neu:** Der Buchungstext lässt sich ändern, solange die Buchung nicht festgeschrieben ist: auf der Detailseite der
+  Buchung, per REST (`PATCH /api/v1/journal-entries/<id>` mit `description`) und per MCP (`amend_journal_entry`). Alter
+  und neuer Text stehen im Änderungsprotokoll, Beträge, Konten und Datum bleiben unverändert.
+- Gesperrt bleibt der Text bei Ausgangsrechnungen und im Kassenbuch, wo er am Eintrag steht, sowie bei importierten
+  E-Rechnungen: Daran erkennt der Import, dass eine Rechnung schon gebucht ist.
+
 ### Backup: Datenbank von Documenso
 - **Neu:** `backup.sh` sichert mit dem Overlay `docker-compose.documenso.yml` auch die Datenbank von Documenso
   (`documenso.dump`), also offene Unterschriften, Konten und Protokoll. `meta.txt` nennt den Stand und die Version von
