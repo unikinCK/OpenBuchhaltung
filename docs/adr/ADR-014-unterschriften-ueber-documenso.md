@@ -62,7 +62,8 @@ Nachweisprotokoll, Versiegelung) wäre ein eigenes Produkt mit eigener Angriffsf
   Versiegelung und das Unterzeichnungszertifikat von Documenso (Zeitpunkte, Mailadressen, IP).
 - Positiv: Kein zusätzlicher Code auf der öffentlichen Angriffsfläche von OpenBuchhaltung außer dem Webhook.
 - Negativ: Ein weiterer Dienst mit Datenbank, Mailversand, Zertifikat und öffentlicher Adresse ist zu
-  betreiben und zu sichern; `backup.sh` erfasst seine Datenbank nicht.
+  betreiben und zu sichern; seine Datenbank erfasst `backup.sh` (seit 2027-01-01), Zertifikat und
+  Schlüssel sind getrennt zu sichern.
 - Negativ: Namen, Mailadressen und das Dokument liegen zusätzlich bei Documenso; Aufbewahrung und Löschung
   sind dort zu regeln.
 - **Rechtlich** entsteht in der Regel eine einfache elektronische Signatur (Art. 3 Nr. 10 eIDAS). Sie genügt,

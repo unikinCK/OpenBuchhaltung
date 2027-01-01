@@ -196,6 +196,10 @@ def test_templates_are_consistent():
     assert len(names) == len(keys)
 
 
+# Angaben und Antwortfelder von Werkzeugen, die ein Auftrag nennen darf
+PARAMETERS_IN_TASKS = {"auto_post", "date_from", "missing_documents", "next_offset"}
+
+
 @pytest.mark.parametrize("template", AGENT_TEMPLATES, ids=lambda template: template.key)
 def test_templates_name_only_tools_the_agent_can_see(app, template):
     """Ein Auftrag, der ein unsichtbares Werkzeug nennt, liefe ins Leere."""
@@ -215,7 +219,7 @@ def test_templates_name_only_tools_the_agent_can_see(app, template):
         for word in "".join(
             char if char.isalnum() or char == "_" else " " for char in template.instructions
         ).split()
-        if "_" in word and word not in {"auto_post"}
+        if "_" in word and word not in PARAMETERS_IN_TASKS
     }
     assert mentioned <= visible, mentioned - visible
 
@@ -406,7 +410,8 @@ def test_call_limit_still_leaves_room_for_the_report(app):
     result = run(app, model)
     first, second = model.tool_outputs()
     assert "4920" in first and "Grenze dieses Laufs" in second
-    assert result["report"] == "Ende."
+    assert result["report"].endswith("\n\nEnde.")
+    assert "Die Grenze des Laufs war erreicht; ausgefallene Abfragen: 1." in result["report"]
 
 
 def test_global_admin_run_reads_only_the_companys_tenant(app):

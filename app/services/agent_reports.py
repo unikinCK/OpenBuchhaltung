@@ -19,6 +19,7 @@ from flask import current_app
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.services.booking_review import GROUP_LABELS, WITHOUT_DOCUMENT, booking_review
 from app.services.liquidity import liquidity_forecast
 from app.services.receipt_ocr import sanitize_text
 from app.services.record_labels import record_label
@@ -45,6 +46,7 @@ PROPOSAL_REF = "vorschlag"
 SEVERITIES = {"hoch": "dringend", "mittel": None, "niedrig": "Hinweis"}
 MAX_FINDINGS = 40
 MAX_REFS = 30
+MAX_OVERVIEW_ROWS = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,8 +178,87 @@ def _deadline_overview(session: Session, company: Company) -> str:
     return "\n".join([*lines, "", *(f"- {note}" for note in result["notes"])])
 
 
+def _booking_lines(rows: list[dict[str, Any]], show: Callable[[dict[str, Any]], str]) -> list[str]:
+    lines = [f"- {show(row)}" for row in rows[:MAX_OVERVIEW_ROWS]]
+    if len(rows) > MAX_OVERVIEW_ROWS:
+        lines.append(f"- und {len(rows) - MAX_OVERVIEW_ROWS} weitere")
+    return lines
+
+
+def _booking_review_overview(session: Session, company: Company) -> str:
+    """Was das Programm in allen Buchungen gefunden hat, gleich wie viel der Agent gelesen hat."""
+    review = booking_review(session, company)
+    groups, period = review["groups"], review["period"]
+    unit = "€" if company.currency_code == "EUR" else company.currency_code
+    fine = review["foreign_partners_fine"]
+
+    def entry(row: dict[str, Any] | None) -> str:
+        if row is None:
+            return "unbekannt"
+        path = _path("main.journal_entry_detail_page", {"journal_entry_id": row["id"]})
+        return f"[{_escape(row['posting_number'])}]({path})"
+
+    def detail(row: dict[str, Any]) -> str:
+        parts = [_day(row["entry_date"]), f"{format_amount(row['amount'])} {unit}"]
+        parts.append(_escape(row.get("partner") or row["description"]))
+        return f"{entry(row)}, {', '.join(parts)}"
+
+    def reversal(row: dict[str, Any]) -> str:
+        text = f"{detail(row['reversal'])}: storniert {entry(row['original'])}"
+        if "asset" in row:
+            text += f", Anlagegut {_escape(row['asset']['number'])}"
+            new = row["rebooking"]
+            text += (
+                f", neu gebucht mit {entry(new)} über {format_amount(new['amount'])} {unit}"
+                if new
+                else ", noch nicht neu gebucht"
+            )
+        return text
+
+    counted = [
+        (GROUP_LABELS["duplicates"], str(len(groups["duplicates"]))),
+        (GROUP_LABELS["missing_documents"], str(len(groups["missing_documents"]))),
+        *(
+            (GROUP_LABELS[name], f"{len(groups[name])} (kein Beleg nötig)")
+            for name in WITHOUT_DOCUMENT
+            if groups[name]
+        ),
+        (
+            GROUP_LABELS["foreign_partners"],
+            f"{len(groups['foreign_partners'])} (unauffällig: {fine['purchase']} Einkäufe, "
+            f"{fine['sale']} Verkäufe)",
+        ),
+        (GROUP_LABELS["reversals"], str(len(groups["reversals"]))),
+    ]
+    count = review["entries_checked"]
+    checked = "die eine Buchung" if count == 1 else f"alle {count} Buchungen"
+    lines = [
+        "### Vom Programm geprüft",
+        "",
+        f"Grundlage: {checked} vom {_day(period['date_from'])} bis {_day(period['date_to'])}.",
+        "",
+        "| Prüfung | Anzahl |",
+        "| --- | --- |",
+        *(f"| {label} | {value} |" for label, value in counted),
+    ]
+    sections = (
+        (
+            "duplicates",
+            lambda row: f"{'; '.join(detail(item) for item in row['entries'])} ({row['reason']})",
+        ),
+        ("foreign_partners", lambda row: f"{detail(row['entry'])}: {_escape(row['problem'])}"),
+        ("reversals", reversal),
+    )
+    for name, show in sections:
+        if groups[name]:
+            lines += ["", f"**{GROUP_LABELS[name]}**", "", *_booking_lines(groups[name], show)]
+    path = _path("main.booking_review_page", {"company_id": company.id, **period})
+    return "\n".join([*lines, "", f"[Alle Listen und Annahmen]({path})"])
+
+
 # Übersichten, die das Programm rechnet und in den Bericht einsetzt
 OVERVIEWS: dict[str, Callable[[Session, Company], str]] = {
+    "buchungspruefung": _booking_review_overview,
     "liquiditaet": _liquidity_overview,
     "steuerfristen": _deadline_overview,
 }
@@ -247,7 +328,9 @@ def report_tool_definition(*, with_proposals: bool) -> dict[str, Any]:
                     "description": (
                         "Tabellen, die das Programm rechnet und einsetzt: liquiditaet = "
                         "Kontostand je Woche, steuerfristen = Fristen und Stand der "
-                        "Anmeldungen. Diese Zahlen nicht selbst als Tabelle abschreiben."
+                        "Anmeldungen, buchungspruefung = Doppelbuchungen, fehlende Belege, "
+                        "Partner im Ausland und Stornos der letzten 60 Tage. Diese Zahlen nicht "
+                        "selbst als Tabelle abschreiben."
                     ),
                 },
                 "details": {

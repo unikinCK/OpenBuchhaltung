@@ -240,6 +240,16 @@ def _tax_positions(arguments: dict[str, Any]) -> Iterable[tuple[int | None, int 
             )
 
 
+def foreign_partner_sign(partner: BusinessPartner | None, name: str) -> str | None:
+    """Woran zu erkennen ist, dass ein Partner im Ausland sitzt; ``None`` ohne Anzeichen."""
+    country = partner_vat_country(partner.country_code, partner.vat_id) if partner else None
+    if country not in (None, "DE"):
+        return f"{name} sitzt laut Stammdaten nicht in Deutschland ({country})"
+    if not (partner and partner.vat_id) and _FOREIGN_FORMS.search(name):
+        return f"{name} hat eine ausländische Rechtsform"
+    return None
+
+
 def _foreign_supplier(session: Session, company_id: int, name: str, arguments: dict):
     """Deutsche Vorsteuer bei einem ausländischen Lieferanten: meist § 13b oder ig. Erwerb."""
     special = None
@@ -253,13 +263,8 @@ def _foreign_supplier(session: Session, company_id: int, name: str, arguments: d
         if code.vat_account_id in special:
             continue
         partner = _load(session, BusinessPartner, company_id, partner_id)
-        country = partner_vat_country(partner.country_code, partner.vat_id) if partner else None
-        supplier = partner.name if partner else counterparty
-        if country not in (None, "DE"):
-            sign = f"{supplier} sitzt laut Stammdaten nicht in Deutschland ({country})"
-        elif not (partner and partner.vat_id) and _FOREIGN_FORMS.search(supplier):
-            sign = f"{supplier} hat eine ausländische Rechtsform"
-        else:
+        sign = foreign_partner_sign(partner, partner.name if partner else counterparty)
+        if sign is None:
             continue
         yield (
             f"{sign}, {code.code} zieht aber deutsche Vorsteuer. Bei Leistungen aus dem Ausland "

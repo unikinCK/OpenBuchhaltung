@@ -5,7 +5,9 @@ LLM-Anbindungen, nur stdlib) und implementiert darauf die Tool-Calling-Schleife:
 Das Modell erhält die MCP-Tools als Funktionsdefinitionen, angeforderte
 Tool-Aufrufe werden über einen Callback ausgeführt und als
 ``function_call_output`` zurückgereicht, bis das Modell eine finale
-Textantwort liefert (oder das Aufruf-Limit erreicht ist).
+Textantwort liefert (oder das Aufruf-Limit erreicht ist). Liefert der Endpoint den
+Denkprozess im Klartext (LM Studio), geht er innerhalb des Zuges mit zurück; sonst
+sähe das Modell nach jedem Tool-Aufruf nur das Ergebnis und überlegte von vorn.
 
 Gegen ausufernde Modelle (z. B. ein Denkprozess in der Endlosschleife) gilt je
 Modellaufruf ein Reasoning-Budget, das unabhängig vom Modell im Stream gezählt
@@ -45,6 +47,10 @@ class ChatLLMTimeout(ChatLLMError):
     """Das Chat-LLM hat zu lange keine Daten geliefert (Leerlauf-Timeout)."""
 
 
+class ChatLLMRejected(ChatLLMError):
+    """Der Endpoint hat die Anfrage abgelehnt oder mit einem Fehler beendet."""
+
+
 class ChatLLMReasoningLimit(ChatLLMError):
     """Das Modell hat das Reasoning- bzw. Ausgabebudget eines Modellaufrufs überschritten."""
 
@@ -65,6 +71,9 @@ DEFAULT_MAX_REASONING_TOKENS = 16000
 # begrenzt die gesamte Ausgabe eines Modellaufrufs: clientseitig im Stream und als
 # ``max_output_tokens`` beim Endpoint.
 ANSWER_TOKEN_ALLOWANCE = 8000
+# Zurückgegebener Denkprozess je Zug: insgesamt höchstens ein Reasoning-Budget, damit
+# viele Tool-Runden das Kontextfenster nicht füllen. Geschätzt nach Länge (Deutsch).
+REASONING_CHARS_PER_TOKEN = 3
 # Fortschritt aus dem LLM-Stream höchstens so oft melden.
 STREAM_PROGRESS_INTERVAL_SECONDS = 1.0
 # Länge des Denkprozess-Ausschnitts in der Fortschrittsanzeige.
@@ -128,6 +137,10 @@ class ChatTurnResult:
     pending_confirmation: bool = False
 
 
+# Status, mit denen ein Endpoint den Inhalt der Anfrage ablehnt (unbekanntes Element, zu lang).
+_REJECTED_STATUS = {400, 413, 422}
+
+
 def _post_json(
     endpoint_url: str,
     payload: dict[str, Any],
@@ -167,7 +180,8 @@ def _post_json(
         # Upstream-Fehlertexte nur ins Log, nicht an den Client (S10).
         detail = exc.read().decode("utf-8", errors="replace")[:500]
         logger.warning("Chat-LLM antwortete mit HTTP %s: %s", exc.code, detail)
-        raise ChatLLMError(f"Chat-LLM antwortete mit HTTP {exc.code}.") from exc
+        error = ChatLLMRejected if exc.code in _REJECTED_STATUS else ChatLLMError
+        raise error(f"Chat-LLM antwortete mit HTTP {exc.code}.") from exc
     except TimeoutError as exc:
         raise ChatLLMTimeout("Chat-LLM-Endpoint antwortete nicht rechtzeitig.") from exc
     except URLError as exc:
@@ -204,7 +218,7 @@ def _read_event_stream(response, on_event: Callable[[dict[str, Any]], None]) -> 
             return body
         if kind in {"response.failed", "error"}:
             logger.warning("Chat-LLM meldete im Stream einen Fehler: %s", str(event)[:500])
-            raise ChatLLMError("Chat-LLM meldete einen Fehler.")
+            raise ChatLLMRejected("Chat-LLM meldete einen Fehler.")
         on_event(event)
     raise ChatLLMError("Chat-LLM hat die Antwort nicht abgeschlossen.")
 
@@ -492,6 +506,49 @@ def _function_calls(body: dict[str, Any]) -> list[dict[str, Any]]:
     return calls
 
 
+def _reasoning_item(body: dict[str, Any]) -> dict[str, Any] | None:
+    """Denkprozess einer Antwort als Eingabe-Element für die nächste Runde.
+
+    Nur ``reasoning_text`` im Klartext (LM Studio, vLLM). Anbieter, die den Denkprozess
+    nicht herausgeben (OpenAI: nur eine Zusammenfassung), bekommen nichts zurück.
+    """
+    texts = [
+        block["text"]
+        for item in _output_items(body)
+        if item.get("type") == "reasoning" and isinstance(item.get("content"), list)
+        for block in item["content"]
+        if isinstance(block, dict)
+        and block.get("type") == "reasoning_text"
+        and isinstance(block.get("text"), str)
+        and block["text"].strip()
+    ]
+    if not texts:
+        return None
+    return {
+        "type": "reasoning",
+        "summary": [],
+        "content": [{"type": "reasoning_text", "text": "\n".join(texts)}],
+    }
+
+
+def _drop_reasoning(input_items: list[dict[str, Any]], keep_chars: int | None = None) -> bool:
+    """Entfernt zurückgegebenen Denkprozess; ``True``, wenn etwas wegfiel.
+
+    Mit ``keep_chars`` nur die ältesten Runden, bis der Rest passt; die jüngste bleibt immer.
+    """
+    reasoning = [item for item in input_items if item.get("type") == "reasoning"]
+    if keep_chars is not None:
+        sizes = [len(item["content"][0]["text"]) for item in reasoning]
+        keep_from = max(0, len(sizes) - 1)
+        while keep_from > 0 and sum(sizes[keep_from - 1 :]) <= keep_chars:
+            keep_from -= 1
+        reasoning = reasoning[:keep_from]
+    drop = {id(item) for item in reasoning}
+    if drop:
+        input_items[:] = [item for item in input_items if id(item) not in drop]
+    return bool(drop)
+
+
 def _parse_arguments(raw: object) -> dict[str, Any]:
     if isinstance(raw, dict):
         return raw
@@ -583,6 +640,11 @@ def run_chat_turn(
     ``review_reply(text)`` prüft die fertige Antwort und liefert höchstens einmal
     eine Rückfrage an das Modell, sonst ``None``. In ``executed`` sammeln sich die
     Tool-Aufrufe; der Aufrufer behält sie so auch, wenn der Zug scheitert.
+    Nach einer Tool-Runde bleibt der Denkprozess der Runde als ``reasoning``-Element in
+    ``input_items``, sofern der Endpoint ihn im Klartext liefert (:func:`_reasoning_item`),
+    zusammen höchstens etwa ein Reasoning-Budget; die ältesten Runden fallen zuerst weg. Lehnt
+    der Endpoint eine solche Anfrage ab, wird sie einmal ohne wiederholt und der Rest des
+    Zuges läuft ohne Rückgabe.
     ``finished()`` beendet den Zug nach einer Tool-Runde ohne weitere Antwort, etwa
     wenn das Ergebnis selbst über ein Tool abgegeben wurde.
     """
@@ -595,6 +657,7 @@ def run_chat_turn(
     executed = [] if executed is None else executed
     limit_reached = False
     empty_replies = 0
+    return_reasoning = True
 
     # Harte Obergrenze an Runden, damit ein Modell, das trotz Limit-Hinweis
     # weiter Tools anfordert, die Schleife nicht endlos hält.
@@ -613,16 +676,30 @@ def run_chat_turn(
             payload["max_output_tokens"] = output_limit
 
         report({"type": "thinking", "round": _round})
-        try:
-            body = poster(
+
+        def post(round_: int = _round, payload: dict[str, Any] = payload) -> dict[str, Any]:
+            return poster(
                 endpoint_url,
                 payload,
                 api_key=api_key,
                 timeout=idle_timeout,
                 on_event=_StreamProgress(
-                    report, _round, max_reasoning_tokens=max_reasoning_tokens
+                    report, round_, max_reasoning_tokens=max_reasoning_tokens
                 ),
             )
+
+        try:
+            try:
+                body = post()
+            except ChatLLMRejected:
+                # input_items ist dieselbe Liste wie payload["input"].
+                if not _drop_reasoning(input_items):
+                    raise
+                return_reasoning = False
+                logger.warning(
+                    "Chat-LLM: Runde %s mit Denkprozess im Verlauf abgelehnt, weiter ohne", _round
+                )
+                body = post()
         except ChatLLMTimeout as exc:
             raise ChatLLMTimeout(
                 f"Chat-LLM hat {_format_minutes(idle_timeout)} lang keine Daten geliefert "
@@ -664,6 +741,12 @@ def run_chat_turn(
                 input_items.append(_user_item(follow_up))
                 continue
             return ChatTurnResult(reply_text=reply, tool_calls=executed)
+
+        reasoning = _reasoning_item(body) if return_reasoning else None
+        if reasoning is not None:
+            input_items.append(reasoning)
+            if max_reasoning_tokens:
+                _drop_reasoning(input_items, max_reasoning_tokens * REASONING_CHARS_PER_TOKEN)
 
         pending_found = False
         for call in calls:

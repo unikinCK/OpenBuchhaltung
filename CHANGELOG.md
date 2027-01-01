@@ -22,6 +22,30 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Behoben:** Externe MCP-Server unter `localhost` wurden abgelehnt, wenn der Name auf die IPv6-Adresse `::1` zeigt.
 - **Betrieb:** Migration 0090 (`documenso_settings`).
 
+### Buchungsprüfung über alle Buchungen (ADR-017)
+- **Neu:** Seite „Buchen → Buchungsprüfung“. Das Programm prüft alle Buchungen eines Zeitraums (Standard: die letzten
+  60 Tage) auf mögliche Doppelbuchungen, fehlende Belege, Einkäufe und Verkäufe mit Partnern im Ausland ohne passende
+  steuerliche Behandlung und Stornos samt Neubuchung zum selben Anlagegut. Zahlungen, Umbuchungen, Abschreibungen, Stornos
+  und automatische Buchungen ohne Beleg stehen getrennt, denn sie brauchen keinen eigenen. REST
+  `GET /api/v1/booking-review`, MCP `get_booking_review`.
+- **Geändert:** Der Agent „Buchungsprüfung“ bekommt diese Ergebnisse vom Programm, sie stehen in jedem seiner Berichte. Er
+  beurteilt die Treffer und sieht die Buchungen selbst durch, statt Doppelbuchungen in Listen zu suchen.
+- **Neu:** REST `GET /api/v1/journal-entries` und MCP `list_journal_entries` liefern `total` und `next_offset` und blättern
+  mit `offset`. Mit `compact=true` kommen die Buchungen in Kurzform, und jede Seite ist so groß, dass ein Sprachmodell sie
+  ungekürzt bekommt. Ohne diese Angaben bleibt das Format wie bisher.
+- **Behoben:** Agenten berichteten über den ganzen Zeitraum, obwohl sie von langen Listen nur den Anfang gesehen hatten.
+  OpenBuchhaltung zählt jetzt mit: Fehlen Einträge, geht der Bericht einmal zurück. Liest der Agent sie nicht nach, steht am
+  Anfang des Berichts „Unvollständige Datenbasis“ mit den Zahlen, zum Beispiel „20 von 150 Buchungen“. Dieselbe gekürzte
+  Abfrage ein zweites Mal zu stellen, bringt dem Agenten nur noch den Hinweis, wie er weiterblättert.
+
+### Backup: Datenbank von Documenso
+- **Neu:** `backup.sh` sichert mit dem Overlay `docker-compose.documenso.yml` auch die Datenbank von Documenso
+  (`documenso.dump`), also offene Unterschriften, Konten und Protokoll. `meta.txt` nennt den Stand und die Version von
+  Documenso. Ohne das Overlay ändert sich am Umfang der Sicherung nichts.
+- **Betrieb:** Läuft `documenso-db` nicht, warnt das Skript und sichert den Rest. Schlägt der Dump fehl, endet es mit
+  Fehler; `redeploy.sh` bricht dann vor dem Stoppen der Anwendung ab. `.env` und Zertifikat sind weiter getrennt zu
+  sichern. Das Restore-Runbook ist ergänzt (`docs/compliance/produktionsbetrieb.md`, Abschnitt 6.2).
+
 ### Berichte: Schnellauswahl für den Auswertungszeitraum
 - **Neu:** Unter „Berichte“ lässt sich der Zeitraum mit einem Klick auf letzten Monat, letztes Quartal, letztes Jahr oder
   YTD (laufendes Wirtschaftsjahr bis heute) stellen. Jahr und YTD richten sich nach dem Wirtschaftsjahr der
@@ -37,6 +61,15 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   `lib`-Verzeichnis um. Mit ERiC 44 gehen Zeiträume bis 2026 weiter.
 - **Geändert:** Fehlt der eingebundenen ERiC-Bibliothek das Prüfmodul für das Jahr, nennt die Fehlermeldung das Modul und
   die nötige ERiC-Version.
+
+### KI-Chat: Überlegungen bleiben beim Nachschlagen erhalten
+- **Geändert:** Schlägt Obi für eine Frage etwas nach, bekommt das Modell danach auch seine eigenen Überlegungen wieder.
+  Bisher sah es nur das Ergebnis und überlegte nach jedem Werkzeugaufruf von vorn. Das gilt für Chat und Agenten,
+  solange die Frage bearbeitet wird; gespeichert oder angezeigt werden die Überlegungen nicht.
+- Die Rückgabe greift nur, wenn der KI-Server die Überlegungen im Klartext liefert (LM Studio). Lehnt ein Server sie ab,
+  läuft die Frage ohne sie weiter. Ihr Umfang ist auf etwa ein Reasoning-Budget (`CHAT_LLM_MAX_REASONING_TOKENS`) begrenzt.
+- **Neu:** `tools/fachpruefung.py` lässt ein Modell eine Fachprüfung schreiben, wahlweise ohne Hilfe, mit Obis Wissen
+  oder zusätzlich mit einer eigenen Gesetzessammlung. Klausuren und Lösungen gehören nicht ins Repo.
 
 ### Lohnsteuer 2027: Übergangsregelung des BMF (ADR-013)
 - **Neu:** Lohnmonate 2027 rechnet OpenBuchhaltung übergangsweise nach dem amtlichen PAP 2026, bis der PAP 2027
