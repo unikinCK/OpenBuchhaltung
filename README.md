@@ -1142,15 +1142,28 @@ höchstens 400). Die Treffer sind Anhaltspunkte, geändert wird nichts.
 - **Mögliche Doppelbuchungen:** gleicher Betrag mit gleicher Rechnungsnummer, gleichen Konten oder gleichem Partner. Ohne
   gemeinsame Rechnungsnummer dürfen höchstens 10 Tage dazwischen liegen. Stornierte Buchungen zählen nicht.
 - **Ohne Beleg:** Buchungen, die einen Beleg brauchen. Zahlungen, Umbuchungen, Abschreibungen, Stornos und automatische
-  Buchungen stehen getrennt.
+  Buchungen stehen getrennt. Eine Umbuchung zwischen Anlagekonten zählt zu den Umbuchungen, wenn ihr Text die Nummer der
+  Zugangsbuchung nennt, an der der Beleg hängt.
 - **Partner im Ausland:** Einkäufe ohne Steuer nach § 13b UStG bzw. innergemeinschaftlichen Erwerb oder mit deutscher
   Vorsteuer; Verkäufe mit deutscher Umsatzsteuer, auf ein Erlöskonto ohne passende UStVA-Kennzahl oder ohne USt-IdNr. des
-  Kunden. Bei Verkäufen entscheidet das Erlöskonto (z. B. 8336 mit Kennzahl 21), ein Steuercode ist nicht nötig.
-- **Stornos:** mit der stornierten Buchung und, bei Abschreibungen, der Neubuchung zum selben Anlagegut.
+  Kunden. Bei Verkäufen entscheidet das Erlöskonto (z. B. 8336 mit Kennzahl 21), ein Steuercode ist nicht nötig. Bei
+  deutscher Vorsteuer erinnert der Hinweis daran, dass nur die gesetzlich geschuldete Steuer abziehbar ist (§ 15 Abs. 1
+  Satz 1 Nr. 1 UStG). Steht die eigene USt-IdNr. nicht auf der Rechnung, kann wie an Privatkunden abgerechnet sein
+  (One-Stop-Shop, Marktplatz).
+- **§ 13b nachgeholt:** Einkäufe, deren Steuer nach § 13b UStG eine spätere Buchung nachholt, etwa gesammelt am
+  Quartalsende. Sie stehen getrennt mit „durch <Nummer> nachgeholt“. Dafür muss der Text der späteren Buchung oder einer
+  ihrer Zeilen die Nummer jedes Einkaufs nennen (keine Bereiche wie „0012 bis 0015“), der Aufwand in gleicher Höhe auf ein
+  § 13b-Konto wie 3123/3125 umgebucht sein (oder unverändert bleiben) und die Umsatzsteuer auf 1785/1787 dazu passen. Im
+  SKR04 gelten die entsprechenden Konten. Sonst bleibt der Einkauf ein offener Treffer.
+- **Stornos:** mit der stornierten Buchung und, bei Abschreibungen, der Neubuchung zum selben Anlagegut. Wurde das
+  Anlagegut storniert und unter neuer Nummer angelegt, steht der Nachfolger dabei, wenn Bezeichnung, Anschaffungskosten und
+  Anschaffungsdatum nur bei genau einem Anlagegut übereinstimmen.
 
 API: `GET /api/v1/booking-review` mit `company_id`, `date_from`, `date_to`; ohne `group` Anzahl und erste Einträge je
 Prüfung, mit `group` (z. B. `missing_documents`) die ganze Liste, seitenweise mit `limit` und `offset`. MCP:
-`get_booking_review`.
+`get_booking_review`. Nachgeholte Einkäufe stehen in `foreign_partners_caught_up` mit der nachholenden Buchung in
+`caught_up_by`, der Nachfolger eines Anlageguts in `successor_asset` und die Zugangsbuchung einer Umbuchung in
+`document_entry`.
 
 ## Offene Posten (OPOS)
 

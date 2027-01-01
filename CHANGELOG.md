@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Buchungsprüfung: Erledigtes erkennen, Vorsteuer genauer (ADR-017)
+- **Neu:** Einkäufe im Ausland, deren Steuer nach § 13b UStG eine spätere Buchung nachholt, stehen getrennt mit „durch
+  <Nummer> nachgeholt“ statt als offener Treffer. Voraussetzung: Die spätere Buchung nennt die Buchungsnummer des Einkaufs,
+  und Konten und Beträge passen. Holen mehrere Buchungen denselben Einkauf nach, sagt der Treffer das.
+- **Geändert:** Der Hinweis zu deutscher Vorsteuer bei Anbietern im Ausland nennt die Voraussetzung, dass die Steuer
+  gesetzlich geschuldet ist, und rät zu prüfen, ob die eigene USt-IdNr. auf der Rechnung steht. Fehlt sie, kann wie an
+  Privatkunden abgerechnet sein (One-Stop-Shop, Marktplatz).
+- **Behoben:** Umbuchungen zwischen Anlagekonten stehen nicht mehr unter den fehlenden Belegen, wenn ihr Text die
+  Zugangsbuchung mit Beleg nennt, und nicht mehr unter den Einkäufen im Ausland.
+- **Neu:** Zu Stornos eines Anlageguts, das unter neuer Nummer angelegt wurde, nennt die Prüfung den Nachfolger samt dessen
+  Abschreibung, wenn Bezeichnung, Anschaffungskosten und Anschaffungsdatum eindeutig übereinstimmen.
+- **Neu (API/MCP):** `GET /api/v1/booking-review` und `get_booking_review` liefern zusätzlich die Liste
+  `foreign_partners_caught_up` und die Felder `caught_up_by`, `document_entry` und `successor_asset`. Bestehende Felder
+  bleiben unverändert.
+
 ### Lohn: Gehaltsabrechnung als PDF
 - **Neu:** Zu jedem Mitarbeiter eines Lohnlaufs gibt es eine Gehaltsabrechnung als PDF: Brutto, Lohnsteuer,
   Solidaritätszuschlag, Kirchensteuer, Sozialversicherung, Auszahlungsbetrag und die Jahressummen der gebuchten
