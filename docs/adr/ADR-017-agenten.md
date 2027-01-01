@@ -58,7 +58,7 @@ trotzdem über den ganzen Zeitraum. Deshalb:
   des Agenten `buchungspruefung` stehen die Ergebnisse immer.
 - **Erledigtes nur bei hartem Bezug** (`app/services/booking_review.py`). Ein Treffer gilt nur als erledigt, wenn eine
   Buchung die andere mit ihrer Nummer nennt und Konten und Beträge passen: § 13b gesammelt nachgeholt, Umbuchung zwischen
-  Anlagekonten mit Beleg an der Zugangsbuchung. Ähnliche Beträge oder Texte reichen nicht. Nachgeholte Einkäufe bleiben in
+  Anlagekonten mit Beleg an der Zugangsbuchung, Nachholbuchung mit Belegen an allen Einkäufen. Ähnliche Beträge oder Texte reichen nicht. Nachgeholte Einkäufe bleiben in
   einer eigenen Liste sichtbar, denn das Programm prüft weder den Voranmeldungszeitraum noch die Rechnung. Aus demselben
   Grund nennt es den Nachfolger eines stornierten Anlageguts nur, wenn es genau einen gibt.
 - **Steuerhinweise behaupten nur, was aus den Daten folgt.** Ob deutsche Vorsteuer eines ausländischen Anbieters abziehbar

@@ -387,7 +387,7 @@ def test_asset_transfer_names_the_acquisition_with_its_document(books):
     found = {item["id"]: item for item in groups["without_document_transfers"]}
     assert found.keys() == {transfer.id, by_line.id}
     assert all(
-        item["document_entry"] == {"id": acquired.id, "posting_number": number}
+        item["document_entries"] == [{"id": acquired.id, "posting_number": number}]
         for item in found.values()
     )
     assert {item["id"] for item in groups["missing_documents"]} == {
@@ -606,6 +606,63 @@ def test_reversed_or_repeated_catch_up_stays_open(books):
     assert open_and_caught_up(books) == (set(), dict.fromkeys(ids, second.id))
     books.book(("1787", 1), ("1577", -1), reversal_of=second, source="storno")
     assert open_and_caught_up(books) == (ids, {})
+
+
+def add_document(books, entry):
+    books.add(
+        Document, journal_entry_id=entry.id, file_name=f"b-{entry.id}.pdf",
+        storage_key=f"b-{entry.id}", mime_type="application/pdf",
+    )
+
+
+def without_document(books, entry, **values):
+    """Liste, in der die Buchung ohne Beleg steht, und ihr Eintrag."""
+    groups = books.groups(**values)
+    ((name, item),) = (
+        (name, item)
+        for name in ("missing_documents", *review_module.WITHOUT_DOCUMENT)
+        for item in groups[name]
+        if item["id"] == entry.id
+    )
+    return name, item
+
+
+def test_catch_up_needs_no_document_if_all_purchases_have_one(books):
+    purchases = foreign_purchases(books)
+    entry = catch_up(books, purchases)
+    for row in purchases:  # bis zum letzten Beleg fehlt einer
+        assert without_document(books, entry)[0] == "missing_documents"
+        add_document(books, row)
+    name, item = without_document(books, entry)
+    assert name == "without_document_transfers"
+    assert [row["id"] for row in item["document_entries"]] == [row.id for row in purchases]
+    # Auch wenn die Einkäufe vor dem Zeitraum liegen
+    assert without_document(books, entry, date_from=date(2026, 12, 1))[0] == name
+    # Eine zweite Buchung holt dasselbe nach: Beide bleiben zu prüfen.
+    second = catch_up(books, purchases)
+    for row in (entry, second):
+        assert without_document(books, row)[0] == "missing_documents"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        [("0420", 500), ("1600", -500)],  # Anschaffung dazu
+        [("3123", 50), ("1577", Decimal("9.5")), ("1787", Decimal("-9.5")), ("0420", -50)],
+    ],
+)
+def test_catch_up_with_something_else_still_needs_a_document(books, extra):
+    purchases = foreign_purchases(books)
+    for row in purchases:
+        add_document(books, row)
+    amounts = [
+        ("3123", 100), ("3125", Decimal("80.10")), ("4964", Decimal("-150.10")), ("4930", -30),
+        ("1577", Decimal("34.22")), ("1787", Decimal("-34.22")),
+    ]
+    text = "§ 13b zu " + ", ".join(row.posting_number for row in purchases)
+    entry = books.book(*amounts, *extra, day=QUARTER_END, text=text)
+    assert open_and_caught_up(books)[1] == dict.fromkeys((row.id for row in purchases), entry.id)
+    assert without_document(books, entry)[0] == "missing_documents"
 
 
 # --- Stornos -------------------------------------------------------------------------------

@@ -16,11 +16,12 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
   gesetzlich geschuldet ist, und rät zu prüfen, ob die eigene USt-IdNr. auf der Rechnung steht. Fehlt sie, kann wie an
   Privatkunden abgerechnet sein (One-Stop-Shop, Marktplatz).
 - **Behoben:** Umbuchungen zwischen Anlagekonten stehen nicht mehr unter den fehlenden Belegen, wenn ihr Text die
-  Zugangsbuchung mit Beleg nennt, und nicht mehr unter den Einkäufen im Ausland.
+  Zugangsbuchung mit Beleg nennt, und nicht mehr unter den Einkäufen im Ausland. Dasselbe gilt für eine Buchung, die nur
+  § 13b nachholt, wenn alle genannten Einkäufe Belege haben.
 - **Neu:** Zu Stornos eines Anlageguts, das unter neuer Nummer angelegt wurde, nennt die Prüfung den Nachfolger samt dessen
   Abschreibung, wenn Bezeichnung, Anschaffungskosten und Anschaffungsdatum eindeutig übereinstimmen.
 - **Neu (API/MCP):** `GET /api/v1/booking-review` und `get_booking_review` liefern zusätzlich die Liste
-  `foreign_partners_caught_up` und die Felder `caught_up_by`, `document_entry` und `successor_asset`. Bestehende Felder
+  `foreign_partners_caught_up` und die Felder `caught_up_by`, `document_entries` und `successor_asset`. Bestehende Felder
   bleiben unverändert.
 
 ### Lohn: Gehaltsabrechnung als PDF
