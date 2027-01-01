@@ -2309,9 +2309,16 @@ def _fake_bmf(monkeypatch, files: dict[int, bytes]) -> list[str]:
     return requested
 
 
-def _this_year_file() -> tuple[int, bytes]:
-    current = date.today().year
-    return current, BMF_CSV.replace(b"2027", str(current).encode())
+def _this_year_file(monkeypatch) -> tuple[int, bytes]:
+    """Kursdatei des laufenden Jahres, fest 2026: Die Tests legen selbst Kurse für 2027 an."""
+
+    class _Date(date):
+        @classmethod
+        def today(cls) -> date:
+            return date(2026, 11, 15)
+
+    monkeypatch.setattr("app.services.exchange_rates.date", _Date)
+    return 2026, BMF_CSV.replace(b"2027", b"2026")
 
 
 READER = {"Authorization": "Bearer obk_pruefer-mk"}
@@ -2354,7 +2361,7 @@ def test_rest_covers_monthly_rates(tmp_path: Path, monkeypatch) -> None:
     app, company_id, foreign_id = _api_app(tmp_path)
     client = app.test_client()
     url = "/api/v1/vat-exchange-rates"
-    body = {"company_id": company_id, "currency_code": "USD", "month": "2027-07", "rate": "1.20"}
+    body = {"company_id": company_id, "currency_code": "USD", "month": "2027-02", "rate": "1.20"}
 
     assert client.post(url, headers=READER, json=body).status_code == 403
     assert client.post(url, headers=WRITER, json={**body, "rate": "0"}).status_code == 422
@@ -2365,14 +2372,14 @@ def test_rest_covers_monthly_rates(tmp_path: Path, monkeypatch) -> None:
     )
     created = client.post(url, headers=WRITER, json=body)
     assert created.status_code == 201
-    assert created.get_json()["month"] == "2027-07"
+    assert created.get_json()["month"] == "2027-02"
     assert created.get_json()["rate"] == "1.200000"
     assert created.get_json()["source"] == "manual"
 
     listed = client.get(
         url, headers=READER, query_string={"company_id": company_id, "currency_code": "USD"}
     ).get_json()["vat_exchange_rates"]
-    assert [row["month"] for row in listed] == ["2027-07"]
+    assert [row["month"] for row in listed] == ["2027-02"]
     assert (
         client.get(
             url, headers=READER, query_string={"company_id": company_id, "month_from": "x"}
@@ -2383,7 +2390,7 @@ def test_rest_covers_monthly_rates(tmp_path: Path, monkeypatch) -> None:
         client.get(url, headers=READER, query_string={"company_id": foreign_id}).status_code == 404
     )
 
-    current, content = _this_year_file()
+    current, content = _this_year_file(monkeypatch)
     requested = _fake_bmf(monkeypatch, {current: content})
     fetch_url = "/api/v1/vat-exchange-rates/fetch"
     assert (
@@ -2528,10 +2535,10 @@ def test_ui_shows_and_records_monthly_rates(tmp_path: Path, monkeypatch) -> None
     assert "BMF-Kurse abrufen" in page
     assert "1,2" in page
 
-    # Vorjahresdatei: Der Kurs für 02/2027 ist oben schon erfasst.
-    _fake_bmf(monkeypatch, {2026: BMF_CSV.replace(b"2027", b"2026")})
+    current, content = _this_year_file(monkeypatch)
+    _fake_bmf(monkeypatch, {current: content})
     fetched = client.post(
-        "/fremdwaehrung/bmf", data={**form, "year": "2026"}, follow_redirects=True
+        "/fremdwaehrung/bmf", data={**form, "year": str(current)}, follow_redirects=True
     ).get_data(as_text=True)
     assert "7 neue und 0 geänderte Monatskurse" in fetched
     assert "1 Angaben der BMF-Datei" in fetched
@@ -2560,7 +2567,7 @@ def test_cli_fetches_for_each_tenant_once(tmp_path: Path, monkeypatch) -> None:
         company, _ = _seed(db)
         db.add(Company(tenant_id=company.tenant_id, name="Zweite GmbH", currency_code="EUR"))
         db.commit()
-    current, content = _this_year_file()
+    current, content = _this_year_file(monkeypatch)
     _fake_bmf(monkeypatch, {current: content})
     result = app.test_cli_runner().invoke(
         args=["fetch-vat-exchange-rates", "--year", str(current)]

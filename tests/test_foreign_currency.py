@@ -2846,7 +2846,7 @@ def test_api_covers_rates_items_journal_and_valuation(tmp_path: Path) -> None:
         json={
             "foreign_amount": "540.00",
             "exchange_rate": "1.08",
-            "settlement_date": "2026-04-01",
+            "settlement_date": "2026-12-15",
         },
     )
     assert settled.status_code == 200, settled.get_json()
