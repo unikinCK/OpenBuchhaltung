@@ -553,6 +553,8 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
 - [x] **Gehaltsabrechnung als PDF** *(2027-01-01: je Mitarbeiter und Lohnmonat mit
       Abzügen, Auszahlungsbetrag und Jahressummen, Lohnsteuermerkmale im Lohnlauf
       festgehalten; UI/API/MCP; offen: Sozialversicherung nach Zweigen, Sachbezüge)*
+- [x] **Lohnlauf-Entwurf ändern und löschen** *(2027-01-01: Zahlungsdatum ändern,
+      Entwurf löschen und neu erstellen, mit Änderungsprotokoll; UI/API/MCP)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
       Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)

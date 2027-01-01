@@ -709,6 +709,101 @@ def post_payroll_run(
     return get_payroll_run(session=session, payroll_run_id=run.id)  # type: ignore[return-value]
 
 
+def _locked_draft_run(session: Session, payroll_run_id: int) -> PayrollRun:
+    """Entwurf sperren, damit ein gleichzeitiges Buchen nicht dazwischenkommt."""
+    run = session.execute(
+        select(PayrollRun)
+        .where(PayrollRun.id == payroll_run_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if run is None:
+        raise PayrollError("Lohnlauf nicht gefunden.")
+    if run.status != "draft":
+        raise PayrollError(
+            "Nur Entwürfe lassen sich ändern oder löschen. Bitte zuerst die Buchung des "
+            "Lohnlaufs stornieren."
+        )
+    return run
+
+
+def update_payroll_run(
+    *, session: Session, payroll_run_id: int, payment_date: date, changed_by: str = "system"
+) -> PayrollRun:
+    """Ändert das Zahlungsdatum eines Entwurfs; die Beträge bleiben, wie sie gerechnet sind."""
+    run = _locked_draft_run(session, payroll_run_id)
+    before = run.payment_date
+    if payment_date != before:
+        recreate = "Bitte den Entwurf löschen und mit dem neuen Datum erstellen."
+        if any(
+            ((line.calculation or {}).get("tax") or {}).get("mode") == "pap_command"
+            for line in run.lines
+        ):
+            raise PayrollError(f"Der externe PAP rechnet mit dem Zahlungsdatum. {recreate}")
+        # Ein Lohnlauf enthält, wer am Zahlungsdatum beschäftigt ist.
+        in_run = {line.employee_id for line in run.lines}
+        employed_before, employed_after = (
+            {
+                employee.id
+                for employee in _payroll_employees_for_run(
+                    session=session, company_id=run.company_id, payment_date=day, employee_ids=None
+                )
+            }
+            for day in (before, payment_date)
+        )
+        if (in_run & (employed_before - employed_after)) or (employed_after - employed_before):
+            raise PayrollError(
+                "Zum neuen Zahlungsdatum gehören andere Mitarbeiter in den Lohnlauf (Eintritt "
+                f"oder Austritt). {recreate}"
+            )
+        run.payment_date = payment_date
+        log_audit_event(
+            session=session,
+            tenant_id=run.tenant_id,
+            company_id=run.company_id,
+            entity_type="payroll_run",
+            entity_id=str(run.id),
+            action="updated",
+            changed_by=changed_by,
+            payload={
+                "period_label": run.period_label,
+                "changes": {
+                    "payment_date": {
+                        "before": before.isoformat(),
+                        "after": payment_date.isoformat(),
+                    }
+                },
+            },
+        )
+    session.commit()
+    return get_payroll_run(session=session, payroll_run_id=run.id)  # type: ignore[return-value]
+
+
+def delete_payroll_run(
+    *, session: Session, payroll_run_id: int, changed_by: str = "system"
+) -> None:
+    """Löscht einen Entwurf samt Zeilen; der Zeitraum ist danach wieder frei."""
+    run = _locked_draft_run(session, payroll_run_id)
+    log_audit_event(
+        session=session,
+        tenant_id=run.tenant_id,
+        company_id=run.company_id,
+        entity_type="payroll_run",
+        entity_id=str(run.id),
+        action="deleted",
+        changed_by=changed_by,
+        payload={
+            "period_label": run.period_label,
+            "payment_date": run.payment_date.isoformat(),
+            "employee_ids": sorted(line.employee_id for line in run.lines),
+            "gross_total": str(run.gross_total),
+            "net_total": str(run.net_total),
+        },
+    )
+    session.delete(run)
+    session.commit()
+
+
 def list_payroll_runs(*, session: Session, company_id: int) -> list[PayrollRun]:
     return (
         session.execute(

@@ -9005,6 +9005,43 @@ TOOLS: list[ToolSpec] = [
         arg_location="json",
     ),
     ToolSpec(
+        name="update_payroll_run",
+        description=(
+            "Ändert das Zahlungsdatum eines Lohnlauf-Entwurfs; die Beträge bleiben unverändert. "
+            "Gebuchte Läufe sind gesperrt."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "payroll_run_id": {"type": "integer", "description": "ID des Lohnlaufs."},
+                "payment_date": {"type": "string", "description": "Zahlungsdatum JJJJ-MM-TT."},
+            },
+            "required": ["payroll_run_id", "payment_date"],
+            "additionalProperties": False,
+        },
+        http_method="PATCH",
+        path="/payroll/runs/{payroll_run_id}",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="delete_payroll_run",
+        description=(
+            "Löscht einen Lohnlauf-Entwurf, etwa um ihn mit geänderten Stammdaten neu zu "
+            "erstellen. Gebuchte Läufe sind gesperrt."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "payroll_run_id": {"type": "integer", "description": "ID des Lohnlaufs."},
+            },
+            "required": ["payroll_run_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/payroll/runs/{payroll_run_id}/delete",
+        arg_location="none",
+    ),
+    ToolSpec(
         name="download_payslip",
         description=(
             "Gehaltsabrechnung eines Mitarbeiters aus einem Lohnlauf als PDF mit Jahressummen: "

@@ -8,6 +8,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Lohn: Entwurf eines Lohnlaufs ändern oder löschen
+- **Neu:** Solange ein Lohnlauf nicht gebucht ist, lassen sich unter „Lohn → Lohnläufe“ sein Zahlungsdatum ändern und der
+  Entwurf löschen, per REST (`PATCH /api/v1/payroll/runs/<id>` mit `payment_date`, `DELETE` oder `POST …/delete`) und per
+  MCP (`update_payroll_run`, `delete_payroll_run`). Beides steht im Änderungsprotokoll.
+- Die Beträge bleiben beim neuen Datum unverändert. Gehören dann andere Mitarbeiter in den Lauf oder hat ein externer PAP
+  mit dem Datum gerechnet, verlangt OpenBuchhaltung, den Entwurf zu löschen und neu zu erstellen.
+
 ### Lohn: Gehaltsabrechnung als PDF
 - **Neu:** Zu jedem Mitarbeiter eines Lohnlaufs gibt es eine Gehaltsabrechnung als PDF: Brutto, Lohnsteuer,
   Solidaritätszuschlag, Kirchensteuer, Sozialversicherung, Auszahlungsbetrag und die Jahressummen der gebuchten

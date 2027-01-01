@@ -31,11 +31,13 @@ from app.services.payroll import (
     create_payroll_employee,
     create_payroll_run,
     decimal_from_payload,
+    delete_payroll_run,
     list_payroll_employees,
     list_payroll_runs,
     payroll_run_notices,
     post_payroll_run,
     update_payroll_employee,
+    update_payroll_run,
 )
 from app.services.payroll_pap import payroll_scope
 from app.services.payslip import PDF_MIME_TYPE, build_payslip_pdf, load_payslip
@@ -411,6 +413,59 @@ def post_payroll_run_via_api(payroll_run_id: int):
         except PayrollError as exc:
             return validation_error(str(exc))
         return jsonify(_run_dict(posted)), 200
+
+
+@api_bp.patch("/payroll/runs/<int:payroll_run_id>")
+def update_payroll_run_via_api(payroll_run_id: int):
+    """Zahlungsdatum eines Entwurfs ändern."""
+    if not api_can_write():
+        return forbidden()
+    payload = request.get_json(silent=True) or {}
+    unknown = sorted(set(payload) - {"payment_date", "payroll_run_id"})
+    if unknown:
+        return validation_error(f"Unbekannte Felder: {', '.join(unknown)}.")
+    try:
+        payment_date = date.fromisoformat(str(payload.get("payment_date") or ""))
+    except ValueError:
+        return jsonify({"error": "valid payment_date is required."}), 400
+
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        run = session.get(PayrollRun, payroll_run_id)
+        if run is None or api_scoped_company(session, run.company_id) is None:
+            return jsonify({"error": "Payroll run not found."}), 404
+        try:
+            updated = update_payroll_run(
+                session=session,
+                payroll_run_id=payroll_run_id,
+                payment_date=payment_date,
+                changed_by=_api_changed_by(),
+            )
+        except PayrollError as exc:
+            session.rollback()
+            return validation_error(str(exc))
+        return jsonify(_run_dict(updated)), 200
+
+
+@api_bp.delete("/payroll/runs/<int:payroll_run_id>")
+# Die MCP-Tools sprechen nur GET, POST und PATCH.
+@api_bp.post("/payroll/runs/<int:payroll_run_id>/delete")
+def delete_payroll_run_via_api(payroll_run_id: int):
+    if not api_can_write():
+        return forbidden()
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        run = session.get(PayrollRun, payroll_run_id)
+        if run is None or api_scoped_company(session, run.company_id) is None:
+            return jsonify({"error": "Payroll run not found."}), 404
+        try:
+            delete_payroll_run(
+                session=session, payroll_run_id=payroll_run_id, changed_by=_api_changed_by()
+            )
+        except PayrollError as exc:
+            session.rollback()
+            return validation_error(str(exc))
+        return jsonify({"deleted": True, "id": payroll_run_id})
 
 
 def _payslip_file(session, payroll_run_id: int, employee_id: int):

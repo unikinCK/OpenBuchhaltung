@@ -176,7 +176,7 @@
       {% endif %}
     </section>
 
-    <section class="card">
+    <section class="card" id="lohnlaeufe">
       <h2>Lohnläufe</h2>
       {% if runs %}
         {% for run in runs %}
@@ -193,9 +193,18 @@
               {% if run.journal_entry_id %}
                 <span class="badge">Buchung #{{ run.journal_entry_id }}</span>
               {% else %}
-                <form method="post" action="{{ url_for('main.post_payroll_run_action', payroll_run_id=run.id) }}" style="display:inline">
+                <form method="post" action="{{ url_for('main.post_payroll_run_action', payroll_run_id=run.id) }}" class="inline-form">
                   <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
                   <button type="submit">Buchen</button>
+                </form>
+                <form method="post" action="{{ url_for('main.update_payroll_run_action', payroll_run_id=run.id) }}" class="inline-form">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                  <label>Zahlungsdatum <input name="payment_date" type="date" value="{{ run.payment_date.isoformat() }}" required /></label>
+                  <button type="submit" class="secondary">Datum ändern</button>
+                </form>
+                <form method="post" action="{{ url_for('main.delete_payroll_run_action', payroll_run_id=run.id) }}" class="inline-form" data-confirm="Lohnlauf-Entwurf {{ run.period_label }} löschen?">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="secondary">Entwurf löschen</button>
                 </form>
               {% endif %}
             </div>
