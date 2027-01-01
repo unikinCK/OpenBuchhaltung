@@ -338,7 +338,7 @@ TOOL_TITLES: dict[str, str] = {
     "submit_tax_office_message_elster": "Nachricht ans Finanzamt senden",
     "preflight_tax_office_message_elster": "Nachricht ans Finanzamt prüfen",
     # Lohn
-    "get_payroll_readiness": "Lohn-Voraussetzungen prüfen",
+    "get_payroll_readiness": "Umfang der Lohnabrechnung anzeigen",
     "create_payroll_employee": "Mitarbeiter anlegen",
     "list_payroll_employees": "Mitarbeiter auflisten",
     "create_payroll_run": "Lohnlauf erstellen",

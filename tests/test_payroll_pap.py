@@ -25,7 +25,7 @@ from app.services.payroll import (
     post_payroll_run,
     update_payroll_employee,
 )
-from app.services.payroll_pap import build_pap_inputs, payroll_compliance_readiness
+from app.services.payroll_pap import build_pap_inputs, payroll_scope
 from app.services.wage_tax_returns import (
     WageTaxReturnError,
     compute_wage_tax_return,
@@ -430,13 +430,65 @@ def test_employee_update_validates_and_audits() -> None:
             )
 
 
-def test_readiness_reports_builtin_pap() -> None:
-    readiness = payroll_compliance_readiness({})
-    assert readiness["pap_available"] is True
-    assert readiness["pap_years"] == [2026]
-    assert [item["year"] for item in readiness["pap_transitions"]] == [2027]
-    assert "2027 übergangsweise nach PAP 2026" in readiness["checks"][0]["detail"]
-    assert readiness["full_payroll_ready"] is False
+def _scope_items(scope: dict, section: str) -> dict[str, dict]:
+    return {item["id"]: item for item in scope[section]}
+
+
+def test_payroll_scope_reports_builtin_pap_and_external_duties() -> None:
+    scope = payroll_scope({}, eric_available=True)
+    assert scope["pap_available"] is True
+    assert scope["pap_years"] == [2026]
+    assert [item["year"] for item in scope["pap_transitions"]] == [2027]
+
+    covered = _scope_items(scope, "covered")
+    assert list(covered) == ["wage_tax", "wage_tax_return", "social_security_contributions"]
+    assert "(PAP) 2026" in covered["wage_tax"]["detail"]
+    assert covered["wage_tax"]["status"] == [
+        {"level": "warning", "text": "2027 übergangsweise nach PAP 2026"}
+    ]
+    assert covered["wage_tax_return"]["status"] == [{"level": "ok", "text": "ERiC eingerichtet"}]
+    assert list(_scope_items(scope, "external")) == ["elstam", "deuev", "wage_tax_certificate"]
+
+
+def test_payroll_scope_warns_without_eric_and_with_missing_pap_command(tmp_path: Path) -> None:
+    scope = payroll_scope(
+        {"PAYROLL_PAP_COMMAND": str(tmp_path / "fehlt")}, eric_available=False
+    )
+    covered = _scope_items(scope, "covered")
+    assert covered["wage_tax"]["status"][0]["level"] == "warning"
+    assert "Datei fehlt" in covered["wage_tax"]["status"][0]["text"]
+    assert covered["wage_tax_return"]["status"] == [
+        {"level": "warning", "text": "ERiC nicht eingerichtet, Senden nicht möglich"}
+    ]
+
+
+def test_payroll_scope_page_and_api_ignore_removed_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PAYROLL_ELSTAM_COMMAND", "/bin/sh")
+    monkeypatch.setenv("PAYROLL_DEUEV_COMMAND", "/bin/sh")
+    monkeypatch.setenv("PAYROLL_PARAMETER_VERSION", "2027")
+    app, _, _ = _create_test_app(tmp_path)
+    client = app.test_client()
+
+    payload = client.get("/api/v1/payroll/readiness").get_json()
+    assert set(payload) == {
+        "covered",
+        "external",
+        "pap_available",
+        "pap_years",
+        "pap_transitions",
+        "notes",
+    }
+
+    client.post("/auth/login", data={"username": "admin", "password": "admin123"})
+    html = client.get("/lohn").get_data(as_text=True)
+    assert "Umfang der Lohnabrechnung" in html
+    assert "ERiC nicht eingerichtet, Senden nicht möglich" in html
+    assert "Externer PAP" not in html
+    assert "vollständig bereit" not in html
+    for item in payload["covered"] + payload["external"]:
+        assert item["label"] in html
 
 
 def test_wage_tax_api_flow(tmp_path: Path) -> None:

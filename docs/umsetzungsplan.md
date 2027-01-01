@@ -547,6 +547,9 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       Aufbau `LStA_2027`, `UStVA_2027`, lokal mit ERiC 45.2.6.0 geprüft,
       Testübermittlungen angenommen; offen: ERiC 45 auf den Instanzen, KSt 2026;
       für GewSt 2026 fehlt in 45.2.6.0 noch das Prüfmodul)*
+- [x] **Umfang der Lohnabrechnung statt Payroll-Readiness** *(2027-01-01: Karte, API und
+      MCP nennen, was OpenBuchhaltung übernimmt und was außerhalb zu erledigen ist;
+      wirkungslose Variablen für ELStAM, DEÜV und Parametersatz entfernt)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
       Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)

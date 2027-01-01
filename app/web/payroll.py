@@ -25,7 +25,7 @@ from app.services.payroll import (
 from app.services.payroll_pap import (
     CHURCH_DENOMINATIONS,
     FEDERAL_STATES,
-    payroll_compliance_readiness,
+    payroll_scope,
 )
 from app.services.scoping import scoped_select
 from app.services.wage_tax_returns import (
@@ -207,6 +207,7 @@ def _render_payroll_page(
         wage_tax_views = _wage_tax_return_views(wage_tax_returns, lsta_preview)
 
     today = date.today()
+    eric_available = elster_readiness(current_app.config)["eric_validation_available"]
     return render_template(
         "lohn.html",
         companies=companies,
@@ -216,7 +217,7 @@ def _render_payroll_page(
         runs=runs,
         cost_centers=cost_centers,
         profit_centers=profit_centers,
-        payroll_readiness=payroll_compliance_readiness(current_app.config),
+        payroll_scope=payroll_scope(current_app.config, eric_available=eric_available),
         payroll_run_notices=payroll_run_notices,
         default_period=f"{today.year}-{today.month:02d}",
         today=today.isoformat(),
@@ -228,7 +229,7 @@ def _render_payroll_page(
             view["filed"] and view["period_label"] == lsta_preview.period_label
             for view in wage_tax_views
         ),
-        eric_available=elster_readiness(current_app.config)["eric_validation_available"],
+        eric_available=eric_available,
         lsta_period=lsta_period,
         lsta_preview=lsta_preview,
         lsta_error=lsta_error,
