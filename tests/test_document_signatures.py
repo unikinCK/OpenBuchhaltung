@@ -723,10 +723,13 @@ def test_client_reports_errors_without_the_token(server):
         client.download_signed("item_1")
 
 
-def test_config_rejects_bad_urls():
-    base = {"DOCUMENSO_API_TOKEN": "api_x"}
-    for url in ("documenso.test", "ftp://documenso.test", "http://u:p@documenso.test"):
+def test_base_url_rejects_bad_addresses():
+    for url in (
+        "documenso.test",
+        "ftp://documenso.test",
+        "http://u:p@documenso.test",
+        "http://documenso.test:port",
+    ):
         with pytest.raises(DocumensoError, match="DOCUMENSO_URL"):
-            documenso.load_documenso_config(base | {"DOCUMENSO_URL": url})
-    config = documenso.load_documenso_config(base | {"DOCUMENSO_URL": "http://documenso.test/"})
-    assert config.base_url == config.public_url == "http://documenso.test"
+            documenso.checked_base_url(url, "DOCUMENSO_URL")
+    assert documenso.checked_base_url(" http://documenso.test/ ", "x") == "http://documenso.test"

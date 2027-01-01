@@ -99,7 +99,8 @@ CHAT_TOOL_NAMES = {
 # Token-/Passwortverwaltung, ELSTER-Übermittlung, SEPA-Zahlläufe, FinTS
 # (PIN/TAN), Open Banking (Bank-Zustimmung), Mobilgeräte für Push-Mitteilungen und
 # die MCP-Server, auf die Obi zugreift (Obi soll seine Werkzeuge nicht selbst
-# erweitern). Sie sind entweder zu privilegiert oder verarbeiten Geheimnisse.
+# erweitern) und die Anbindung an Documenso. Sie sind entweder zu privilegiert oder
+# verarbeiten Geheimnisse.
 CHAT_BLOCKED_TOOL_KEYWORDS = (
     "user",
     "token",
@@ -111,6 +112,8 @@ CHAT_BLOCKED_TOOL_KEYWORDS = (
     "sepa",
     "push",
     "mcp_server",
+    # Wohin Belege zur Unterschrift gehen, legt nur der Administrator selbst fest (ADR-014).
+    "documenso",
     # Agenten starten und freigeben Menschen; Obi soll sich nicht selbst beauftragen (ADR-017).
     "agent",
 )

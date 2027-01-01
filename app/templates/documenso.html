@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}Documenso – OpenBuchhaltung{% endblock %}
+
+{% macro from_environment(field) %}
+  <p class="muted small">Vorgegeben durch die Umgebungsvariable <code>{{ settings.environment_variables[field] }}</code>; hier nicht änderbar.</p>
+{% endmacro %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Documenso</h1>
+      <p class="page-subtitle">Anbindung für elektronische Unterschriften, gilt für alle Mandanten dieser Installation</p>
+    </div>
+    {% if settings and settings.enabled %}
+      <div class="page-actions">
+        <form method="post" action="{{ url_for('main.check_documenso_connection_action') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="secondary">Verbindung prüfen</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if not settings %}
+    <section class="card">
+      <p class="muted">Documenso einrichten kann nur ein globaler Administrator, weil die Anbindung für alle Mandanten gilt.</p>
+    </section>
+  {% else %}
+    {% if new_webhook_secret %}
+      <p class="token-notice" role="status" style="word-break:normal;overflow-wrap:anywhere;">Neues Webhook-Geheimnis: <code>{{ new_webhook_secret }}</code><br />Es wird nur dieses eine
+        Mal angezeigt. Bitte jetzt in Documenso am <a href="#webhook">Webhook</a> eintragen; ein bisheriges gilt nicht mehr.</p>
+    {% endif %}
+    {% if settings.warnings %}
+      <ul class="flash-list">
+        {% for warning in settings.warnings %}<li class="warning">{{ warning }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+
+    <section class="card">
+      <h2>Verbindung
+        {% if settings.enabled %}<span class="badge badge-success">eingerichtet</span>{% else %}<span class="badge badge-warning">nicht eingerichtet</span>{% endif %}
+      </h2>
+      <p class="muted">PDF-Belege gehen über eine selbst betriebene Documenso-Instanz zur Unterschrift. Mit Adresse und
+        API-Token erscheint die Funktion sofort unter <strong>Belege</strong>, ohne Neustart.</p>
+      {% set env = settings.environment_variables %}
+      <form method="post" action="{{ url_for('main.update_documenso_settings_action') }}" class="stacked">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+
+        <label for="documenso-base-url">Interne Adresse</label>
+        {% if env.base_url %}
+          <input style="width:100%;max-width:32rem;opacity:0.6;" id="documenso-base-url" value="{{ settings.base_url or '' }}" disabled />
+          {{ from_environment('base_url') }}
+        {% else %}
+          <input style="width:100%;max-width:32rem;" id="documenso-base-url" name="base_url" type="url" maxlength="500" placeholder="http://documenso:3000"
+                 value="{{ form.base_url if 'base_url' in form else settings.base_url or '' }}" />
+          <p class="muted small">Adresse, unter der OpenBuchhaltung Documenso erreicht. Mit dem Compose-Overlay
+            <code>http://documenso:3000</code>; außerhalb des eigenen Netzes nur mit HTTPS.</p>
+        {% endif %}
+
+        <label for="documenso-public-url">Öffentliche Adresse</label>
+        {% if env.public_url %}
+          <input style="width:100%;max-width:32rem;opacity:0.6;" id="documenso-public-url" value="{{ settings.public_url or '' }}" disabled />
+          {{ from_environment('public_url') }}
+        {% else %}
+          <input style="width:100%;max-width:32rem;" id="documenso-public-url" name="public_url" type="url" maxlength="500" placeholder="https://sign.example.de"
+                 value="{{ form.public_url if 'public_url' in form else settings.public_url or '' }}" />
+          <p class="muted small">Adresse im Browser, für den Link zum Entwurf. Leer = wie die interne Adresse.</p>
+        {% endif %}
+
+        <label for="documenso-api-token">API-Token</label>
+        {% if env.api_token %}
+          <input style="width:100%;max-width:32rem;opacity:0.6;" id="documenso-api-token" value="hinterlegt" disabled />
+          {{ from_environment('api_token') }}
+        {% else %}
+          <input style="width:100%;max-width:32rem;" id="documenso-api-token" name="api_token" type="password" autocomplete="off" maxlength="1000"
+                 placeholder="{{ 'hinterlegt – leer lassen zum Behalten' if settings.api_token_set else 'noch nicht hinterlegt' }}" />
+          <p class="muted small">In Documenso unter den Team-Einstellungen erzeugen. Er wird verschlüsselt gespeichert und nie
+            wieder angezeigt. Bei einer anderen internen Adresse bitte neu eintragen.</p>
+        {% endif %}
+
+        {% if env.base_url and env.public_url and env.api_token %}
+        {% else %}
+          <button type="submit">Speichern und prüfen</button>
+        {% endif %}
+      </form>
+      {% if settings.updated_at %}<p class="muted small">Zuletzt geändert {{ settings.updated_at | datum_zeit }} von {{ settings.updated_by }}.</p>{% endif %}
+    </section>
+
+    <section class="card" id="webhook">
+      <h2>Webhook
+        {% if settings.webhook_secret_set %}<span class="badge badge-success">Geheimnis hinterlegt</span>{% else %}<span class="badge badge-warning">Geheimnis fehlt</span>{% endif %}
+      </h2>
+      <p class="muted">Über den Webhook meldet Documenso Änderungen von selbst. Ohne ihn lässt sich der Stand unter
+        „Unterschriften“ von Hand abrufen. In Documenso unter den Team-Einstellungen einen Webhook mit diesen Angaben anlegen:</p>
+      <p><strong>Webhook-Adresse:</strong><br /><code style="word-break:break-all;">{{ settings.webhook.url }}</code></p>
+      <p class="muted small">
+        {% if settings.webhook.same_network %}Gilt für Documenso aus dem Compose-Overlay. Läuft es auf einem anderen Server:
+        {% else %}Documenso muss diese Adresse erreichen. Läuft es mit dem Compose-Overlay neben OpenBuchhaltung:
+        {% endif %}<code style="word-break:break-all;">{{ settings.webhook.alternative_url }}</code>
+      </p>
+      <p><strong>Ereignisse:</strong></p>
+      <ul>{% for event in settings.webhook.events %}<li><code>{{ event }}</code></li>{% endfor %}</ul>
+
+      <p><strong>Geheimnis:</strong></p>
+      {% if env.webhook_secret %}
+        {{ from_environment('webhook_secret') }}
+      {% else %}
+        <div class="inline-form">
+          <form method="post" action="{{ url_for('main.set_documenso_webhook_secret_action') }}"
+                {% if settings.webhook_secret_set %}data-confirm="Neues Geheimnis erzeugen? Das bisherige gilt dann nicht mehr und ist auch in Documenso zu ersetzen."{% endif %}>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="action" value="generate" />
+            <button type="submit">{{ 'Neues Geheimnis erzeugen' if settings.webhook_secret_set else 'Geheimnis erzeugen' }}</button>
+          </form>
+          {% if settings.sources.webhook_secret %}
+            <form method="post" action="{{ url_for('main.set_documenso_webhook_secret_action') }}"
+                  data-confirm="Webhook-Geheimnis entfernen? Der Stand ist dann von Hand abzurufen.">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+              <input type="hidden" name="action" value="remove" />
+              <button type="submit" class="secondary">Geheimnis entfernen</button>
+            </form>
+          {% endif %}
+        </div>
+        <details style="margin-top:0.75rem;">
+          <summary>Vorhandenes Geheimnis eintragen</summary>
+          <form method="post" action="{{ url_for('main.set_documenso_webhook_secret_action') }}" class="stacked">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="action" value="save" />
+            <label for="documenso-webhook-secret">Webhook-Geheimnis (mindestens 16 Zeichen)</label>
+            <input style="width:100%;max-width:32rem;" id="documenso-webhook-secret" name="webhook_secret" type="password" autocomplete="off" required minlength="16" maxlength="1000" />
+            <button type="submit">Geheimnis speichern</button>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+
+    {% if settings.stored_in_database %}
+      <section class="card">
+        <h2>Anbindung entfernen</h2>
+        <p class="muted">Löscht die hier gespeicherten Adressen, den API-Token und das Webhook-Geheimnis. Umgebungsvariablen
+          bleiben gültig, ebenso alle Daten in Documenso.</p>
+        {% if settings.open_signatures %}
+          <p><span class="badge badge-warning">Achtung</span> {{ settings.open_signatures }} {{ 'Anforderung ist' if settings.open_signatures == 1 else 'Anforderungen sind' }}
+            noch offen. Ohne die Verbindung lassen sie sich weder abrufen noch zurückziehen, und die Belege bleiben gesperrt.</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('main.clear_documenso_settings_action') }}"
+              data-confirm="Gespeicherte Anbindung an Documenso entfernen?">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="secondary">Entfernen</button>
+        </form>
+      </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

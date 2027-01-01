@@ -55,11 +55,16 @@ def api_can_write() -> bool:
     return user["role"] in WRITE_ROLES
 
 
-def api_can_create_tenant() -> bool:
+def api_is_global_admin() -> bool:
+    """Administrator ohne Mandant oder globaler API-Token: instanzweite Einstellungen."""
     user = current_api_user()
     if user is None:
         return True
     return user["role"] == ROLE_ADMIN and user.get("tenant_id") is None
+
+
+def api_can_create_tenant() -> bool:
+    return api_is_global_admin()
 
 
 def forbidden():

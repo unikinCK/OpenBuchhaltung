@@ -434,9 +434,9 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_KEY_FILE` | – | Open Banking (PSD2) über Enable Banking: Anwendungs-ID und Pfad zum privaten RSA-Schlüssel (PEM). |
 | `ENABLE_BANKING_REDIRECT_URL` | Callback der Instanz | Rücksprung-URL nach der Bank-Zustimmung (in der Enable-Banking-Anwendung hinterlegen, https). |
 | `ENABLE_BANKING_API_URL` | `https://api.enablebanking.com` | API-Basis-URL von Enable Banking. |
-| `DOCUMENSO_URL`, `DOCUMENSO_API_TOKEN` | – (aus) | Adresse, unter der die App Documenso erreicht, und API-Token des Teams; siehe [Belege unterschreiben lassen](#belege-unterschreiben-lassen-documenso). |
+| `DOCUMENSO_URL`, `DOCUMENSO_API_TOKEN` | – (aus) | Adresse, unter der die App Documenso erreicht, und API-Token des Teams; geht den Einstellungen unter **Verwaltung → Documenso** vor, der Token nur zusammen mit der Adresse. Siehe [Belege unterschreiben lassen](#belege-unterschreiben-lassen-documenso). |
 | `DOCUMENSO_PUBLIC_URL` | `DOCUMENSO_URL` | Adresse von Documenso im Browser (Link zum Entwurf; im Overlay auch die Adresse in den Einladungen). |
-| `DOCUMENSO_WEBHOOK_SECRET` | – | Geheimnis des Webhooks; ohne Angabe ist der Endpunkt aus und der Stand wird von Hand abgerufen. |
+| `DOCUMENSO_WEBHOOK_SECRET` | – | Geheimnis des Webhooks; geht dem in der Verwaltung hinterlegten vor. Ohne beides ist der Endpunkt aus und der Stand wird von Hand abgerufen. |
 | `DATEV_CONSULTANT_NUMBER`, `DATEV_CLIENT_NUMBER` | `1000`, – | Berater-/Mandantennummer im DATEV-Export. |
 | `SELLER_STREET`, `SELLER_POSTAL_CODE`, `SELLER_CITY`, `SELLER_COUNTRY_CODE`, `SELLER_VAT_ID` | leer, `DE` | Rückfallwerte für leere Felder der Firmendaten (Rechnungen, E-Rechnungs-Export, Mahnschreiben). |
 | `ELSTER_ENVIRONMENT` | `test` | `test` (Datensatz mit Testmerker) oder `production`. |
@@ -1408,11 +1408,24 @@ Zweifel bitte rechtlich prüfen lassen.
    Unterzeichner müssen die Adresse erreichen, auch von außerhalb.
 4. Dort ein Konto anlegen und die Mailadresse bestätigen, danach `DOCUMENSO_DISABLE_SIGNUP=true`
    setzen und den Dienst neu starten.
-5. In Documenso unter den Team-Einstellungen einen API-Token erzeugen (`DOCUMENSO_API_TOKEN`) und einen
-   Webhook anlegen: Adresse `http://app:8000/api/v1/document-signatures/webhook`, Geheimnis wie
-   `DOCUMENSO_WEBHOOK_SECRET`, Ereignisse `document.sent`, `document.recipient.completed`,
-   `document.completed`, `document.rejected` und `document.cancelled`. Liegt Documenso woanders, gilt die öffentliche Adresse der App.
-6. `DOCUMENSO_URL=http://documenso:3000` setzen und die App neu starten.
+5. In Documenso unter den Team-Einstellungen einen API-Token erzeugen. In OpenBuchhaltung als globaler
+   Administrator unter **Verwaltung → Documenso** die interne Adresse `http://documenso:3000` und den Token
+   eintragen; **Speichern und prüfen** testet beides. Die Funktion erscheint sofort, ohne Neustart.
+6. Dort **Geheimnis erzeugen** und in Documenso einen Webhook mit der angezeigten Adresse
+   (`http://app:8000/api/v1/document-signatures/webhook`), dem Geheimnis und den Ereignissen `document.sent`,
+   `document.recipient.completed`, `document.completed`, `document.rejected` und `document.cancelled` anlegen.
+   Liegt Documenso woanders, gilt die öffentliche Adresse der App.
+
+**Umgebungsvariablen statt Oberfläche:** `DOCUMENSO_URL`, `DOCUMENSO_PUBLIC_URL`, `DOCUMENSO_API_TOKEN` und
+`DOCUMENSO_WEBHOOK_SECRET` gelten weiter und gehen je Feld vor; die Seite zeigt diese Felder gesperrt an. Der
+Token aus der Umgebung zählt nur zusammen mit `DOCUMENSO_URL`, damit er nie an eine in der Oberfläche
+eingetragene Adresse geht. Wer umsteigen will, trägt nach dem Entfernen der Variablen und einem Neustart alles
+in der Verwaltung ein.
+
+Die Einstellungen gelten für alle Mandanten, deshalb ändert sie nur ein globaler Administrator (ohne Mandant).
+Token und Geheimnis liegen mit `SECRET_KEY` verschlüsselt in der Datenbank und werden nie wieder angezeigt; nach
+einem Wechsel von `SECRET_KEY` sind sie neu einzutragen. Interne Adressen sind erlaubt, außerhalb des eigenen
+Netzes ist HTTPS Pflicht. Container, Mailversand und Zertifikat von Documenso bleiben Sache von Compose.
 
 `backup.sh` sichert mit diesem Overlay auch die Datenbank von Documenso (`documenso.dump`: offene Vorgänge,
 Konten, Protokoll). Nicht enthalten sind die `.env` mit den `DOCUMENSO_*`-Schlüsseln und das Zertifikat unter
@@ -1427,6 +1440,11 @@ die nicht passen, liefern 422, Fehler von Documenso 502. MCP: `request_document_
 `list_document_signatures`, `get_document_signature`, `refresh_document_signature`,
 `cancel_document_signature`; im KI-Chat laufen die schreibenden nach Bestätigung. Signierlinks gibt keine
 Schnittstelle aus.
+
+API zur Einrichtung (globaler Administrator): `GET`/`PATCH /api/v1/documenso-settings` (`base_url`, `public_url`,
+`api_token`, `webhook_secret`, `generate_webhook_secret`; `null` entfernt einen Wert), `POST …/check` (502, wenn
+Documenso nicht antwortet oder den Token ablehnt), `POST …/delete`. MCP: `get_documenso_settings`,
+`update_documenso_settings`, `check_documenso_connection`, `clear_documenso_settings`; im KI-Chat gesperrt.
 
 ## Ausgangsrechnungen
 
