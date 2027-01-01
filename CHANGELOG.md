@@ -24,6 +24,15 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 - **Geändert:** Fehlt der eingebundenen ERiC-Bibliothek das Prüfmodul für das Jahr, nennt die Fehlermeldung das Modul und
   die nötige ERiC-Version.
 
+### KI-Chat: Überlegungen bleiben beim Nachschlagen erhalten
+- **Geändert:** Schlägt Obi für eine Frage etwas nach, bekommt das Modell danach auch seine eigenen Überlegungen wieder.
+  Bisher sah es nur das Ergebnis und überlegte nach jedem Werkzeugaufruf von vorn. Das gilt für Chat und Agenten,
+  solange die Frage bearbeitet wird; gespeichert oder angezeigt werden die Überlegungen nicht.
+- Die Rückgabe greift nur, wenn der KI-Server die Überlegungen im Klartext liefert (LM Studio). Lehnt ein Server sie ab,
+  läuft die Frage ohne sie weiter. Ihr Umfang ist auf etwa ein Reasoning-Budget (`CHAT_LLM_MAX_REASONING_TOKENS`) begrenzt.
+- **Neu:** `tools/fachpruefung.py` lässt ein Modell eine Fachprüfung schreiben, wahlweise ohne Hilfe, mit Obis Wissen
+  oder zusätzlich mit einer eigenen Gesetzessammlung. Klausuren und Lösungen gehören nicht ins Repo.
+
 ### Lohnsteuer 2027: Übergangsregelung des BMF (ADR-013)
 - **Neu:** Lohnmonate 2027 rechnet OpenBuchhaltung übergangsweise nach dem amtlichen PAP 2026, bis der PAP 2027
   hinterlegt ist (BMF-Schreiben vom 04.12.2026, IV C 5 - S 2361/00025/017/034). Bisher brach die Berechnung für 2027
