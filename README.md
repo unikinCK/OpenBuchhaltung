@@ -132,7 +132,8 @@ Wichtig zur Einordnung:
   berechnet, festgehalten und über ELSTER übermittelt; Fälle, die OpenBuchhaltung
   nicht berechnet, nennt [der eigene Abschnitt](#lohnsteuer-anmeldung-über-elster). ELStAM-Abruf,
   Lohnsteuerbescheinigung und DEÜV-Meldungen fehlen noch. Ein lokaler
-  `PAYROLL_PAP_COMMAND`-Runner kann den integrierten PAP ersetzen.
+  `PAYROLL_PAP_COMMAND`-Runner kann den integrierten PAP ersetzen. Die Seite „Lohn“ zeigt oben,
+  was OpenBuchhaltung übernimmt und was außerhalb zu erledigen ist.
 
 ## Planung & Dokumentation
 
@@ -449,8 +450,6 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `ELSTER_POSTBOX_FETCH_TIME` | `07:00` | Uhrzeit (Europe/Berlin) des täglichen automatischen Abrufs des ELSTER-Postfachs durch `flask elster-postbox-fetch --loop` (Compose-Dienst `elster-postbox` im Overlay `docker-compose.eric.yml`). |
 | `PAYROLL_PAP_COMMAND` | – | Externer Lohnsteuer-PAP-Runner; hat Vorrang vor dem integrierten amtlichen PAP. |
 | `PAYROLL_PAP_TIMEOUT_SECONDS` | `30` | Timeout des PAP-Runners. |
-| `PAYROLL_PARAMETER_VERSION` | `manual` | Kennung des Lohn-Parametersatzes. |
-| `PAYROLL_ELSTAM_COMMAND`, `PAYROLL_DEUEV_COMMAND` | – | Runner für ELStAM/DEÜV (Readiness-Anzeige). |
 
 **MCP-Server**
 

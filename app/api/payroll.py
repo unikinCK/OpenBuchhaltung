@@ -16,6 +16,7 @@ from app.api.helpers import (
     validation_error,
 )
 from app.auth import current_api_user
+from app.services.elster import elster_readiness
 from app.services.payroll import (
     UPDATABLE_EMPLOYEE_FIELDS,
     PayrollEmployeeInput,
@@ -31,7 +32,7 @@ from app.services.payroll import (
     post_payroll_run,
     update_payroll_employee,
 )
-from app.services.payroll_pap import payroll_compliance_readiness
+from app.services.payroll_pap import payroll_scope
 from app.services.wage_tax_returns import (
     WageTaxReturnError,
     compute_wage_tax_return,
@@ -307,7 +308,8 @@ def create_payroll_employee_via_api():
 
 @api_bp.get("/payroll/readiness")
 def get_payroll_readiness_via_api():
-    return jsonify(payroll_compliance_readiness(current_app.config)), 200
+    eric_available = elster_readiness(current_app.config)["eric_validation_available"]
+    return jsonify(payroll_scope(current_app.config, eric_available=eric_available)), 200
 
 
 @api_bp.get("/payroll/employees")

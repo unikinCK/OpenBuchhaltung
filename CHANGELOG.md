@@ -8,6 +8,17 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Lohn: Umfang der Lohnabrechnung statt „Payroll-Compliance“
+- **Geändert:** Die Seite „Lohn“ zeigt oben, was OpenBuchhaltung übernimmt (Lohnsteuer, Lohnsteuer-Anmeldung,
+  SV-Beiträge nach hinterlegten Prozentsätzen) und was außerhalb zu erledigen ist (ELStAM, DEÜV-Meldungen,
+  Lohnsteuerbescheinigung). Der Stand von ERiC und die Übergangsregelung 2027 stehen dabei; ein externer PAP wird nur
+  genannt, wenn er eingerichtet ist.
+- **Entfernt:** `PAYROLL_ELSTAM_COMMAND`, `PAYROLL_DEUEV_COMMAND` und `PAYROLL_PARAMETER_VERSION`. Sie hatten außer der
+  Anzeige keine Wirkung, konnten aber „vollständig bereit“ melden. Noch gesetzte Werte werden ignoriert.
+- **Geändert (API/MCP):** `GET /api/v1/payroll/readiness` und `get_payroll_readiness` liefern dieselben Listen als
+  `covered` und `external`. Die Felder `full_payroll_ready`, `missing_requirements`, `parameter_version` und `checks`
+  entfallen.
+
 ### Backup: Datenbank von Documenso
 - **Neu:** `backup.sh` sichert mit dem Overlay `docker-compose.documenso.yml` auch die Datenbank von Documenso
   (`documenso.dump`), also offene Unterschriften, Konten und Protokoll. `meta.txt` nennt den Stand und die Version von

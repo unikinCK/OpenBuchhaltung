@@ -8291,8 +8291,10 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="get_payroll_readiness",
         description=(
-            "Prueft Payroll-Compliance-Voraussetzungen fuer PAP, ELStAM und "
-            "DEUEV/SV-Runner."
+            "Zeigt den Umfang der Lohnabrechnung: 'covered' nennt, was OpenBuchhaltung "
+            "uebernimmt (Lohnsteuer, Lohnsteuer-Anmeldung, SV-Beitraege nach Raten) samt Stand "
+            "der Einrichtung, 'external', was ausserhalb zu erledigen ist (ELStAM, "
+            "DEUEV-Meldungen, Lohnsteuerbescheinigung)."
         ),
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
         http_method="GET",

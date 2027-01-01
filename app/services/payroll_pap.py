@@ -1,4 +1,4 @@
-"""PAP-/Payroll-Compliance-Adapter.
+"""Lohnsteuer nach PAP und Umfang der Lohnabrechnung.
 
 Die Lohnsteuer rechnet OpenBuchhaltung nach dem amtlichen Programmablaufplan (PAP)
 des BMF, der aus dem veröffentlichten XML erzeugt wird (``app.services.pap``).
@@ -72,74 +72,87 @@ class PayrollPapResult:
     details: dict[str, object] | None = None
 
 
-def payroll_compliance_readiness(config: Mapping[str, object]) -> dict[str, object]:
-    pap_command = str(config.get("PAYROLL_PAP_COMMAND") or "").strip()
-    elstam_command = str(config.get("PAYROLL_ELSTAM_COMMAND") or "").strip()
-    deuev_command = str(config.get("PAYROLL_DEUEV_COMMAND") or "").strip()
-    parameter_version = str(config.get("PAYROLL_PARAMETER_VERSION") or "manual").strip()
-
+def payroll_scope(config: Mapping[str, object], *, eric_available: bool) -> dict[str, object]:
+    """Was OpenBuchhaltung in der Lohnabrechnung übernimmt und was außerhalb zu erledigen ist."""
     years = pap.supported_years()
     transitions = pap.active_transitions()
-    checks = [
-        {
-            "id": "pap_builtin",
-            "label": "Lohnsteuer-PAP (amtlich, integriert)",
-            "ok": bool(years),
-            "required_for_full_payroll": False,
-            "detail": ", ".join(
-                [f"PAP {year}" for year in years]
-                + [f"{item.year} übergangsweise nach PAP {item.pap_year}" for item in transitions]
-            )
-            or "kein Jahr hinterlegt",
-        },
-        _command_check(
-            "pap_command",
-            "PAP command runner",
-            pap_command,
-            required_for_full_payroll=False,
-        ),
-        _command_check(
-            "elstam_command",
-            "ELStAM command runner",
-            elstam_command,
-            required_for_full_payroll=True,
-        ),
-        _command_check(
-            "deuev_command",
-            "DEUEV/SV command runner",
-            deuev_command,
-            required_for_full_payroll=True,
-        ),
-        {
-            "id": "parameter_version",
-            "label": "Payroll parameter version",
-            "ok": bool(parameter_version and parameter_version != "manual"),
-            "required_for_full_payroll": True,
-            "detail": parameter_version or "manual",
-        },
-    ]
-    missing = [
-        str(check["id"])
-        for check in checks
-        if check["required_for_full_payroll"] and not check["ok"]
-    ]
+    pap_command = str(config.get("PAYROLL_PAP_COMMAND") or "").strip()
+    pap_command_exists = bool(pap_command) and Path(pap_command).exists()
+
+    if pap_command:
+        wage_tax_detail = (
+            "Laufender Monatslohn über den externen PAP (PAYROLL_PAP_COMMAND), in Lohnläufen für "
+            "alle Mitarbeiter. Der Lohnsteuer-Rechner nutzt weiter den integrierten amtlichen PAP."
+        )
+        wage_tax_status = [
+            _status("ok", "Externer PAP eingerichtet, hat Vorrang")
+            if pap_command_exists
+            else _status("warning", "Externer PAP eingerichtet, Datei fehlt: Lohnläufe scheitern")
+        ]
+    else:
+        wage_tax_detail = (
+            "Laufender Monatslohn nach dem amtlichen Programmablaufplan (PAP) "
+            f"{', '.join(str(year) for year in years)}, sofern beim Mitarbeiter als "
+            "Berechnungsart gewählt."
+        )
+        wage_tax_status = [
+            _status("warning", f"{item.year} übergangsweise nach PAP {item.pap_year}")
+            for item in transitions
+        ]
+
     return {
-        "full_payroll_ready": not missing,
-        "pap_available": bool(years) or bool(checks[1]["ok"]),
+        "covered": [
+            {
+                "id": "wage_tax",
+                "label": "Lohnsteuer, Soli, Kirchensteuer",
+                "detail": wage_tax_detail,
+                "status": wage_tax_status,
+            },
+            {
+                "id": "wage_tax_return",
+                "label": "Lohnsteuer-Anmeldung",
+                "detail": "Berechnen, prüfen und über ELSTER senden.",
+                "status": [
+                    _status("ok", "ERiC eingerichtet")
+                    if eric_available
+                    else _status("warning", "ERiC nicht eingerichtet, Senden nicht möglich")
+                ],
+            },
+            {
+                "id": "social_security_contributions",
+                "label": "Sozialversicherungsbeiträge",
+                "detail": "Nur nach den Prozentsätzen, die beim Mitarbeiter hinterlegt sind. "
+                "Bitte jährlich prüfen.",
+                "status": [],
+            },
+        ],
+        "external": [
+            {
+                "id": "elstam",
+                "label": "ELStAM",
+                "detail": "Mitarbeiter in Mein ELSTER an- und abmelden, Merkmale abrufen und "
+                "hier in die Stammdaten übernehmen.",
+            },
+            {
+                "id": "deuev",
+                "label": "Meldungen zur Sozialversicherung (DEÜV)",
+                "detail": "Über das SV-Meldeportal oder ein zugelassenes Lohnprogramm.",
+            },
+            {
+                "id": "wage_tax_certificate",
+                "label": "Lohnsteuerbescheinigung",
+                "detail": "In Mein ELSTER, jeweils bis Ende Februar des Folgejahres.",
+            },
+        ],
+        "pap_available": bool(years) or pap_command_exists,
         "pap_years": years,
         "pap_transitions": [item.as_dict() for item in transitions],
-        "parameter_version": parameter_version,
-        "checks": checks,
-        "missing_requirements": missing,
-        "notes": [
-            "Lohnsteuer, Solidaritätszuschlag und Kirchensteuer rechnet OpenBuchhaltung "
-            "für Mitarbeiter mit Berechnungsart 'pap' nach dem amtlichen PAP des BMF.",
-            "Ein konfigurierter PAYROLL_PAP_COMMAND hat Vorrang vor dem integrierten PAP.",
-            "Sozialversicherungsbeiträge laufen weiter über die hinterlegten Raten; "
-            "ELStAM-Abruf und DEÜV-Meldungen sind nicht enthalten.",
-            *(item.notice for item in transitions),
-        ],
+        "notes": [item.notice for item in transitions],
     }
+
+
+def _status(level: str, text: str) -> dict[str, str]:
+    return {"level": level, "text": text}
 
 
 def calculate_pap_wage_tax(
@@ -346,20 +359,3 @@ def _age_at(birth_date: date, day: date) -> int:
     if (day.month, day.day) < (birth_date.month, birth_date.day):
         years -= 1
     return years
-
-
-def _command_check(
-    check_id: str,
-    label: str,
-    command: str,
-    *,
-    required_for_full_payroll: bool,
-) -> dict[str, object]:
-    exists = bool(command and Path(command).exists())
-    return {
-        "id": check_id,
-        "label": label,
-        "ok": exists,
-        "required_for_full_payroll": required_for_full_payroll,
-        "detail": command or "not configured",
-    }
