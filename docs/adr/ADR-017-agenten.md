@@ -45,6 +45,18 @@ Genauere Anweisungen halfen nur teilweise. Deshalb:
 - **Rechnen im Programm.** Fristen (`tax_deadlines`) und Liquidität (`liquidity`) sind normale Funktionen mit Seite, REST und
   MCP. Agenten rufen sie auf; die fertige Übersicht setzt das Programm ein, bei der Liquiditätsvorschau immer.
 
+**Das Programm zählt, was der Agent gelesen hat** (Ergänzung vom 2027-01-01). Werkzeugergebnisse werden ab 20.000 Zeichen
+gekürzt. In einem echten Lauf sah der Agent so nur einen Bruchteil der Buchungen, wiederholte dieselbe Abfrage und berichtete
+trotzdem über den ganzen Zeitraum. Deshalb:
+- **Abdeckung** (`app/services/agent_coverage.py`). Zu jeder Liste merkt sich das Programm, wie viele Datensätze vollständig
+  beim Modell ankamen und wie viele es gibt. Fehlt etwas, geht der Bericht einmal zurück. Liest der Agent den Rest nicht,
+  setzt das Programm den Hinweis selbst an den Anfang des Berichts. Listen zum Nachschlagen (Konten, Partner) zählen nicht.
+- **Seiten, die ankommen.** `list_journal_entries` blättert mit `offset` und hat eine kompakte Form, deren Seiten unter der
+  Grenze bleiben. Eine wiederholte gekürzte Abfrage beantwortet das Programm nur mit dem Hinweis aufs Weiterblättern.
+- **Buchungsprüfung im Programm** (`app/services/booking_review.py`). Doppelbuchungen, fehlende Belege, Partner im Ausland
+  und Stornos sind Vergleiche über alle Buchungen und damit Rechenarbeit. Auch dafür gibt es Seite, REST und MCP; im Bericht
+  des Agenten `buchungspruefung` stehen die Ergebnisse immer.
+
 **Zeitplan im eigenen Dienst.** `flask agents --loop` (Compose-Dienst `agents`) prüft jede Minute, was fällig ist. Ein
 geplanter Lauf nutzt den KI-Zugang des Benutzers, der den Zeitplan eingestellt hat. Verliert dieser Benutzer das
 Schreibrecht, den Mandanten oder sein Konto, endet der Lauf mit Fehler und der Zeitplan wird ausgeschaltet. Verpasste Termine
@@ -57,6 +69,7 @@ werden einmal nachgeholt, nicht einzeln.
   50 Vorschläge und 240.000 Zeichen Werkzeugergebnisse.
 - Negativ: ein Lauf endet mit dem Prozess. Bleibt das Lebenszeichen aus, gilt er als fehlgeschlagen.
 - Negativ: die Prüfungen erkennen nur, wofür es eine Regel gibt. Freigeben bleibt eine Entscheidung mit Blick auf den Beleg.
+- Negativ: die Abdeckung zählt, was beim Modell ankam, nicht, was es davon beachtet hat.
 - Offen: Push-Nachricht nach einem geplanten Lauf.
 - Offen: Vorschläge bestimmter Art ohne Freigabe ausführen. Das bräuchte eine eigene Entscheidung.
 

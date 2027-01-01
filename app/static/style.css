@@ -1298,6 +1298,14 @@ a.account-link:hover {
   max-width: 12rem;
 }
 
+.mailbox-table td.col-mail {
+  min-width: 14rem;
+}
+
+.mailbox-table td.col-files {
+  min-width: 10rem;
+}
+
 .journal-table td.col-posting {
   min-width: 12rem;
 }

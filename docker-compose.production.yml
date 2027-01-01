@@ -177,6 +177,37 @@ services:
       app:
         condition: service_healthy
 
+  # Abruf der Belegpostfächer mit eingeschaltetem automatischem Abruf (ADR-018): ein einzelner
+  # Prozess, je Postfach alle DOCUMENT_MAILBOX_INTERVAL_MINUTES Minuten. Er legt die Belege im
+  # selben Upload-Verzeichnis ab wie die App.
+  document-mailbox:
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    command: ["flask", "--app", "run", "document-mailbox-fetch", "--loop"]
+    restart: unless-stopped
+    # Kein Webserver: den HTTP-Healthcheck des Images nicht erben (sonst „unhealthy“).
+    healthcheck:
+      disable: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
+      DATABASE_URL: postgresql+psycopg://openbuchhaltung:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/openbuchhaltung
+      DB_AUTO_MIGRATE: "0"
+      DOCUMENT_MAILBOX_INTERVAL_MINUTES: ${DOCUMENT_MAILBOX_INTERVAL_MINUTES:-60}
+      DOCUMENT_MAILBOX_ALLOWED_HOSTS: ${DOCUMENT_MAILBOX_ALLOWED_HOSTS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+    volumes:
+      - app_data:/app/instance
+    depends_on:
+      app:
+        condition: service_healthy
+
   # Geplante Läufe der Agenten (ADR-017): ein einzelner Prozess, der jede Minute nach fälligen
   # Terminen sieht. Er braucht dieselben CHAT_LLM_*-Werte wie die App (aus .env).
   agents:

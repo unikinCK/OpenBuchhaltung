@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}Buchungsprüfung – OpenBuchhaltung{% endblock %}
+
+{% macro entry_link(entry) %}<a href="{{ url_for('main.journal_entry_detail_page', journal_entry_id=entry.id) }}">{{ entry.posting_number }}</a>{% endmacro %}
+
+{% macro entry_table(rows, currency) %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Buchung</th><th>Datum</th><th>Text</th><th>Partner</th><th class="num">Betrag</th></tr></thead>
+      <tbody>
+        {% for entry in rows %}
+          <tr>
+            <td class="nowrap">{{ entry_link(entry) }}</td>
+            <td class="nowrap">{{ entry.entry_date | datum }}</td>
+            <td>{{ entry.description }}</td>
+            <td>{{ entry.partner or '–' }}</td>
+            <td class="num">{{ entry.amount | betrag }} {{ currency }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
+{% block content %}
+  <h1 class="page-title">Buchungsprüfung</h1>
+  <p class="page-subtitle">Was in den Buchungen eines Zeitraums auffällt. Anhaltspunkte, keine Fehler.</p>
+  {% if not review %}
+    <section class="card"><p class="muted">Bitte zuerst eine Gesellschaft anlegen.</p></section>
+  {% else %}
+    {% set currency = '€' if review.currency_code == 'EUR' else review.currency_code %}
+    {% set groups = review.groups %}
+    {% set fine = review.foreign_partners_fine %}
+    <section class="card">
+      <form method="get" action="{{ url_for('main.booking_review_page') }}" class="filter-bar">
+        <input type="hidden" name="company_id" value="{{ selected_company_id }}" />
+        <input type="date" name="date_from" value="{{ review.period.date_from }}" aria-label="Von-Datum" title="Von" />
+        <input type="date" name="date_to" value="{{ review.period.date_to }}" aria-label="Bis-Datum" title="Bis" />
+        <button type="submit" class="secondary">Prüfen</button>
+      </form>
+      <p>Geprüft: {{ review.entries_checked }} {{ 'Buchung' if review.entries_checked == 1 else 'Buchungen' }} vom {{ review.period.date_from | datum }} bis {{ review.period.date_to | datum }}.</p>
+    </section>
+
+    <section class="card" id="doppelbuchungen">
+      <h2>{{ labels.duplicates }} <span class="count">{{ groups.duplicates | length }}</span></h2>
+      {% if groups.duplicates %}
+        <div class="table-scroll">
+          <table data-no-sort>
+            <thead><tr><th>Buchungen</th><th class="num">Betrag</th><th>Grund</th></tr></thead>
+            <tbody>
+              {% for item in groups.duplicates %}
+                <tr>
+                  <td>{% for entry in item.entries %}<div>{{ entry_link(entry) }}, {{ entry.entry_date | datum }}, {% if entry.partner %}{{ entry.partner }}, {% endif %}{{ entry.description }}</div>{% endfor %}</td>
+                  <td class="num">{{ item.entries[0].amount | betrag }} {{ currency }}</td>
+                  <td>{{ item.reason }}{% if item.note %}<br /><span class="muted small">{{ item.note }}</span>{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="muted">Keine gefunden.</p>{% endif %}
+    </section>
+
+    <section class="card" id="ausland">
+      <h2>{{ labels.foreign_partners }} <span class="count">{{ groups.foreign_partners | length }}</span></h2>
+      {% if groups.foreign_partners %}
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Buchung</th><th>Datum</th><th>Art</th><th>Partner</th><th class="num">Betrag</th><th>Was zu prüfen ist</th></tr></thead>
+            <tbody>
+              {% for item in groups.foreign_partners %}
+                <tr>
+                  <td class="nowrap">{{ entry_link(item.entry) }}</td>
+                  <td class="nowrap">{{ item.entry.entry_date | datum }}</td>
+                  <td class="nowrap">{{ 'Verkauf' if item.direction == 'sale' else 'Einkauf' }}</td>
+                  <td>{{ item.sign }}</td>
+                  <td class="num">{{ item.entry.amount | betrag }} {{ currency }}</td>
+                  <td>{{ item.problem }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="muted">Nichts zu prüfen.</p>{% endif %}
+      <p class="muted small">Unauffällig: {{ fine.purchase }} {{ 'Einkauf' if fine.purchase == 1 else 'Einkäufe' }}, {{ fine.sale }} {{ 'Verkauf' if fine.sale == 1 else 'Verkäufe' }}.</p>
+    </section>
+
+    <section class="card" id="stornos">
+      <h2>{{ labels.reversals }} <span class="count">{{ groups.reversals | length }}</span></h2>
+      {% if groups.reversals %}
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Storno</th><th>Datum</th><th>Storniert</th><th>Anlagegut</th><th>Neu gebucht</th><th class="num">Betrag Storno</th><th class="num">Betrag neu</th></tr></thead>
+            <tbody>
+              {% for item in groups.reversals %}
+                <tr>
+                  <td class="nowrap">{{ entry_link(item.reversal) }}</td>
+                  <td class="nowrap">{{ item.reversal.entry_date | datum }}</td>
+                  <td>{% if item.original %}{{ entry_link(item.original) }}{% else %}–{% endif %}</td>
+                  <td>{% if item.asset %}{{ item.asset.number }} {{ item.asset.name }}{% else %}–{% endif %}</td>
+                  <td>{% if item.rebooking %}{{ entry_link(item.rebooking) }}{% else %}–{% endif %}</td>
+                  <td class="num">{{ item.reversal.amount | betrag }} {{ currency }}</td>
+                  <td class="num">{% if item.rebooking %}{{ item.rebooking.amount | betrag }} {{ currency }}{% else %}–{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="muted">Keine Stornos im Zeitraum.</p>{% endif %}
+    </section>
+
+    <section class="card" id="belege">
+      <h2>{{ labels.missing_documents }} <span class="count">{{ groups.missing_documents | length }}</span></h2>
+      {% if groups.missing_documents %}{{ entry_table(groups.missing_documents, currency) }}
+      {% else %}<p class="muted">Zu jeder Buchung, die einen Beleg braucht, gibt es einen.</p>{% endif %}
+      {% for name in without_document if groups[name] %}
+        <details>
+          <summary>{{ labels[name] }} ({{ groups[name] | length }}), kein eigener Beleg nötig</summary>
+          {{ entry_table(groups[name], currency) }}
+        </details>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2>So wird geprüft</h2>
+      <ul class="muted small">{% for note in review.notes %}<li>{{ note }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+{% endblock %}

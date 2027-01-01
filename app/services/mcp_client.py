@@ -146,7 +146,9 @@ def check_outbound_url(url: str) -> None:
     except OSError:
         return
     if any(
-        ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved
+        # ::1 gilt in Python zugleich als „reserviert“; localhost bleibt trotzdem erlaubt.
+        not ip.is_loopback
+        and (ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved)
         for ip in addresses
     ):
         raise McpClientError("Die Adresse des Servers ist nicht zulässig.")

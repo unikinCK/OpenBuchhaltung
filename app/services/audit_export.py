@@ -352,7 +352,8 @@ FIELD_DESCRIPTIONS = {
     "capture_source": (
         "Erfassungsweg des Belegs: web, api, einvoice, mobile_scan (Scan in der iOS-App), "
         "mobile_share (aus einer anderen App geteilt), sales_invoice (Ausgangsrechnung), "
-        "signature (unterschriebenes PDF aus Documenso); leer = vor Einführung erfasst."
+        "signature (unterschriebenes PDF aus Documenso), email (Belegpostfach); "
+        "leer = vor Einführung erfasst."
     ),
     "captured_at": "Aufnahmezeitpunkt auf dem Gerät bei mobiler Erfassung (UTC).",
     "capture_device": "Gerätebezeichnung bei mobiler Erfassung.",

@@ -72,6 +72,7 @@ EXPECTED_TOOL_NAMES = {
     "create_journal_entry",
     "amend_journal_entry",
     "list_journal_entries",
+    "get_booking_review",
     "finalize_journal_entry",
     "finalize_journal_entries_until",
     "reverse_journal_entry",
@@ -101,6 +102,13 @@ EXPECTED_TOOL_NAMES = {
     "get_company_elster_certificate",
     "set_company_elster_certificate",
     "clear_company_elster_certificate",
+    "get_document_mailbox",
+    "check_document_mailbox",
+    "set_document_mailbox",
+    "delete_document_mailbox",
+    "set_document_mailbox_auto_fetch",
+    "fetch_document_mailbox",
+    "list_document_mailbox_messages",
     "list_elster_postbox",
     "fetch_elster_postbox",
     "get_elster_postbox_auto_fetch",
@@ -368,6 +376,10 @@ EXPECTED_TOOL_NAMES = {
     "set_mcp_server_token",
     "clear_mcp_server_credential",
     "start_mcp_server_oauth",
+    "get_documenso_settings",
+    "update_documenso_settings",
+    "check_documenso_connection",
+    "clear_documenso_settings",
 }
 
 

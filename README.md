@@ -172,8 +172,9 @@ Wichtig zur Einordnung:
 Tests und Linting:
 ```bash
 ruff check .
-pytest
+pytest -n auto
 ```
+`-n auto` verteilt die Tests auf alle Kerne; ohne die Angabe laufen sie nacheinander.
 
 Optional mit Containern:
 ```bash
@@ -431,12 +432,14 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 |---|---|---|
 | `FINTS_PRODUCT_ID` | – | FinTS-Registrierungsnummer der DK, genau 25 Zeichen (Pflicht für den Direktabruf). |
 | `BANK_AUTO_SYNC_TIME` | `06:00` | Uhrzeit (Europe/Berlin) des täglichen automatischen Bankabrufs durch `flask bank-auto-sync --loop` (Compose-Dienst `bank-sync`). |
+| `DOCUMENT_MAILBOX_INTERVAL_MINUTES` | `60` | Abstand der automatischen Abrufe des [Belegpostfachs](#belegpostfach-belege-aus-e-mails) in Minuten, 5 bis 1440 (Compose-Dienst `document-mailbox`). |
+| `DOCUMENT_MAILBOX_ALLOWED_HOSTS` | – | Mailserver (`host` oder `host:port`, kommagetrennt), die eine interne Adresse oder einen anderen Port als 993/143 haben dürfen. |
 | `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_KEY_FILE` | – | Open Banking (PSD2) über Enable Banking: Anwendungs-ID und Pfad zum privaten RSA-Schlüssel (PEM). |
 | `ENABLE_BANKING_REDIRECT_URL` | Callback der Instanz | Rücksprung-URL nach der Bank-Zustimmung (in der Enable-Banking-Anwendung hinterlegen, https). |
 | `ENABLE_BANKING_API_URL` | `https://api.enablebanking.com` | API-Basis-URL von Enable Banking. |
-| `DOCUMENSO_URL`, `DOCUMENSO_API_TOKEN` | – (aus) | Adresse, unter der die App Documenso erreicht, und API-Token des Teams; siehe [Belege unterschreiben lassen](#belege-unterschreiben-lassen-documenso). |
+| `DOCUMENSO_URL`, `DOCUMENSO_API_TOKEN` | – (aus) | Adresse, unter der die App Documenso erreicht, und API-Token des Teams; geht den Einstellungen unter **Verwaltung → Documenso** vor, der Token nur zusammen mit der Adresse. Siehe [Belege unterschreiben lassen](#belege-unterschreiben-lassen-documenso). |
 | `DOCUMENSO_PUBLIC_URL` | `DOCUMENSO_URL` | Adresse von Documenso im Browser (Link zum Entwurf; im Overlay auch die Adresse in den Einladungen). |
-| `DOCUMENSO_WEBHOOK_SECRET` | – | Geheimnis des Webhooks; ohne Angabe ist der Endpunkt aus und der Stand wird von Hand abgerufen. |
+| `DOCUMENSO_WEBHOOK_SECRET` | – | Geheimnis des Webhooks; geht dem in der Verwaltung hinterlegten vor. Ohne beides ist der Endpunkt aus und der Stand wird von Hand abgerufen. |
 | `DATEV_CONSULTANT_NUMBER`, `DATEV_CLIENT_NUMBER` | `1000`, – | Berater-/Mandantennummer im DATEV-Export. |
 | `SELLER_STREET`, `SELLER_POSTAL_CODE`, `SELLER_CITY`, `SELLER_COUNTRY_CODE`, `SELLER_VAT_ID` | leer, `DE` | Rückfallwerte für leere Felder der Firmendaten (Rechnungen, E-Rechnungs-Export, Mahnschreiben). |
 | `ELSTER_ENVIRONMENT` | `test` | `test` (Datensatz mit Testmerker) oder `production`. |
@@ -1125,6 +1128,29 @@ API: `GET /api/v1/journal-entries` mit `account_id`, `cost_center_id` und
 `profit_center_id` (ID oder `none`); unbekannte oder fremde Einheiten/Konten ergeben
 404. MCP: `list_journal_entries` mit denselben Parametern.
 
+Lange Listen kommen seitenweise: `limit` (Standard 100, höchstens 500) und `offset`; `total` nennt alle Treffer,
+`next_offset` den Anfang der nächsten Seite (`null` am Ende). `compact=true` liefert je Buchung nur Nummer, Datum, Text,
+Konten mit Soll und Haben, Steuercode, Partner, Zahl der Belege und Storno-Bezug. Eine kompakte Seite endet, bevor die
+Ergebnisgrenze des KI-Chats erreicht ist, und kann deshalb weniger Einträge haben als `limit`.
+
+## Buchungsprüfung
+
+Unter **Buchen → Buchungsprüfung** prüft das Programm alle Buchungen eines Zeitraums (Standard: die letzten 60 Tage,
+höchstens 400). Die Treffer sind Anhaltspunkte, geändert wird nichts.
+
+- **Mögliche Doppelbuchungen:** gleicher Betrag mit gleicher Rechnungsnummer, gleichen Konten oder gleichem Partner. Ohne
+  gemeinsame Rechnungsnummer dürfen höchstens 10 Tage dazwischen liegen. Stornierte Buchungen zählen nicht.
+- **Ohne Beleg:** Buchungen, die einen Beleg brauchen. Zahlungen, Umbuchungen, Abschreibungen, Stornos und automatische
+  Buchungen stehen getrennt.
+- **Partner im Ausland:** Einkäufe ohne Steuer nach § 13b UStG bzw. innergemeinschaftlichen Erwerb oder mit deutscher
+  Vorsteuer; Verkäufe mit deutscher Umsatzsteuer, auf ein Erlöskonto ohne passende UStVA-Kennzahl oder ohne USt-IdNr. des
+  Kunden. Bei Verkäufen entscheidet das Erlöskonto (z. B. 8336 mit Kennzahl 21), ein Steuercode ist nicht nötig.
+- **Stornos:** mit der stornierten Buchung und, bei Abschreibungen, der Neubuchung zum selben Anlagegut.
+
+API: `GET /api/v1/booking-review` mit `company_id`, `date_from`, `date_to`; ohne `group` Anzahl und erste Einträge je
+Prüfung, mit `group` (z. B. `missing_documents`) die ganze Liste, seitenweise mit `limit` und `offset`. MCP:
+`get_booking_review`.
+
 ## Offene Posten (OPOS)
 
 Unter **OPOS** lassen sich debitorische und kreditorische offene Posten erfassen,
@@ -1383,11 +1409,24 @@ Zweifel bitte rechtlich prüfen lassen.
    Unterzeichner müssen die Adresse erreichen, auch von außerhalb.
 4. Dort ein Konto anlegen und die Mailadresse bestätigen, danach `DOCUMENSO_DISABLE_SIGNUP=true`
    setzen und den Dienst neu starten.
-5. In Documenso unter den Team-Einstellungen einen API-Token erzeugen (`DOCUMENSO_API_TOKEN`) und einen
-   Webhook anlegen: Adresse `http://app:8000/api/v1/document-signatures/webhook`, Geheimnis wie
-   `DOCUMENSO_WEBHOOK_SECRET`, Ereignisse `document.sent`, `document.recipient.completed`,
-   `document.completed`, `document.rejected` und `document.cancelled`. Liegt Documenso woanders, gilt die öffentliche Adresse der App.
-6. `DOCUMENSO_URL=http://documenso:3000` setzen und die App neu starten.
+5. In Documenso unter den Team-Einstellungen einen API-Token erzeugen. In OpenBuchhaltung als globaler
+   Administrator unter **Verwaltung → Documenso** die interne Adresse `http://documenso:3000` und den Token
+   eintragen; **Speichern und prüfen** testet beides. Die Funktion erscheint sofort, ohne Neustart.
+6. Dort **Geheimnis erzeugen** und in Documenso einen Webhook mit der angezeigten Adresse
+   (`http://app:8000/api/v1/document-signatures/webhook`), dem Geheimnis und den Ereignissen `document.sent`,
+   `document.recipient.completed`, `document.completed`, `document.rejected` und `document.cancelled` anlegen.
+   Liegt Documenso woanders, gilt die öffentliche Adresse der App.
+
+**Umgebungsvariablen statt Oberfläche:** `DOCUMENSO_URL`, `DOCUMENSO_PUBLIC_URL`, `DOCUMENSO_API_TOKEN` und
+`DOCUMENSO_WEBHOOK_SECRET` gelten weiter und gehen je Feld vor; die Seite zeigt diese Felder gesperrt an. Der
+Token aus der Umgebung zählt nur zusammen mit `DOCUMENSO_URL`, damit er nie an eine in der Oberfläche
+eingetragene Adresse geht. Wer umsteigen will, trägt nach dem Entfernen der Variablen und einem Neustart alles
+in der Verwaltung ein.
+
+Die Einstellungen gelten für alle Mandanten, deshalb ändert sie nur ein globaler Administrator (ohne Mandant).
+Token und Geheimnis liegen mit `SECRET_KEY` verschlüsselt in der Datenbank und werden nie wieder angezeigt; nach
+einem Wechsel von `SECRET_KEY` sind sie neu einzutragen. Interne Adressen sind erlaubt, außerhalb des eigenen
+Netzes ist HTTPS Pflicht. Container, Mailversand und Zertifikat von Documenso bleiben Sache von Compose.
 
 `backup.sh` sichert mit diesem Overlay auch die Datenbank von Documenso (`documenso.dump`: offene Vorgänge,
 Konten, Protokoll). Nicht enthalten sind die `.env` mit den `DOCUMENSO_*`-Schlüsseln und das Zertifikat unter
@@ -1402,6 +1441,11 @@ die nicht passen, liefern 422, Fehler von Documenso 502. MCP: `request_document_
 `list_document_signatures`, `get_document_signature`, `refresh_document_signature`,
 `cancel_document_signature`; im KI-Chat laufen die schreibenden nach Bestätigung. Signierlinks gibt keine
 Schnittstelle aus.
+
+API zur Einrichtung (globaler Administrator): `GET`/`PATCH /api/v1/documenso-settings` (`base_url`, `public_url`,
+`api_token`, `webhook_secret`, `generate_webhook_secret`; `null` entfernt einen Wert), `POST …/check` (502, wenn
+Documenso nicht antwortet oder den Token ablehnt), `POST …/delete`. MCP: `get_documenso_settings`,
+`update_documenso_settings`, `check_documenso_connection`, `clear_documenso_settings`; im KI-Chat gesperrt.
 
 ## Ausgangsrechnungen
 
@@ -2250,6 +2294,8 @@ Basis-Endpunkte:
   `POST /api/v1/partners/<id>/bank-details`, `GET /api/v1/partners/<id>/history` —
   Geschäftspartner (Debitoren/Kreditoren)
 - `POST /api/v1/journal-entries` (mehrzeilige Buchung, Validierung mit 422-Details)
+- `GET /api/v1/journal-entries` — Filter, `limit`/`offset`, `compact=true` für die Kurzform
+- `GET /api/v1/booking-review` — Auffälligkeiten eines Zeitraums (siehe [Buchungsprüfung](#buchungsprüfung))
 - `GET /api/v1/trial-balance` — optional `date_from`/`date_to` (JJJJ-MM-TT)
 - `GET /api/v1/income-statement` — optional `date_from`/`date_to` (Zeitraum der GuV)
 - `GET /api/v1/balance-sheet` — optional `date_to` (Stichtag; Alias `as_of`)
@@ -2544,10 +2590,50 @@ Dashboard-Kachel; ersetzte Fassungen zählen nicht), blättern mit `limit`/`offs
 MCP-Tools: `list_document_categories`, `create_document_category`,
 `set_document_category_active`, `set_document_category`.
 
+## Belegpostfach: Belege aus E-Mails
+
+„Belegpostfach“ (Belege) übernimmt Anhänge aus einem IMAP-Ordner als Belege ohne Buchung (ADR-018). Je Gesellschaft
+richtet ein Administrator einen Ordner ein: Mailserver, Verschlüsselung, Benutzer, Passwort, Ordner und den Tag, ab dem
+E-Mails zählen. Am besten ist ein eigener Ordner, in den nur Belege kommen, etwa über eine Regel im Mailprogramm: Der
+Abruf übernimmt daraus jeden passenden Anhang.
+
+**Einrichten:** „Verbindung prüfen und Ordner laden“ meldet sich an und zeigt die Ordner zur Auswahl; gespeichert wird
+erst, wenn Anmeldung und Ordner stimmen. Das Passwort liegt Fernet-verschlüsselt in der Datenbank (Schlüssel aus
+`SECRET_KEY`) und wird nie ausgegeben. Wer Server, Port, Verschlüsselung oder Benutzer ändert, gibt es neu ein. Viele
+Anbieter verlangen für IMAP ein App-Passwort. Microsoft 365 lässt IMAP mit Passwort nicht zu und geht deshalb nicht.
+
+**Abrufen:** von Hand mit „Jetzt abrufen“ (bis zu 50 E-Mails je Aufruf) oder automatisch, wenn ein Administrator das
+einschaltet. Dann ruft der Compose-Dienst `document-mailbox` (`flask document-mailbox-fetch --loop`) alle
+`DOCUMENT_MAILBOX_INTERVAL_MINUTES` Minuten ab; ohne `--loop` läuft der Befehl einmal. Lehnt der Mailserver die Anmeldung
+ab, hält der automatische Abruf an, damit Fehlversuche das Konto nicht sperren. Er läuft weiter, sobald der Zugang neu
+gespeichert ist oder ein Abruf von Hand gelingt. Das Dashboard meldet einen gestörten automatischen Abruf.
+
+**Was übernommen wird:** PDF, JPG, PNG und lesbare XML-Rechnungen (CII, UBL), auch aus angehängten E-Mails. Den Typ
+bestimmt der Inhalt der Datei, nicht ihr Name. Es gelten die Größengrenzen `DOCUMENT_MIN_UPLOAD_BYTES` und
+`DOCUMENT_MAX_UPLOAD_BYTES`, dazu 40 MB je E-Mail. Belegdatum ist der Tag des Eingangs, bei XML-Rechnungen das
+Rechnungsdatum. Bilder, die der Mailtext einbettet (Logos), zählen nicht. Alles andere steht mit Grund im Protokoll.
+Dieselbe E-Mail und derselbe Dateiinhalt (SHA-256) werden nur einmal übernommen. Gebucht wird nichts.
+XML-Rechnungen ohne PDF liest der Belegabgleich nicht; gebucht werden sie über „E-Rechnung“, das die Datei dabei noch
+einmal als Beleg ablegt.
+
+**Im Postfach ändert sich nichts:** Der Ordner wird nur lesend geöffnet, E-Mails bleiben ungelesen. Was schon verarbeitet
+ist, merkt sich OpenBuchhaltung selbst.
+
+**Schutz:** E-Mails stammen von Fremden. Links werden nie abgerufen, Archive nicht entpackt, der Mailtext nicht
+gespeichert. Absender, Betreff, Datum und Message-ID stehen nur im Protokoll des Belegpostfachs („Herkunft“ am Beleg führt
+dorthin); Obi sieht es nicht, und die Werkzeuge des Belegpostfachs sind im KI-Chat gesperrt. Die Verbindung ist immer
+verschlüsselt und prüft das Zertifikat. Mailserver mit interner Adresse gibt der Betreiber in
+`DOCUMENT_MAILBOX_ALLOWED_HOSTS` frei.
+
+| Schicht | Lesen | Einrichten (Administrator) | Abrufen |
+|---|---|---|---|
+| REST | `GET /api/v1/companies/<id>/document-mailbox`, `GET …/document-mailbox/messages` (`document_id`, `limit`, `offset`) | `POST …/document-mailbox`, `…/check`, `…/auto-fetch` (`enabled`), `…/delete` | `POST …/document-mailbox/fetch` |
+| MCP | `get_document_mailbox`, `list_document_mailbox_messages` | `set_document_mailbox`, `check_document_mailbox`, `set_document_mailbox_auto_fetch`, `delete_document_mailbox` | `fetch_document_mailbox` |
+
 ## Mobile Belegerfassung (iOS-App)
 
 Jeder Beleg speichert seinen **Erfassungsweg** (`capture_source`): `web`, `api`,
-`einvoice`, `mobile_scan` (Scan in der App) oder `mobile_share` (aus einer anderen App
+`einvoice`, `email` (Belegpostfach), `mobile_scan` (Scan in der App) oder `mobile_share` (aus einer anderen App
 geteilt). Vor Einführung des Feldes erfasste Belege bleiben ohne Angabe. Die
 Belegliste zeigt den Weg unter „Hochgeladen“; bei mobiler Erfassung stehen
 Aufnahmezeit und Gerät im Tooltip.
@@ -2820,8 +2906,9 @@ Freigebenden ausgeführt. Details: [ADR-017](docs/adr/ADR-017-agenten.md).
 - **Vorschläge:** Ein neuer fertiger Lauf ersetzt die offenen Vorschläge des vorigen. Abgelehnte wiederholt der Agent nicht.
 - **Prüfung:** OpenBuchhaltung prüft jeden Vorschlag (abweichender Betrag, deutsche Vorsteuer bei ausländischen Lieferanten,
   doppelte Vorschläge und mehr). Der Agent kann nachbessern; bleibt er dabei, steht der Hinweis an der Freigabe.
-- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen
-  und Liquidität rechnet das Programm, nicht das Sprachmodell.
+- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen,
+  Liquidität und die [Buchungsprüfung](#buchungsprüfung) rechnet das Programm, nicht das Sprachmodell.
+- **Datenbasis:** Hat der Agent eine Liste nicht vollständig gelesen, steht das mit Zahlen am Anfang des Berichts.
 - **Grenzen:** Es gilt die Sperrliste des KI-Chats, an ELSTER sendet nur der Mensch. Werkzeuge externer MCP-Server bekommen
   Agenten nicht. Obi kann Agenten weder starten noch freigeben.
 
