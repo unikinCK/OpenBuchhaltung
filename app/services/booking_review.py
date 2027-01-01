@@ -9,7 +9,7 @@ sie, statt Doppelbuchungen in einer langen Liste selbst zu suchen.
 * **Buchungen ohne Beleg:** getrennt danach, ob ein Beleg zu erwarten ist. Zahlungen belegt der
   Kontoauszug; Umbuchungen, AfA, Stornos und automatische Buchungen stehen für sich. Zu den
   Umbuchungen zählt auch die zwischen Anlagekonten, wenn ihr Text die Zugangsbuchung mit Beleg
-  nennt.
+  nennt, und die Buchung, die § 13b nur nachholt, wenn alle genannten Einkäufe Belege haben.
 * **Partner im Ausland:** Eingangsleistungen brauchen die Steuer nach § 13b UStG oder den
   innergemeinschaftlichen Erwerb. Ausgangsleistungen brauchen keinen Steuercode, sondern ein
   Erlöskonto mit der passenden UStVA-Kennzahl (etwa 8336/4336 mit Kz 21). Holt eine spätere
@@ -215,8 +215,8 @@ class _Booking:
     references: set[str] = field(default_factory=set)
     documents: int = 0
     bank_transactions: int = 0
-    # Umbuchung zwischen Anlagekonten: die Zugangsbuchung, an der der Beleg hängt
-    document_entry: JournalEntry | None = None
+    # Umbuchung: die genannten Buchungen, an denen die Belege hängen
+    document_entries: list[JournalEntry] = field(default_factory=list)
 
     def brief(self) -> dict[str, Any]:
         values = {
@@ -228,11 +228,11 @@ class _Booking:
         }
         if self.partner is not None:
             values["partner"] = self.partner.name
-        if self.document_entry is not None:
-            values["document_entry"] = {
-                "id": self.document_entry.id,
-                "posting_number": self.document_entry.posting_number,
-            }
+        if self.document_entries:
+            values["document_entries"] = [
+                {"id": row.id, "posting_number": row.posting_number}
+                for row in self.document_entries
+            ]
         return values
 
 
@@ -453,6 +453,15 @@ def _entries_by_number(
     return {row.posting_number: row for row in rows}
 
 
+def _with_document(company_id: int):
+    """Unterabfrage: Buchungen mit aktuellem Beleg."""
+    return select(Document.journal_entry_id).where(
+        Document.company_id == company_id,
+        Document.is_current.is_(True),
+        Document.journal_entry_id.is_not(None),
+    )
+
+
 def _mark_asset_transfers(
     session: Session, company_id: int, bookings: list[_Booking], books: _Books
 ) -> None:
@@ -472,13 +481,7 @@ def _mark_asset_transfers(
         session,
         company_id,
         set().union(*transfers.values()),
-        JournalEntry.id.in_(
-            select(Document.journal_entry_id).where(
-                Document.company_id == company_id,
-                Document.is_current.is_(True),
-                Document.journal_entry_id.is_not(None),
-            )
-        ),
+        JournalEntry.id.in_(_with_document(company_id)),
     )
     for booking in bookings:
         named = [
@@ -493,7 +496,7 @@ def _mark_asset_transfers(
             for account_id, amount in taken.items()
         ):
             booking.kind = KIND_TRANSFER
-            booking.document_entry = next(row for row, costs in acquired if costs.keys() & taken)
+            booking.document_entries = [row for row, costs in acquired if costs.keys() & taken]
 
 
 # --- Doppelbuchungen -----------------------------------------------------------------------
@@ -670,23 +673,50 @@ def _caught_up(
     return covered if abs(taxed - base) <= tolerance else set()
 
 
+@dataclass(slots=True)
+class _CatchUp:
+    """Buchung, die § 13b für genannte Einkäufe nachholt."""
+
+    row: JournalEntry
+    purchases: list[JournalEntry]
+    # Sie enthält nichts außer diesen Einkäufen.
+    nothing_else: bool
+
+
+def _nothing_else(entry: JournalEntry, purchases: list[JournalEntry], books: _Books) -> bool:
+    """Besteht die Buchung nur aus § 13b-Steuer und dem umgebuchten Aufwand der Einkäufe?"""
+    tax_accounts = {
+        *books.reverse_charge_accounts(TAX_KIND_INPUT),
+        *books.reverse_charge_accounts(TAX_KIND_OUTPUT),
+    }
+    costs: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    for purchase in purchases:
+        for account_id, amount in books.costs(purchase).items():
+            costs[account_id] += amount
+    rest: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    for line in entry.lines:
+        if line.account_id not in tax_accounts and not books.is_reverse_charge_cost(line.account):
+            rest[line.account_id] += line.credit_amount - line.debit_amount
+    return all(costs.get(account_id) == amount for account_id, amount in rest.items())
+
+
 def _catch_ups(
-    session: Session, company_id: int, open_purchases: dict[int, _Booking], books: _Books
-) -> dict[int, list[JournalEntry]]:
-    """Einkauf → spätere Buchungen, die § 13b nachholen und seine Nummer nennen.
+    session: Session, company_id: int, bookings: list[_Booking], books: _Books
+) -> list[_CatchUp]:
+    """Buchungen, die § 13b für Einkäufe nachholen und deren Nummern nennen.
 
     Gesucht wird bis heute, nicht nur bis zum Ende des Zeitraums: Die Sammelbuchung folgt oft erst
     am Ende des Quartals.
     """
     tax_accounts = books.reverse_charge_accounts(TAX_KIND_OUTPUT)
-    if not open_purchases or not tax_accounts:
-        return {}
+    if not bookings or not tax_accounts:
+        return []
     rows = list(
         session.execute(
             select(JournalEntry)
             .where(
                 JournalEntry.company_id == company_id,
-                JournalEntry.id > min(open_purchases),
+                JournalEntry.id >= min(booking.row.id for booking in bookings),
                 JournalEntry.id.in_(
                     select(JournalEntryLine.journal_entry_id).where(
                         JournalEntryLine.account_id.in_(tax_accounts)
@@ -700,7 +730,7 @@ def _catch_ups(
     )
     named = {row.id: _named_entries(row) for row in rows}
     entries = _entries_by_number(session, company_id, set().union(*named.values()))
-    found: dict[int, list[JournalEntry]] = defaultdict(list)
+    found = []
     for row in rows:
         purchases = {
             number: entries[number]
@@ -709,9 +739,54 @@ def _catch_ups(
             and entries[number].id < row.id
             and not any(line.account_id in tax_accounts for line in entries[number].lines)
         }
-        for entry_id in _caught_up(row, purchases, books) & open_purchases.keys():
-            found[entry_id].append(row)
+        covered = _caught_up(row, purchases, books)
+        if covered:
+            caught_up = [
+                purchase for _number, purchase in sorted(purchases.items())
+                if purchase.id in covered
+            ]
+            complete = len(caught_up) == len(purchases)
+            found.append(
+                _CatchUp(row, caught_up, complete and _nothing_else(row, caught_up, books))
+            )
     return found
+
+
+def _rows_by_purchase(catch_ups: list[_CatchUp]) -> dict[int, list[JournalEntry]]:
+    found: dict[int, list[JournalEntry]] = defaultdict(list)
+    for catch_up in catch_ups:
+        for purchase in catch_up.purchases:
+            found[purchase.id].append(catch_up.row)
+    return found
+
+
+def _mark_catch_up_transfers(
+    session: Session, company_id: int, bookings: list[_Booking], catch_ups: list[_CatchUp]
+) -> None:
+    """Nachholbuchungen, deren Belege an den Einkäufen hängen, sind Umbuchungen.
+
+    Fehlt ein Beleg, enthält die Buchung noch anderes oder holt eine zweite dasselbe nach, bleibt
+    sie unter den fehlenden Belegen.
+    """
+    rows = _rows_by_purchase(catch_ups)
+    documented = set(
+        session.execute(
+            _with_document(company_id).where(Document.journal_entry_id.in_(list(rows)))
+        ).scalars()
+    )
+    settled = {
+        catch_up.row.id: catch_up.purchases
+        for catch_up in catch_ups
+        if catch_up.nothing_else
+        and all(
+            purchase.id in documented and len(rows[purchase.id]) == 1
+            for purchase in catch_up.purchases
+        )
+    }
+    for booking in bookings:
+        if booking.kind == KIND_BOOKING and booking.row.id in settled:
+            booking.kind = KIND_TRANSFER
+            booking.document_entries = settled[booking.row.id]
 
 
 def _sale_problem(booking: _Booking, books: _Books, country: str | None) -> str | None:
@@ -754,12 +829,12 @@ def _sale_problem(booking: _Booking, books: _Books, country: str | None) -> str 
 
 
 def _foreign_partners(
-    session: Session, company: Company, bookings: list[_Booking], books: _Books
+    company: Company, bookings: list[_Booking], books: _Books, catch_ups: list[_CatchUp]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
     """Offene Treffer, nachgeholte Einkäufe und die Zahl der unauffälligen Buchungen."""
     small_business = bool(company.is_small_business)
     items: list[dict[str, Any]] = []
-    without_tax: dict[int, _Booking] = {}
+    without_tax: set[int] = set()
     fine = {"purchase": 0, "sale": 0}
     for booking in bookings:
         partner = booking.partner
@@ -790,7 +865,7 @@ def _foreign_partners(
             fine[direction] += 1
             continue
         if problem == _PROBLEM_NO_TAX:
-            without_tax[booking.row.id] = booking
+            without_tax.add(booking.row.id)
         items.append(
             {
                 "direction": direction,
@@ -800,10 +875,11 @@ def _foreign_partners(
                 "entry": booking.brief(),
             }
         )
-    catch_ups = _catch_ups(session, company.id, without_tax, books)
+    found = _rows_by_purchase(catch_ups)
     still_open, caught_up = [], []
     for item in items:
-        rows = catch_ups.get(item["entry"]["id"], [])
+        entry_id = item["entry"]["id"]
+        rows = found.get(entry_id, []) if entry_id in without_tax else []
         if len(rows) != 1:
             if rows:
                 listed = ", ".join(row.posting_number for row in rows)
@@ -946,9 +1022,11 @@ def booking_review(
     books = _books(session, company.id)
     loaded = _load(session, company.id, date_from, date_to, books)
     _mark_asset_transfers(session, company.id, loaded, books)
+    catch_ups = _catch_ups(session, company.id, loaded, books)
+    _mark_catch_up_transfers(session, company.id, loaded, catch_ups)
     current = [booking for booking in loaded if booking.row.entry_date >= date_from]
     duplicates, told_apart = _duplicates(loaded, date_from)
-    foreign, caught_up, fine = _foreign_partners(session, company, current, books)
+    foreign, caught_up, fine = _foreign_partners(company, current, books, catch_ups)
     undocumented = [booking for booking in reversed(current) if not booking.documents]
     groups: dict[str, list[dict[str, Any]]] = {
         "duplicates": duplicates,
@@ -968,7 +1046,8 @@ def booking_review(
         "Buchungen zählen nicht.",
         "Zahlungen belegt der Kontoauszug; zu Umbuchungen, Abschreibungen, Stornos und "
         "automatischen Buchungen ist kein eigener Beleg nötig. Umbuchungen zwischen Anlagekonten "
-        "zählen dazu, wenn ihr Text die Nummer der Zugangsbuchung mit Beleg nennt.",
+        "zählen dazu, wenn ihr Text die Nummer der Zugangsbuchung mit Beleg nennt, ebenso eine "
+        "Buchung, die nur § 13b nachholt, wenn alle genannten Einkäufe Belege haben.",
     ]
     if caught_up:
         notes.append(

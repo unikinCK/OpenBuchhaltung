@@ -1143,7 +1143,8 @@ höchstens 400). Die Treffer sind Anhaltspunkte, geändert wird nichts.
   gemeinsame Rechnungsnummer dürfen höchstens 10 Tage dazwischen liegen. Stornierte Buchungen zählen nicht.
 - **Ohne Beleg:** Buchungen, die einen Beleg brauchen. Zahlungen, Umbuchungen, Abschreibungen, Stornos und automatische
   Buchungen stehen getrennt. Eine Umbuchung zwischen Anlagekonten zählt zu den Umbuchungen, wenn ihr Text die Nummer der
-  Zugangsbuchung nennt, an der der Beleg hängt.
+  Zugangsbuchung nennt, an der der Beleg hängt. Ebenso eine Buchung, die nur § 13b nachholt (siehe unten), wenn jeder
+  genannte Einkauf einen Beleg hat.
 - **Partner im Ausland:** Einkäufe ohne Steuer nach § 13b UStG bzw. innergemeinschaftlichen Erwerb oder mit deutscher
   Vorsteuer; Verkäufe mit deutscher Umsatzsteuer, auf ein Erlöskonto ohne passende UStVA-Kennzahl oder ohne USt-IdNr. des
   Kunden. Bei Verkäufen entscheidet das Erlöskonto (z. B. 8336 mit Kennzahl 21), ein Steuercode ist nicht nötig. Bei
@@ -1162,8 +1163,8 @@ höchstens 400). Die Treffer sind Anhaltspunkte, geändert wird nichts.
 API: `GET /api/v1/booking-review` mit `company_id`, `date_from`, `date_to`; ohne `group` Anzahl und erste Einträge je
 Prüfung, mit `group` (z. B. `missing_documents`) die ganze Liste, seitenweise mit `limit` und `offset`. MCP:
 `get_booking_review`. Nachgeholte Einkäufe stehen in `foreign_partners_caught_up` mit der nachholenden Buchung in
-`caught_up_by`, der Nachfolger eines Anlageguts in `successor_asset` und die Zugangsbuchung einer Umbuchung in
-`document_entry`.
+`caught_up_by`, der Nachfolger eines Anlageguts in `successor_asset` und die Buchungen, an denen die Belege
+einer Umbuchung hängen, in `document_entries`.
 
 ## Offene Posten (OPOS)
 

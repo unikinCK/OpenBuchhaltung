@@ -13,7 +13,7 @@
           <tr>
             <td class="nowrap">{{ entry_link(entry) }}</td>
             <td class="nowrap">{{ entry.entry_date | datum }}</td>
-            <td>{{ entry.description }}{% if entry.document_entry %}<br /><span class="muted small">Beleg bei {{ entry_link(entry.document_entry) }}</span>{% endif %}</td>
+            <td>{{ entry.description }}{% if entry.document_entries %}<br /><span class="muted small">Beleg bei {% for source in entry.document_entries %}{{ entry_link(source) }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}</td>
             <td>{{ entry.partner or '–' }}</td>
             <td class="num">{{ entry.amount | betrag }} {{ currency }}</td>
           </tr>
