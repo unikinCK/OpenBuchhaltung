@@ -29,7 +29,8 @@ from sqlalchemy.orm import Session
 
 from app.services import documenso
 from app.services.audit_log import log_audit_event
-from app.services.documenso import DocumensoError, signing_enabled
+from app.services.documenso import DocumensoError
+from app.services.documenso_settings import load_client, signing_enabled
 from app.services.documents import (
     CAPTURE_SOURCE_SALES_INVOICE,
     CAPTURE_SOURCE_SIGNATURE,
@@ -332,7 +333,7 @@ def request_signature(
     Bei ``placement="draft"`` bleibt es beim Entwurf: Die Felder platziert der Benutzer im Editor
     von Documenso und versendet dort.
     """
-    if not signing_enabled(app_config):
+    if not signing_enabled(session, app_config):
         raise DocumentSignatureError("Unterschriften über Documenso sind nicht eingerichtet.")
     if placement not in PLACEMENTS:
         raise DocumentSignatureError(f"placement muss {' oder '.join(PLACEMENTS)} sein.")
@@ -366,10 +367,7 @@ def request_signature(
     else:
         _read_pdf(content)
 
-    try:
-        client = documenso.build_client(app_config)
-    except DocumensoError as exc:
-        raise DocumentSignatureServiceError(str(exc)) from exc
+    client = _client(session, app_config)
 
     # Beleg sperren: Er darf weiterhin nur eine offene Anforderung und keine neue Version haben.
     session.refresh(document, with_for_update=True)
@@ -510,7 +508,7 @@ def refresh_signature(
         _finish(session, signature, STATUS_FAILED, "failed", changed_by, {"error": "abgebrochen"})
         session.commit()
         return signature
-    client = _client(app_config)
+    client = _client(session, app_config)
     try:
         remote = client.get_envelope(signature.envelope_id)
         status = _remote_status(remote)
@@ -549,7 +547,7 @@ def cancel_signature(
     if signature.status == STATUS_SENDING and _still_sending(signature):
         raise DocumentSignatureError("Der Beleg wird gerade übergeben. Bitte kurz warten.")
     reason = " ".join((reason or "").split())[:500] or None
-    client = _client(app_config) if signature.envelope_id else None
+    client = _client(session, app_config) if signature.envelope_id else None
     remote_status = None
     if client is not None:
         try:
@@ -590,9 +588,9 @@ def cancel_signature(
     return signature
 
 
-def _client(app_config: Mapping[str, Any]) -> documenso.DocumensoClient:
+def _client(session: Session, app_config: Mapping[str, Any]) -> documenso.DocumensoClient:
     try:
-        return documenso.build_client(app_config)
+        return load_client(session, app_config)
     except DocumensoError as exc:
         raise DocumentSignatureServiceError(str(exc)) from exc
 

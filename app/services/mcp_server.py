@@ -32,6 +32,7 @@ from app.services.asset_tax_rules import (
     METHOD_LABELS,
     VALUE_CHANGE_LEGAL_BASIS,
 )
+from app.services.booking_review import GROUPS as BOOKING_REVIEW_GROUPS
 from app.services.corporate_tax import CONTRIBUTION_KINDS, EXPENSE_ITEMS
 from app.services.corporate_tax import SPECIAL_CASES as CORPORATE_SPECIAL_CASES
 from app.services.ebilanz import ASSET_FIELD_LABELS
@@ -1906,6 +1907,86 @@ TOOLS: list[ToolSpec] = [
         timeout=60.0,
     ),
     ToolSpec(
+        name="get_documenso_settings",
+        description=(
+            "Zeigt die Anbindung an Documenso (elektronische Unterschriften): Adressen, ob "
+            "API-Token und Webhook-Geheimnis hinterlegt sind, Herkunft (Umgebungsvariable oder "
+            "Datenbank), Webhook-Adresse und Ereignisse. Nur globale Administratoren; "
+            "Geheimnisse werden nie ausgegeben."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="GET",
+        path="/documenso-settings",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="update_documenso_settings",
+        description=(
+            "Ändert die Anbindung an Documenso für die ganze Installation (nur globale "
+            "Administratoren). Nicht genannte Felder bleiben, null entfernt einen Wert. Eine "
+            "andere base_url verlangt den api_token neu. Durch DOCUMENSO_*-Umgebungsvariablen "
+            "vorgegebene Felder lassen sich nicht ändern. Danach check_documenso_connection."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "base_url": {
+                    "type": ["string", "null"],
+                    "description": (
+                        "Adresse, unter der OpenBuchhaltung Documenso erreicht, z. B. "
+                        "http://documenso:3000. Außerhalb des eigenen Netzes nur HTTPS."
+                    ),
+                },
+                "public_url": {
+                    "type": ["string", "null"],
+                    "description": "Adresse von Documenso im Browser; leer = wie base_url.",
+                },
+                "api_token": {
+                    "type": ["string", "null"],
+                    "description": "API-Token des Documenso-Teams.",
+                },
+                "webhook_secret": {
+                    "type": ["string", "null"],
+                    "description": "Eigenes Webhook-Geheimnis (mindestens 16 Zeichen).",
+                },
+                "generate_webhook_secret": {
+                    "type": "boolean",
+                    "description": (
+                        "Neues Webhook-Geheimnis erzeugen; die Antwort enthält es einmalig als "
+                        "generated_webhook_secret. Es ersetzt das bisherige."
+                    ),
+                },
+            },
+            "additionalProperties": False,
+        },
+        http_method="PATCH",
+        path="/documenso-settings",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="check_documenso_connection",
+        description=(
+            "Prüft Adresse und API-Token von Documenso mit einem rein lesenden Aufruf (nur "
+            "globale Administratoren)."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="POST",
+        path="/documenso-settings/check",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="clear_documenso_settings",
+        description=(
+            "Entfernt Adressen, API-Token und Webhook-Geheimnis der Documenso-Anbindung aus der "
+            "Datenbank (nur globale Administratoren). Umgebungsvariablen gelten weiter; ohne sie "
+            "sind Unterschriften danach ausgeschaltet."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="POST",
+        path="/documenso-settings/delete",
+        arg_location="none",
+    ),
+    ToolSpec(
         name="unlock_user_login",
         description=(
             "Hebt die Login-Sperre eines Benutzers auf (Rate-Limit nach zu vielen "
@@ -2830,8 +2911,10 @@ TOOLS: list[ToolSpec] = [
             "Listet Buchungen einer Gesellschaft samt Buchungszeilen und den "
             "Geschäftspartnern je Buchung ('partners'). Optional nach date_from/date_to, "
             "q, source, is_finalized, partner_id, account_id, cost_center_id, "
-            "profit_center_id und limit filtern. Für Saldenverlauf und Gegenkonten eines "
-            "Kontos get_account_ledger verwenden."
+            "profit_center_id filtern. total ist die Zahl aller Treffer; weiter geht es mit "
+            "offset=next_offset, bis next_offset null ist. Zum Durchsehen vieler Buchungen "
+            "compact=true. Für Saldenverlauf und Gegenkonten eines Kontos get_account_ledger, "
+            "für Doppelbuchungen und fehlende Belege get_booking_review verwenden."
         ),
         input_schema={
             "type": "object",
@@ -2885,8 +2968,21 @@ TOOLS: list[ToolSpec] = [
                 },
                 "limit": {
                     "type": "integer",
-                    "description": "Maximale Anzahl Einträge, 1 bis 500.",
-                    "default": 100,
+                    "description": (
+                        "Maximale Anzahl Einträge, 1 bis 500 (Standard 100, mit compact 500)."
+                    ),
+                },
+                "offset": {
+                    "type": "integer",
+                    "description": "Zahl der übersprungenen Einträge (next_offset der Antwort).",
+                },
+                "compact": {
+                    "type": "boolean",
+                    "description": (
+                        "Kurzform: Nummer, Datum, Text, Konten mit Soll/Haben, Steuercode, "
+                        "Partner, Zahl der Belege, Storno-Bezug; Kontonamen unter accounts. Die "
+                        "Seite endet, bevor sie gekürzt würde."
+                    ),
                 },
             },
             "required": ["company_id"],
@@ -2894,6 +2990,50 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="GET",
         path="/journal-entries",
+        arg_location="query",
+    ),
+    ToolSpec(
+        name="get_booking_review",
+        description=(
+            "Buchungsprüfung, vom Programm über alle Buchungen des Zeitraums gerechnet "
+            "(entries_checked): duplicates = mögliche Doppelbuchungen mit Grund, "
+            "missing_documents = Buchungen ohne Beleg, zu denen einer zu erwarten ist, "
+            "foreign_partners = Partner im Ausland ohne passende Steuer (Einkauf § 13b oder ig. "
+            "Erwerb, Verkauf über das Erlöskonto, dort ist kein Steuercode nötig), reversals = "
+            "Stornos mit stornierter und beim selben Anlagegut folgender Buchung. totals nennt "
+            "die Zahl je Liste, auch der Buchungen ohne Beleg, die keinen brauchen (Zahlungen, "
+            "Umbuchungen, Abschreibungen, Stornos, automatische). Listen in more sind gekürzt: "
+            "mit group einzeln abrufen und mit offset=next_offset blättern. Anhaltspunkte, keine "
+            "Fehler."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "company_id": {"type": "integer", "description": "ID der Gesellschaft."},
+                "date_from": {
+                    "type": "string",
+                    "description": "Beginn (JJJJ-MM-TT), Standard 60 Tage vor dem Ende.",
+                },
+                "date_to": {
+                    "type": "string",
+                    "description": "Ende einschließlich (JJJJ-MM-TT), Standard heute.",
+                },
+                "group": {
+                    "type": "string",
+                    "enum": list(BOOKING_REVIEW_GROUPS),
+                    "description": "Nur diese Liste, seitenweise (Felder items, next_offset).",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Höchstzahl je Liste, 1 bis 500 (Standard 50).",
+                },
+                "offset": {"type": "integer", "description": "Nur mit group."},
+            },
+            "required": ["company_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/booking-review",
         arg_location="query",
     ),
     ToolSpec(

@@ -277,7 +277,8 @@ Anschließend `./redeploy.sh` und `verify-integrity` (prüft u. a., dass alle
 Belegdateien vorhanden sind).
 
 `backup.sh` schreibt `pg_dump` (Custom-Format), ein Archiv der Belegablage,
-Metadaten (Commit, Alembic-Revision, Image) und Prüfsummen nach `./backups/`
+mit dem Documenso-Overlay auch dessen Datenbank, dazu Metadaten (Commit,
+Alembic-Revision, Image) und Prüfsummen nach `./backups/`
 (`BACKUP_DIR`; Aufbewahrung `BACKUP_KEEP`, Default 14). Das Restore-Runbook, die
 systemd-Timer für tägliches Backup und `verify-integrity` (`deploy/systemd/`) sowie
 die Betriebsanforderungen stehen in
@@ -434,9 +435,9 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_KEY_FILE` | – | Open Banking (PSD2) über Enable Banking: Anwendungs-ID und Pfad zum privaten RSA-Schlüssel (PEM). |
 | `ENABLE_BANKING_REDIRECT_URL` | Callback der Instanz | Rücksprung-URL nach der Bank-Zustimmung (in der Enable-Banking-Anwendung hinterlegen, https). |
 | `ENABLE_BANKING_API_URL` | `https://api.enablebanking.com` | API-Basis-URL von Enable Banking. |
-| `DOCUMENSO_URL`, `DOCUMENSO_API_TOKEN` | – (aus) | Adresse, unter der die App Documenso erreicht, und API-Token des Teams; siehe [Belege unterschreiben lassen](#belege-unterschreiben-lassen-documenso). |
+| `DOCUMENSO_URL`, `DOCUMENSO_API_TOKEN` | – (aus) | Adresse, unter der die App Documenso erreicht, und API-Token des Teams; geht den Einstellungen unter **Verwaltung → Documenso** vor, der Token nur zusammen mit der Adresse. Siehe [Belege unterschreiben lassen](#belege-unterschreiben-lassen-documenso). |
 | `DOCUMENSO_PUBLIC_URL` | `DOCUMENSO_URL` | Adresse von Documenso im Browser (Link zum Entwurf; im Overlay auch die Adresse in den Einladungen). |
-| `DOCUMENSO_WEBHOOK_SECRET` | – | Geheimnis des Webhooks; ohne Angabe ist der Endpunkt aus und der Stand wird von Hand abgerufen. |
+| `DOCUMENSO_WEBHOOK_SECRET` | – | Geheimnis des Webhooks; geht dem in der Verwaltung hinterlegten vor. Ohne beides ist der Endpunkt aus und der Stand wird von Hand abgerufen. |
 | `DATEV_CONSULTANT_NUMBER`, `DATEV_CLIENT_NUMBER` | `1000`, – | Berater-/Mandantennummer im DATEV-Export. |
 | `SELLER_STREET`, `SELLER_POSTAL_CODE`, `SELLER_CITY`, `SELLER_COUNTRY_CODE`, `SELLER_VAT_ID` | leer, `DE` | Rückfallwerte für leere Felder der Firmendaten (Rechnungen, E-Rechnungs-Export, Mahnschreiben). |
 | `ELSTER_ENVIRONMENT` | `test` | `test` (Datensatz mit Testmerker) oder `production`. |
@@ -1127,6 +1128,29 @@ API: `GET /api/v1/journal-entries` mit `account_id`, `cost_center_id` und
 `profit_center_id` (ID oder `none`); unbekannte oder fremde Einheiten/Konten ergeben
 404. MCP: `list_journal_entries` mit denselben Parametern.
 
+Lange Listen kommen seitenweise: `limit` (Standard 100, höchstens 500) und `offset`; `total` nennt alle Treffer,
+`next_offset` den Anfang der nächsten Seite (`null` am Ende). `compact=true` liefert je Buchung nur Nummer, Datum, Text,
+Konten mit Soll und Haben, Steuercode, Partner, Zahl der Belege und Storno-Bezug. Eine kompakte Seite endet, bevor die
+Ergebnisgrenze des KI-Chats erreicht ist, und kann deshalb weniger Einträge haben als `limit`.
+
+## Buchungsprüfung
+
+Unter **Buchen → Buchungsprüfung** prüft das Programm alle Buchungen eines Zeitraums (Standard: die letzten 60 Tage,
+höchstens 400). Die Treffer sind Anhaltspunkte, geändert wird nichts.
+
+- **Mögliche Doppelbuchungen:** gleicher Betrag mit gleicher Rechnungsnummer, gleichen Konten oder gleichem Partner. Ohne
+  gemeinsame Rechnungsnummer dürfen höchstens 10 Tage dazwischen liegen. Stornierte Buchungen zählen nicht.
+- **Ohne Beleg:** Buchungen, die einen Beleg brauchen. Zahlungen, Umbuchungen, Abschreibungen, Stornos und automatische
+  Buchungen stehen getrennt.
+- **Partner im Ausland:** Einkäufe ohne Steuer nach § 13b UStG bzw. innergemeinschaftlichen Erwerb oder mit deutscher
+  Vorsteuer; Verkäufe mit deutscher Umsatzsteuer, auf ein Erlöskonto ohne passende UStVA-Kennzahl oder ohne USt-IdNr. des
+  Kunden. Bei Verkäufen entscheidet das Erlöskonto (z. B. 8336 mit Kennzahl 21), ein Steuercode ist nicht nötig.
+- **Stornos:** mit der stornierten Buchung und, bei Abschreibungen, der Neubuchung zum selben Anlagegut.
+
+API: `GET /api/v1/booking-review` mit `company_id`, `date_from`, `date_to`; ohne `group` Anzahl und erste Einträge je
+Prüfung, mit `group` (z. B. `missing_documents`) die ganze Liste, seitenweise mit `limit` und `offset`. MCP:
+`get_booking_review`.
+
 ## Offene Posten (OPOS)
 
 Unter **OPOS** lassen sich debitorische und kreditorische offene Posten erfassen,
@@ -1385,15 +1409,29 @@ Zweifel bitte rechtlich prüfen lassen.
    Unterzeichner müssen die Adresse erreichen, auch von außerhalb.
 4. Dort ein Konto anlegen und die Mailadresse bestätigen, danach `DOCUMENSO_DISABLE_SIGNUP=true`
    setzen und den Dienst neu starten.
-5. In Documenso unter den Team-Einstellungen einen API-Token erzeugen (`DOCUMENSO_API_TOKEN`) und einen
-   Webhook anlegen: Adresse `http://app:8000/api/v1/document-signatures/webhook`, Geheimnis wie
-   `DOCUMENSO_WEBHOOK_SECRET`, Ereignisse `document.sent`, `document.recipient.completed`,
-   `document.completed`, `document.rejected` und `document.cancelled`. Liegt Documenso woanders, gilt die öffentliche Adresse der App.
-6. `DOCUMENSO_URL=http://documenso:3000` setzen und die App neu starten.
+5. In Documenso unter den Team-Einstellungen einen API-Token erzeugen. In OpenBuchhaltung als globaler
+   Administrator unter **Verwaltung → Documenso** die interne Adresse `http://documenso:3000` und den Token
+   eintragen; **Speichern und prüfen** testet beides. Die Funktion erscheint sofort, ohne Neustart.
+6. Dort **Geheimnis erzeugen** und in Documenso einen Webhook mit der angezeigten Adresse
+   (`http://app:8000/api/v1/document-signatures/webhook`), dem Geheimnis und den Ereignissen `document.sent`,
+   `document.recipient.completed`, `document.completed`, `document.rejected` und `document.cancelled` anlegen.
+   Liegt Documenso woanders, gilt die öffentliche Adresse der App.
 
-`backup.sh` sichert die Datenbank von Documenso nicht. Die unterschriebenen PDFs liegen nach dem
-Abschluss in OpenBuchhaltung; für offene Vorgänge und das Protokoll dort `documenso-db` gesondert
-sichern. Alle Mandanten einer Installation nutzen dasselbe Documenso-Team: Wer dort ein Konto hat, sieht
+**Umgebungsvariablen statt Oberfläche:** `DOCUMENSO_URL`, `DOCUMENSO_PUBLIC_URL`, `DOCUMENSO_API_TOKEN` und
+`DOCUMENSO_WEBHOOK_SECRET` gelten weiter und gehen je Feld vor; die Seite zeigt diese Felder gesperrt an. Der
+Token aus der Umgebung zählt nur zusammen mit `DOCUMENSO_URL`, damit er nie an eine in der Oberfläche
+eingetragene Adresse geht. Wer umsteigen will, trägt nach dem Entfernen der Variablen und einem Neustart alles
+in der Verwaltung ein.
+
+Die Einstellungen gelten für alle Mandanten, deshalb ändert sie nur ein globaler Administrator (ohne Mandant).
+Token und Geheimnis liegen mit `SECRET_KEY` verschlüsselt in der Datenbank und werden nie wieder angezeigt; nach
+einem Wechsel von `SECRET_KEY` sind sie neu einzutragen. Interne Adressen sind erlaubt, außerhalb des eigenen
+Netzes ist HTTPS Pflicht. Container, Mailversand und Zertifikat von Documenso bleiben Sache von Compose.
+
+`backup.sh` sichert mit diesem Overlay auch die Datenbank von Documenso (`documenso.dump`: offene Vorgänge,
+Konten, Protokoll). Nicht enthalten sind die `.env` mit den `DOCUMENSO_*`-Schlüsseln und das Zertifikat unter
+`secrets/documenso`; beides getrennt sichern, zum Zurückspielen wird es gebraucht
+([Runbook](docs/compliance/produktionsbetrieb.md), Abschnitt 6.2). Alle Mandanten einer Installation nutzen dasselbe Documenso-Team: Wer dort ein Konto hat, sieht
 alle versandten Dokumente.
 
 API: `GET`/`POST /api/v1/document-signatures` (`document_id`, `recipients` mit `name` und `email`, optional
@@ -1403,6 +1441,11 @@ die nicht passen, liefern 422, Fehler von Documenso 502. MCP: `request_document_
 `list_document_signatures`, `get_document_signature`, `refresh_document_signature`,
 `cancel_document_signature`; im KI-Chat laufen die schreibenden nach Bestätigung. Signierlinks gibt keine
 Schnittstelle aus.
+
+API zur Einrichtung (globaler Administrator): `GET`/`PATCH /api/v1/documenso-settings` (`base_url`, `public_url`,
+`api_token`, `webhook_secret`, `generate_webhook_secret`; `null` entfernt einen Wert), `POST …/check` (502, wenn
+Documenso nicht antwortet oder den Token ablehnt), `POST …/delete`. MCP: `get_documenso_settings`,
+`update_documenso_settings`, `check_documenso_connection`, `clear_documenso_settings`; im KI-Chat gesperrt.
 
 ## Ausgangsrechnungen
 
@@ -2251,6 +2294,8 @@ Basis-Endpunkte:
   `POST /api/v1/partners/<id>/bank-details`, `GET /api/v1/partners/<id>/history` —
   Geschäftspartner (Debitoren/Kreditoren)
 - `POST /api/v1/journal-entries` (mehrzeilige Buchung, Validierung mit 422-Details)
+- `GET /api/v1/journal-entries` — Filter, `limit`/`offset`, `compact=true` für die Kurzform
+- `GET /api/v1/booking-review` — Auffälligkeiten eines Zeitraums (siehe [Buchungsprüfung](#buchungsprüfung))
 - `GET /api/v1/trial-balance` — optional `date_from`/`date_to` (JJJJ-MM-TT)
 - `GET /api/v1/income-statement` — optional `date_from`/`date_to` (Zeitraum der GuV)
 - `GET /api/v1/balance-sheet` — optional `date_to` (Stichtag; Alias `as_of`)
@@ -2861,8 +2906,9 @@ Freigebenden ausgeführt. Details: [ADR-017](docs/adr/ADR-017-agenten.md).
 - **Vorschläge:** Ein neuer fertiger Lauf ersetzt die offenen Vorschläge des vorigen. Abgelehnte wiederholt der Agent nicht.
 - **Prüfung:** OpenBuchhaltung prüft jeden Vorschlag (abweichender Betrag, deutsche Vorsteuer bei ausländischen Lieferanten,
   doppelte Vorschläge und mehr). Der Agent kann nachbessern; bleibt er dabei, steht der Hinweis an der Freigabe.
-- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen
-  und Liquidität rechnet das Programm, nicht das Sprachmodell.
+- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen,
+  Liquidität und die [Buchungsprüfung](#buchungsprüfung) rechnet das Programm, nicht das Sprachmodell.
+- **Datenbasis:** Hat der Agent eine Liste nicht vollständig gelesen, steht das mit Zahlen am Anfang des Berichts.
 - **Grenzen:** Es gilt die Sperrliste des KI-Chats, an ELSTER sendet nur der Mensch. Werkzeuge externer MCP-Server bekommen
   Agenten nicht. Obi kann Agenten weder starten noch freigeben.
 

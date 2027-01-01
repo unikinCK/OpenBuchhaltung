@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session, object_session
 from app.auth import ROLE_PRUEFER, WRITE_ROLES, active_api_user
 from app.services.account_chart_check import detect_company_chart
 from app.services.agent_catalog import AGENT_TEMPLATES, TEMPLATES_BY_KEY, AgentTemplate
+from app.services.agent_coverage import ReadCoverage
 from app.services.agent_reports import (
     REPORT_TOOL,
     ReportError,
@@ -165,6 +166,17 @@ REPORT_MISSING_TEXT = (
 LIMIT_TEXT = (
     "Die Grenze dieses Laufs ist erreicht. Rufe keine anderen Werkzeuge mehr auf, gib jetzt den "
     f"Bericht mit {REPORT_TOOL} ab und nenne darin, was ungeprüft blieb."
+)
+CUT_AGAIN_TEXT = (
+    "Diese Abfrage hast du schon gestellt, sie liefert wieder nur das gekürzte Ergebnis. {shown}"
+    "Hole den Rest: mit limit und offset weiterblättern, bei Buchungen mit compact=true, oder mit "
+    "Filtern eingrenzen."
+)
+UNREAD_TEXT = (
+    "Bericht noch nicht angenommen, denn du kennst nicht alle Daten, über die du berichtest. "
+    "Gelesen: {gaps}. Lies den Rest (weiterblättern mit offset=next_offset, bei Buchungen mit "
+    "compact=true). Willst du das nicht, gib den Bericht unverändert noch einmal ab; das Programm "
+    "schreibt dann selbst hinein, was ungelesen blieb."
 )
 # Aufrufe, die nach der Grenze für den Bericht bleiben.
 REPORT_CALLS = 5
@@ -920,6 +932,8 @@ class AgentToolbox:
         self.report_rejections = 0
         self.asked_for_proposals = False
         self.asked_for_wording = False
+        self.asked_for_rest = False
+        self.coverage = ReadCoverage()
         self.overviews = tuple(overviews)
         self.calls_left = max_calls
         self.output_chars = 0
@@ -934,6 +948,7 @@ class AgentToolbox:
             global_access=False,
             tool_definitions=self.definitions,
             extra_tools=AGENT_EXTRA_READ_TOOLS,
+            on_result=self.coverage.record,
         )
 
     def _prepare_definitions(self) -> None:
@@ -971,6 +986,7 @@ class AgentToolbox:
         if name == REPORT_TOOL:
             return self._submit_report(arguments)
         if self.calls_left <= 0:
+            self.coverage.refused += 1
             return (LIMIT_TEXT, True)
         self.calls_left -= 1
         if arguments.get("company_id") not in (None, self.company_id, str(self.company_id)):
@@ -982,12 +998,18 @@ class AgentToolbox:
         if chat_tool_requires_confirmation(name):
             return self._propose(name, arguments)
         if self.output_chars >= TOOL_OUTPUT_BUDGET_CHARS:
+            self.coverage.refused += 1
             return (LIMIT_TEXT, True)
+        if (cut := self.coverage.repeated_cut(name, arguments)) is not None:
+            return (CUT_AGAIN_TEXT.format(shown=cut.note()), True)
         text, is_error = self._execute(name, arguments)
         if name == LOAD_TOOLS_NAME:
             self._prepare_definitions()
         self.output_chars += len(text)
         return text, is_error
+
+    def _can_read(self) -> bool:
+        return self.calls_left > 0 and self.output_chars < TOOL_OUTPUT_BUDGET_CHARS
 
     def finished(self) -> bool:
         return self.report is not None
@@ -1002,6 +1024,10 @@ class AgentToolbox:
             if any(word in text for word in ("vorschlag", "vorgeschlagen", "vorgemerkt")):
                 self.asked_for_proposals = True
                 return (UNSUBMITTED_TEXT, True)
+        if not self.asked_for_rest and self._can_read() and (gaps := self.coverage.gaps()):
+            self.asked_for_rest = True
+            texts = dict.fromkeys(gap.text() for gap in gaps)
+            return (UNREAD_TEXT.format(gaps="; ".join(texts)), True)
         terms = [] if self.asked_for_wording else internal_terms(arguments)
         if terms:
             self.asked_for_wording = True
@@ -1286,10 +1312,13 @@ def _execute_run(session_factory, run_id: int, *, api_user: dict | None) -> str:
         # Die Arbeitsschritte bleiben sichtbar; Vorschläge ohne Bericht nicht.
         _finish(session_factory, run_id, RUN_FAILED, error=str(exc), tool_calls=steps() or None)
         return RUN_FAILED
+    report = toolbox.report or sanitize_text(turn.reply_text).strip()
+    if note := toolbox.coverage.report_note():
+        report = f"{note}\n\n{report}"
     _store_result(
         session_factory,
         run_id,
-        report=toolbox.report or sanitize_text(turn.reply_text).strip(),
+        report=report,
         steps=steps(),
         proposals=toolbox.proposals,
     )

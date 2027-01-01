@@ -1,7 +1,7 @@
 """Belegpostfach: IMAP-Ordner je Gesellschaft und Protokoll der übernommenen E-Mails (ADR-018).
 
 Revision ID: 20270101_0091
-Revises: 20261230_0089
+Revises: 20270101_0090
 Create Date: 2027-01-01
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20270101_0091"
-down_revision = "20261230_0089"
+down_revision = "20270101_0090"
 branch_labels = None
 depends_on = None
 

@@ -883,6 +883,9 @@ dann selbst betriebener Modellserver).
 - [x] **Belege über Documenso unterschreiben lassen (ADR-014):** Versand mit angehängtem
       Unterschriftenblatt oder als Entwurf, Webhook, Ablage als neue Belegversion, Rückzug, Audit;
       UI/API/MCP, Compose-Overlay, Migration 0072 *(2026-12-20)*.
+- [x] **Anbindung in der Verwaltung einstellen (ADR-014, Nachtrag):** Adressen, Token und
+      Webhook-Geheimnis in der Datenbank, Verbindungsprüfung, Vorrang der Umgebungsvariablen;
+      UI/API/MCP, Migration 0090 *(2027-01-01)*.
 - [ ] Unterzeichner aus dem Partnerstamm vorbelegen; Erinnerungen aus OpenBuchhaltung auslösen.
 - [ ] Qualifizierte Signatur über einen Vertrauensdiensteanbieter.
 
