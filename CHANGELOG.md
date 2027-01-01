@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Lohn: Sachbezüge und Firmenwagen
+- **Neu:** Beim Mitarbeiter lassen sich laufende Sachbezüge hinterlegen. Ein Firmenwagen wird nach der 1-%-Regelung samt
+  0,03 % je Entfernungskilometer bewertet, bei Elektro- und begünstigten Hybridfahrzeugen mit einem Viertel oder der
+  Hälfte des Listenpreises. Andere Sachbezüge haben einen festen Monatswert, auf Wunsch mit der Freigrenze von 50 €.
+- **Neu:** Der Lohnlauf rechnet Steuer und Beiträge auf Gehalt und Sachbezüge, zahlt die Sachbezüge aber nicht aus. Die
+  Gehaltsabrechnung zeigt beides getrennt und nennt den Rechenweg.
+- **Neu:** Die Buchung stellt den Sachbezug in den Personalaufwand und gegen verrechnete Sachbezüge. Mit hinterlegtem
+  Umsatzsteuercode wird die Umsatzsteuer herausgerechnet, beim Firmenwagen immer vom vollen Listenpreis.
+- **Neu (API/MCP):** `/api/v1/payroll/employees/<id>/benefits` und `/api/v1/payroll/benefits/<id>`, Werkzeuge
+  `list_payroll_benefits`, `create_payroll_benefit`, `update_payroll_benefit` und `delete_payroll_benefit`. Lohnläufe
+  liefern je Mitarbeiter `benefits_in_kind`; `gross_pay` enthält die Sachbezüge.
+- Nicht enthalten: Fahrtenbuch, Einzelbewertung der Fahrten (0,002 %), Familienheimfahrten, Zuzahlungen des Mitarbeiters,
+  Begrenzung auf die Gesamtkosten und Pauschalversteuerung.
+- **Betrieb:** Migration 0092. Bestehende Entwürfe bleiben unverändert; zum Übernehmen löschen und neu erstellen.
+
 ### Lohn: Entwurf eines Lohnlaufs ändern oder löschen
 - **Neu:** Solange ein Lohnlauf nicht gebucht ist, lassen sich unter „Lohn → Lohnläufe“ sein Zahlungsdatum ändern und der
   Entwurf löschen, per REST (`PATCH /api/v1/payroll/runs/<id>` mit `payment_date`, `DELETE` oder `POST …/delete`) und per

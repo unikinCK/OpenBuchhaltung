@@ -119,6 +119,14 @@ def payroll_scope(config: Mapping[str, object], *, eric_available: bool) -> dict
                 ],
             },
             {
+                "id": "benefits_in_kind",
+                "label": "Sachbezüge",
+                "detail": "Firmenwagen nach der 1-%-Regelung und andere laufende Sachbezüge, "
+                "beim Mitarbeiter hinterlegt. Ohne Fahrtenbuch, Zuzahlungen des Mitarbeiters und "
+                "Pauschalversteuerung.",
+                "status": [],
+            },
+            {
                 "id": "social_security_contributions",
                 "label": "Sozialversicherungsbeiträge",
                 "detail": "Nur nach den Prozentsätzen, die beim Mitarbeiter hinterlegt sind. "

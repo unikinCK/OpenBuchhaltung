@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Sachbezug – {{ employee.first_name }} {{ employee.last_name }} – Lohn – OpenBuchhaltung{% endblock %}
+
+{% macro field_value(name, default='') -%}
+  {%- set value = values[name] -%}
+  {{- default if value is none or value is undefined else value -}}
+{%- endmacro %}
+
+{% macro account_select(name, label, hint, required=false) %}
+  <label>{{ label }}
+    <select name="{{ name }}" {% if required %}required{% endif %}>
+      <option value="">– bitte wählen –</option>
+      {% for account in accounts %}<option value="{{ account.id }}" {% if (values[name] or '') | string == account.id | string %}selected{% endif %}>{{ account.code }} – {{ account.name }}</option>{% endfor %}
+    </select>
+    <small class="muted">{{ hint }}</small>
+  </label>
+{% endmacro %}
+
+{% block content %}
+  <p><a href="{{ url_for('main.payroll_employee_page', employee_id=employee.id, _anchor='sachbezuege') }}">← {{ employee.first_name }} {{ employee.last_name }}</a></p>
+  <h1 class="page-title">{{ "Sachbezug ändern" if benefit else "Sachbezug anlegen" }}</h1>
+
+  <section class="card">
+    <p class="muted">Ein Sachbezug erhöht jeden Monat den Bruttolohn und damit die Abzüge, wird aber nicht ausgezahlt. Änderungen gelten für neu erstellte Lohnläufe.</p>
+    <form method="post" class="stacked">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+      <h2>Was und wann</h2>
+      <div class="grid-2">
+        <label>Art
+          <select name="kind" data-toggle-group="sachbezug">
+            {% for code, label in benefit_kinds.items() %}<option value="{{ code }}" {% if values["kind"] == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Bezeichnung <input name="description" maxlength="200" value="{{ field_value('description') }}" placeholder="z. B. Modell oder Jobticket" required /></label>
+        <label>Gültig ab <input name="valid_from" type="date" value="{{ field_value('valid_from') }}" required /></label>
+        <label>Gültig bis <input name="valid_to" type="date" value="{{ field_value('valid_to') }}" />
+          <small class="muted">Leer: unbefristet. Ein angebrochener Monat zählt voll.</small></label>
+      </div>
+
+      <div data-toggle-of="sachbezug" data-toggle-values="company_car">
+        <h2>Firmenwagen (1-%-Regelung)</h2>
+        <div class="grid-2">
+          <label>Bruttolistenpreis bei Erstzulassung <input name="list_price" inputmode="decimal" value="{{ field_value('list_price') }}" />
+            <small class="muted">Inländischer Listenpreis mit Umsatzsteuer und Sonderausstattung, nicht der Kaufpreis.</small></label>
+          <label>Antrieb
+            <select name="drive_type">
+              {% for code, label in drive_types.items() %}<option value="{{ code }}" {% if values["drive_type"] == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Angeschafft oder geleast am <input name="acquisition_date" type="date" value="{{ field_value('acquisition_date') }}" />
+            <small class="muted">Pflicht bei Elektro und Hybrid, davon hängt die Ermäßigung ab.</small></label>
+          <label>Entfernung zur ersten Tätigkeitsstätte in km <input name="commute_km" type="number" min="0" max="1000" value="{{ field_value('commute_km', 0) }}" />
+            <small class="muted">Volle Kilometer, einfache Strecke. 0, wenn es keine erste Tätigkeitsstätte gibt.</small></label>
+        </div>
+      </div>
+
+      <div data-toggle-of="sachbezug" data-toggle-values="goods other">
+        <h2>Wert</h2>
+        <label>Monatswert mit Umsatzsteuer <input name="monthly_value" inputmode="decimal" value="{{ field_value('monthly_value') }}" />
+          <small class="muted">Üblicher Endpreis am Abgabeort oder amtlicher Sachbezugswert. Die Freigrenze von 50 € gilt für alle Sachbezüge dieser Art im Monat zusammen; darüber ist alles steuerpflichtig.</small></label>
+      </div>
+
+      <h2>Konten</h2>
+      <div class="grid-2">
+        {{ account_select("expense_account_id", "Aufwandskonto", "Üblich: 4152 (SKR03) oder 6072 (SKR04)", true) }}
+        {{ account_select("offset_account_id", "Gegenkonto ohne Umsatzsteuer", "Üblich: 8614 (SKR03) oder 4949 (SKR04)", true) }}
+        <label>Umsatzsteuer
+          <select name="tax_code_id">
+            <option value="">keine Umsatzsteuer</option>
+            {% for code in tax_codes %}<option value="{{ code.id }}" {% if (values["tax_code_id"] or '') | string == code.id | string %}selected{% endif %}>{{ code.code }} – {{ code.rate | satz }} %</option>{% endfor %}
+          </select>
+          <small class="muted">Ein Firmenwagen auch zur privaten Nutzung ist in der Regel umsatzsteuerpflichtig, auch beim Elektroauto vom vollen Listenpreis. Bitte mit dem Steuerberater klären.</small>
+        </label>
+        {{ account_select("taxed_offset_account_id", "Gegenkonto mit Umsatzsteuer", "Nur mit Umsatzsteuer. Üblich: Fahrzeug 8611 / 4947, sonstige 8613 / 4948") }}
+      </div>
+      <button type="submit">Speichern</button>
+    </form>
+  </section>
+
+  {% if benefit %}
+    <section class="card">
+      <h2>Löschen</h2>
+      <p class="muted">Endet der Sachbezug, tragen Sie besser „Gültig bis“ ein. Erstellte Lohnläufe behalten ihre Werte.</p>
+      <form method="post" action="{{ url_for('main.delete_payroll_benefit_action', benefit_id=benefit.id) }}" data-confirm="Sachbezug „{{ benefit.description }}“ löschen?">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}" />
+        <button type="submit" class="secondary">Sachbezug löschen</button>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

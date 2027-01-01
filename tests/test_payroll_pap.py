@@ -444,6 +444,7 @@ def test_payroll_scope_reports_builtin_pap_and_external_duties() -> None:
     assert list(covered) == [
         "wage_tax",
         "wage_tax_return",
+        "benefits_in_kind",
         "social_security_contributions",
         "payslip",
     ]

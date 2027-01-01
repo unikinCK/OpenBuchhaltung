@@ -552,9 +552,13 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
       wirkungslose Variablen für ELStAM, DEÜV und Parametersatz entfernt)*
 - [x] **Gehaltsabrechnung als PDF** *(2027-01-01: je Mitarbeiter und Lohnmonat mit
       Abzügen, Auszahlungsbetrag und Jahressummen, Lohnsteuermerkmale im Lohnlauf
-      festgehalten; UI/API/MCP; offen: Sozialversicherung nach Zweigen, Sachbezüge)*
+      festgehalten; UI/API/MCP; offen: Sozialversicherung nach Zweigen)*
 - [x] **Lohnlauf-Entwurf ändern und löschen** *(2027-01-01: Zahlungsdatum ändern,
       Entwurf löschen und neu erstellen, mit Änderungsprotokoll; UI/API/MCP)*
+- [x] **Sachbezüge im Lohnlauf** *(2027-01-01: Firmenwagen nach der 1-%-Regelung mit
+      E-Auto-Ermäßigung, Sachbezüge mit Monatswert und 50-€-Freigrenze, Buchung mit
+      Umsatzsteuer, Migration 0092; UI/API/MCP; offen: Fahrtenbuch, Zuzahlungen,
+      Pauschalversteuerung)*
 - [ ] **Lohnsteuer – weitere Verfahren**: jährliche LSt-Bescheinigungen
       (ElsterLohn2), ELStAM-Abruf, PAP 2027 nach endgültiger Bekanntmachung samt
       Korrektur der übergangsweise gerechneten Monate (§ 41c EStG)

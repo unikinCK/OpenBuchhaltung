@@ -53,6 +53,7 @@ MONTHS = (
 )
 AMOUNT_FIELDS = (
     "gross_pay",
+    "benefits_in_kind",
     "wage_tax",
     "solidarity_surcharge",
     "church_tax",
@@ -179,6 +180,19 @@ def tax_features(line: PayrollRunLine) -> dict[str, str]:
     return features
 
 
+def benefit_notes(line: PayrollRunLine) -> list[str]:
+    """Erläuterung der Sachbezüge eines Lohnlaufs, auch der steuerfreien."""
+    notes = []
+    for item in (line.calculation or {}).get("benefits") or []:
+        text = f"{item['description']}: {format_amount(item['value'])} EUR"
+        if item["tax_free"]:
+            text += ", steuerfrei nach § 8 Abs. 2 Satz 11 EStG"
+        elif item["explanation"]:
+            text += f". {item['explanation']}"
+        notes.append(f"Sachbezug {text}.")
+    return notes
+
+
 def _paragraph(value: object, style: ParagraphStyle) -> Paragraph:
     return Paragraph(escape(pdf_text(value)), style)
 
@@ -259,7 +273,21 @@ def _amounts_table(payslip: Payslip, width: float) -> Table:
             ]
         )
 
-    add("Bruttogehalt", month["gross_pay"], year["gross_pay"], bold=True)
+    with_benefits = bool(year["benefits_in_kind"])
+    if with_benefits:
+        add(
+            "Gehalt",
+            month["gross_pay"] - month["benefits_in_kind"],
+            year["gross_pay"] - year["benefits_in_kind"],
+        )
+        add("Sachbezüge (geldwerter Vorteil)", month["benefits_in_kind"], year["benefits_in_kind"])
+    gross_row = len(rows)
+    add(
+        "Gesamtbrutto" if with_benefits else "Bruttogehalt",
+        month["gross_pay"],
+        year["gross_pay"],
+        bold=True,
+    )
     for label, field in (
         ("Lohnsteuer", "wage_tax"),
         ("Solidaritätszuschlag", "solidarity_surcharge"),
@@ -267,12 +295,24 @@ def _amounts_table(payslip: Payslip, width: float) -> Table:
         (social_label, "employee_social_security"),
     ):
         add(label, -month[field], -year[field])
-    add(
-        "Summe der Abzüge",
-        month["net_pay"] - month["gross_pay"],
-        year["net_pay"] - year["gross_pay"],
+    month_net, year_net = (
+        amounts["net_pay"] + amounts["benefits_in_kind"] for amounts in (month, year)
     )
-    add("Nettogehalt = Auszahlungsbetrag", month["net_pay"], year["net_pay"], bold=True)
+    sum_row = len(rows)
+    add("Summe der Abzüge", month_net - month["gross_pay"], year_net - year["gross_pay"])
+    if with_benefits:
+        add("Nettogehalt", month_net, year_net, bold=True)
+        add(
+            "Sachbezüge, bereits als Leistung erhalten",
+            -month["benefits_in_kind"],
+            -year["benefits_in_kind"],
+        )
+    add(
+        "Auszahlungsbetrag" if with_benefits else "Nettogehalt = Auszahlungsbetrag",
+        month["net_pay"],
+        year["net_pay"],
+        bold=True,
+    )
     last = len(rows) - 1
     add(
         "Nachrichtlich: Sozialversicherung, Arbeitgeberanteil",
@@ -285,8 +325,9 @@ def _amounts_table(payslip: Payslip, width: float) -> Table:
         TableStyle(
             [
                 ("LINEBELOW", (0, 0), (-1, 0), 0.7, colors.black),
-                ("LINEBELOW", (0, 1), (-1, last - 2), 0.25, colors.lightgrey),
-                ("LINEABOVE", (0, last - 1), (-1, last - 1), 0.5, colors.black),
+                ("LINEBELOW", (0, 1), (-1, sum_row - 1), 0.25, colors.lightgrey),
+                ("LINEABOVE", (0, gross_row), (-1, gross_row), 0.5, colors.black),
+                ("LINEABOVE", (0, sum_row), (-1, sum_row), 0.5, colors.black),
                 ("LINEABOVE", (0, last), (-1, last), 0.7, colors.black),
                 ("LINEBELOW", (0, last), (-1, last), 0.7, colors.black),
                 ("BACKGROUND", (0, last), (-1, last), colors.whitesmoke),
@@ -339,6 +380,7 @@ def build_payslip_pdf(payslip: Payslip) -> bytes:
     notes = [
         f"Jahreswerte: {months} bis einschließlich {payslip.period_text}, nur gebuchte Lohnläufe"
         + (" und dieser Entwurf." if payslip.is_draft else "."),
+        *benefit_notes(payslip.line),
         *payslip.notices,
         "Abrechnung des Arbeitsentgelts nach § 108 der Gewerbeordnung. Sie ersetzt nicht die "
         "Lohnsteuerbescheinigung.",

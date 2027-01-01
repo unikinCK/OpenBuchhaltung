@@ -87,4 +87,28 @@
       <button type="submit">Speichern</button>
     </form>
   </section>
+
+  <section class="card" id="sachbezuege">
+    <h2>Sachbezüge</h2>
+    <p class="muted">Firmenwagen und andere laufende Sachbezüge. Sie erhöhen den Bruttolohn, werden aber nicht ausgezahlt.</p>
+    {% if benefits %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Bezeichnung</th><th>Art</th><th>Gültig</th><th class="num">Monatswert</th><th>Berechnung</th></tr></thead>
+          <tbody>
+            {% for benefit, result in benefits %}
+              <tr>
+                <td><a href="{{ url_for('main.edit_payroll_benefit', benefit_id=benefit.id) }}">{{ benefit.description }}</a></td>
+                <td class="nowrap">{{ benefit_kinds[benefit.kind] }}</td>
+                <td class="nowrap">ab {{ benefit.valid_from | datum }}{% if benefit.valid_to %} bis {{ benefit.valid_to | datum }}{% endif %}</td>
+                <td class="num">{{ result.value | betrag }}</td>
+                <td>{{ result.explanation or "–" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+    <p><a class="button" href="{{ url_for('main.new_payroll_benefit', employee_id=employee.id) }}">Sachbezug anlegen</a></p>
+  </section>
 {% endblock %}

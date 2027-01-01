@@ -127,6 +127,10 @@ EXPECTED_TOOL_NAMES = {
     "post_payroll_run",
     "update_payroll_run",
     "delete_payroll_run",
+    "list_payroll_benefits",
+    "create_payroll_benefit",
+    "update_payroll_benefit",
+    "delete_payroll_benefit",
     "download_payslip",
     "update_payroll_employee",
     "calculate_wage_tax",
@@ -1286,6 +1290,30 @@ def test_payroll_tools_forward_arguments() -> None:
         }
     )
     assert http.calls[-1][:2] == ("POST", "/payroll/runs/11/delete")
+
+    for tool, arguments, expected in (
+        ("list_payroll_benefits", {"employee_id": 3}, ("GET", "/payroll/employees/3/benefits")),
+        (
+            "create_payroll_benefit",
+            {"employee_id": 3, "kind": "other"},
+            ("POST", "/payroll/employees/3/benefits"),
+        ),
+        (
+            "update_payroll_benefit",
+            {"benefit_id": 5, "valid_to": "2026-06-30"},
+            ("PATCH", "/payroll/benefits/5"),
+        ),
+        ("delete_payroll_benefit", {"benefit_id": 5}, ("POST", "/payroll/benefits/5/delete")),
+    ):
+        server.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 337,
+                "method": "tools/call",
+                "params": {"name": tool, "arguments": arguments},
+            }
+        )
+        assert http.calls[-1][:2] == expected
 
     assert payslip_call == (
         "GET",

@@ -2844,6 +2844,85 @@ class PayrollEmployee(Base):
         foreign_keys=[profit_center_id]
     )
     payroll_lines: Mapped[list[PayrollRunLine]] = relationship(back_populates="employee")
+    benefits: Mapped[list[PayrollBenefit]] = relationship(
+        back_populates="employee",
+        cascade="all, delete-orphan",
+        order_by="PayrollBenefit.id",
+    )
+
+
+class PayrollBenefit(Base):
+    """Laufender Sachbezug eines Mitarbeiters, z. B. ein Firmenwagen.
+
+    Der Wert wird beim Erstellen eines Lohnlaufs berechnet und dort samt Konten festgehalten;
+    spätere Änderungen wirken nur auf neue Lohnläufe.
+    """
+
+    __tablename__ = "payroll_benefit"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('company_car', 'goods', 'other')", name="ck_payroll_benefit_kind_known"
+        ),
+        CheckConstraint(
+            "drive_type IS NULL OR drive_type IN ('combustion', 'electric', 'hybrid')",
+            name="ck_payroll_benefit_drive_type_known",
+        ),
+        CheckConstraint("monthly_value >= 0", name="ck_payroll_benefit_value_nonneg"),
+        CheckConstraint("list_price >= 0", name="ck_payroll_benefit_list_price_nonneg"),
+        CheckConstraint("commute_km >= 0", name="ck_payroll_benefit_commute_nonneg"),
+        CheckConstraint(
+            "valid_to IS NULL OR valid_to >= valid_from", name="ck_payroll_benefit_date_range"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    employee_id: Mapped[int] = mapped_column(
+        ForeignKey("payroll_employee.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    description: Mapped[str] = mapped_column(String(200), nullable=False)
+    valid_from: Mapped[date] = mapped_column(Date, nullable=False)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    # Ortsüblicher Endpreis oder amtlicher Sachbezugswert; beim Firmenwagen leer.
+    monthly_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    # Firmenwagen: Bruttolistenpreis, Anschaffung, Antrieb, Entfernung zur ersten Tätigkeitsstätte.
+    list_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    acquisition_date: Mapped[date | None] = mapped_column(Date)
+    drive_type: Mapped[str | None] = mapped_column(String(20))
+    commute_km: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    expense_account_id: Mapped[int] = mapped_column(
+        ForeignKey("account.id", ondelete="RESTRICT"), nullable=False
+    )
+    # Gegenkonto für den Teil ohne Umsatzsteuer; mit Steuercode trägt er nur die Differenz.
+    offset_account_id: Mapped[int] = mapped_column(
+        ForeignKey("account.id", ondelete="RESTRICT"), nullable=False
+    )
+    taxed_offset_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="RESTRICT")
+    )
+    tax_code_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tax_code.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    employee: Mapped[PayrollEmployee] = relationship(back_populates="benefits")
+    expense_account: Mapped[Account] = relationship(foreign_keys=[expense_account_id])
+    offset_account: Mapped[Account] = relationship(foreign_keys=[offset_account_id])
+    taxed_offset_account: Mapped[Account | None] = relationship(
+        foreign_keys=[taxed_offset_account_id]
+    )
+    tax_code: Mapped[TaxCode | None] = relationship()
 
 
 class PayrollRun(Base):
@@ -2903,6 +2982,7 @@ class PayrollRunLine(Base):
     __table_args__ = (
         UniqueConstraint("payroll_run_id", "employee_id", name="uq_payroll_line_employee"),
         CheckConstraint("gross_pay >= 0", name="ck_payroll_line_gross_nonneg"),
+        CheckConstraint("benefits_in_kind >= 0", name="ck_payroll_line_benefits_nonneg"),
         CheckConstraint("net_pay >= 0", name="ck_payroll_line_net_nonneg"),
     )
 
@@ -2919,7 +2999,12 @@ class PayrollRunLine(Base):
     employee_id: Mapped[int] = mapped_column(
         ForeignKey("payroll_employee.id", ondelete="RESTRICT"), nullable=False
     )
+    # Steuerpflichtiger Bruttolohn einschließlich der Sachbezüge.
     gross_pay: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    # Darin enthaltene steuerpflichtige Sachbezüge; sie werden nicht ausgezahlt.
+    benefits_in_kind: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=0, server_default="0"
+    )
     wage_tax: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     church_tax: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     solidarity_surcharge: Mapped[Decimal] = mapped_column(

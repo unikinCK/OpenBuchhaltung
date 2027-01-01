@@ -137,6 +137,47 @@ class ToolSpec:
         }
 
 
+def _payroll_benefit_fields() -> dict[str, Any]:
+    return {
+        "kind": {
+            "type": "string",
+            "enum": ["company_car", "goods", "other"],
+            "description": "company_car = Firmenwagen, goods = Sachbezug mit 50-€-Freigrenze, "
+            "other = ohne Freigrenze.",
+        },
+        "description": {"type": "string", "description": "Bezeichnung."},
+        "valid_from": {"type": "string", "description": "Gültig ab JJJJ-MM-TT."},
+        "valid_to": {
+            "type": "string",
+            "description": "Gültig bis JJJJ-MM-TT, leer = unbefristet.",
+        },
+        "monthly_value": {
+            "type": "string",
+            "description": "Monatswert mit Umsatzsteuer, nicht beim Firmenwagen.",
+        },
+        "list_price": {"type": "string", "description": "Bruttolistenpreis des Firmenwagens."},
+        "drive_type": {"type": "string", "enum": ["combustion", "electric", "hybrid"]},
+        "acquisition_date": {
+            "type": "string",
+            "description": "Anschaffung des Fahrzeugs, Pflicht bei electric und hybrid.",
+        },
+        "commute_km": {
+            "type": "integer",
+            "description": "Entfernungskilometer zur ersten Tätigkeitsstätte.",
+        },
+        "expense_account_id": {"type": "integer", "description": "Aufwandskonto."},
+        "offset_account_id": {
+            "type": "integer",
+            "description": "Gegenkonto ohne Umsatzsteuer.",
+        },
+        "tax_code_id": {"type": "integer", "description": "Umsatzsteuercode, sofern steuerbar."},
+        "taxed_offset_account_id": {
+            "type": "integer",
+            "description": "Erlöskonto zum Umsatzsteuercode.",
+        },
+    }
+
+
 def _document_mailbox_schema() -> dict[str, Any]:
     return {
         "type": "object",
@@ -8582,8 +8623,8 @@ TOOLS: list[ToolSpec] = [
         name="get_payroll_readiness",
         description=(
             "Zeigt den Umfang der Lohnabrechnung: 'covered' nennt, was OpenBuchhaltung "
-            "uebernimmt (Lohnsteuer, Lohnsteuer-Anmeldung, SV-Beitraege nach Raten) samt Stand "
-            "der Einrichtung, 'external', was ausserhalb zu erledigen ist (ELStAM, "
+            "uebernimmt (Lohnsteuer, Lohnsteuer-Anmeldung, Sachbezuege, SV-Beitraege nach Raten) "
+            "samt Stand der Einrichtung, 'external', was ausserhalb zu erledigen ist (ELStAM, "
             "DEUEV-Meldungen, Lohnsteuerbescheinigung)."
         ),
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
@@ -9043,6 +9084,80 @@ TOOLS: list[ToolSpec] = [
         },
         http_method="POST",
         path="/payroll/runs/{payroll_run_id}/delete",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="list_payroll_benefits",
+        description=(
+            "Listet die laufenden Sachbezüge eines Mitarbeiters, z. B. einen Firmenwagen, mit "
+            "Monatswert und Rechenweg."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "employee_id": {"type": "integer", "description": "ID des Mitarbeiters."},
+            },
+            "required": ["employee_id"],
+            "additionalProperties": False,
+        },
+        http_method="GET",
+        path="/payroll/employees/{employee_id}/benefits",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="create_payroll_benefit",
+        description=(
+            "Legt einen laufenden Sachbezug an. Er erhöht in neu erstellten Lohnläufen Brutto, "
+            "Steuer und Beiträge, wird aber nicht ausgezahlt. Ohne Kontoangabe gelten die "
+            "Standardkonten (4152/8614/8611 oder 6072/4949/4947)."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "employee_id": {"type": "integer", "description": "ID des Mitarbeiters."},
+                **_payroll_benefit_fields(),
+            },
+            "required": ["employee_id", "kind", "description", "valid_from"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/payroll/employees/{employee_id}/benefits",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="update_payroll_benefit",
+        description=(
+            "Ändert einen Sachbezug (nur die übergebenen Felder), z. B. valid_to zum Beenden. "
+            "Erstellte Lohnläufe bleiben unverändert."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "benefit_id": {"type": "integer", "description": "ID des Sachbezugs."},
+                **_payroll_benefit_fields(),
+            },
+            "required": ["benefit_id"],
+            "additionalProperties": False,
+        },
+        http_method="PATCH",
+        path="/payroll/benefits/{benefit_id}",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="delete_payroll_benefit",
+        description=(
+            "Löscht einen versehentlich angelegten Sachbezug. Endet er, besser valid_to setzen."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "benefit_id": {"type": "integer", "description": "ID des Sachbezugs."},
+            },
+            "required": ["benefit_id"],
+            "additionalProperties": False,
+        },
+        http_method="POST",
+        path="/payroll/benefits/{benefit_id}/delete",
         arg_location="none",
     ),
     ToolSpec(

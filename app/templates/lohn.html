@@ -218,7 +218,7 @@
                   <th class="num">Soli</th>
                   <th class="num">KiSt</th>
                   <th class="num">AN-SV</th>
-                  <th class="num">Netto</th>
+                  <th class="num">Auszahlung</th>
                   <th class="num">AG gesamt</th>
                   <th>Abrechnung</th>
                 </tr>
@@ -227,7 +227,7 @@
                 {% for line in run.lines %}
                   <tr>
                     <td>{{ line.employee.employee_number }} – {{ line.employee.first_name }} {{ line.employee.last_name }}</td>
-                    <td class="num">{{ line.gross_pay | betrag }}</td>
+                    <td class="num">{{ line.gross_pay | betrag }}{% if line.benefits_in_kind %}<br /><span class="muted">davon Sachbezüge {{ line.benefits_in_kind | betrag }}</span>{% endif %}</td>
                     <td class="num">{{ line.wage_tax | betrag }}</td>
                     <td class="num">{{ line.solidarity_surcharge | betrag }}</td>
                     <td class="num">{{ line.church_tax | betrag }}{% if line.church_denomination %} <span class="muted">{{ line.church_denomination }}</span>{% endif %}</td>

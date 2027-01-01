@@ -28,6 +28,7 @@ from domain.models import (
     JournalTemplate,
     OpenItem,
     PaymentAdvice,
+    PayrollBenefit,
     PayrollEmployee,
     PayrollRun,
     ReceiptMatchSuggestion,
@@ -82,6 +83,7 @@ _LABELS: dict[type, Callable[[Any], str]] = {
         row.reference, row.counterparty, f"offen {_money(row.open_amount, row.currency_code)}"
     ),
     PaymentAdvice: lambda row: _join(row.payer, _money(row.total_amount, row.currency_code)),
+    PayrollBenefit: lambda row: row.description,
     PayrollEmployee: lambda row: f"{row.first_name} {row.last_name}",
     PayrollRun: lambda row: _join(row.period_label, f"netto {_money(row.net_total, None)}"),
     ReceiptMatchSuggestion: _suggestion,
@@ -101,6 +103,7 @@ _MODELS: dict[str, type] = {
     "advice_id": PaymentAdvice,
     "asset_id": FixedAsset,
     "bank_transaction_id": BankTransaction,
+    "benefit_id": PayrollBenefit,
     "category_id": DocumentCategory,
     "cost_center_id": ControllingUnit,
     "document_id": Document,
