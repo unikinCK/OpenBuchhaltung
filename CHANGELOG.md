@@ -8,6 +8,14 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Backup: Datenbank von Documenso
+- **Neu:** `backup.sh` sichert mit dem Overlay `docker-compose.documenso.yml` auch die Datenbank von Documenso
+  (`documenso.dump`), also offene Unterschriften, Konten und Protokoll. `meta.txt` nennt den Stand und die Version von
+  Documenso. Ohne das Overlay ändert sich am Umfang der Sicherung nichts.
+- **Betrieb:** Läuft `documenso-db` nicht, warnt das Skript und sichert den Rest. Schlägt der Dump fehl, endet es mit
+  Fehler; `redeploy.sh` bricht dann vor dem Stoppen der Anwendung ab. `.env` und Zertifikat sind weiter getrennt zu
+  sichern. Das Restore-Runbook ist ergänzt (`docs/compliance/produktionsbetrieb.md`, Abschnitt 6.2).
+
 ### Berichte: Schnellauswahl für den Auswertungszeitraum
 - **Neu:** Unter „Berichte“ lässt sich der Zeitraum mit einem Klick auf letzten Monat, letztes Quartal, letztes Jahr oder
   YTD (laufendes Wirtschaftsjahr bis heute) stellen. Jahr und YTD richten sich nach dem Wirtschaftsjahr der

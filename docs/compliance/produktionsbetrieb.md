@@ -111,13 +111,17 @@ Empfehlungen:
 |---|---|
 | `db.dump` | `pg_dump --format=custom` der Datenbank (Buchungen, Belegmetadaten, Audit-Log, Migrationsstand) |
 | `instance.tar.gz` | `/app/instance` aus dem Volume `app_data` (Belegdateien und -versionen) |
-| `meta.txt` | Zeitpunkt, Host, Git-Commit/-Tag, Alembic-Revision, PostgreSQL-Version, Image |
-| `SHA256SUMS` | Pruefsummen der drei Dateien |
+| `documenso.dump` | nur mit `docker-compose.documenso.yml`: `pg_dump` der Documenso-Datenbank (offene Unterschriften samt PDF, Konten, Protokoll) |
+| `meta.txt` | Zeitpunkt, Host, Git-Commit/-Tag, Alembic-Revision, PostgreSQL-Version, Image, Stand und Version von Documenso |
+| `SHA256SUMS` | Pruefsummen dieser Dateien |
 
 `BACKUP_KEEP` (Default 14) begrenzt die Anzahl aufbewahrter Sicherungen.
 `redeploy.sh` ruft `backup.sh` vor jedem `compose down` auf. Die Konfiguration
 (`.env`) wird nicht mitgesichert, weil sie Secrets enthaelt; sie ist getrennt
-(Secret Store) zu sichern. Das Backup-Verzeichnis gehoert verschluesselt (z. B.
+(Secret Store) zu sichern. Mit Documenso gilt das auch fuer das Zertifikat unter
+`secrets/documenso`. Laeuft `documenso-db` nicht, warnt `backup.sh` und haelt das in
+`meta.txt` fest (`documenso=nicht gesichert`); schlaegt der Dump fehl, endet es mit
+Fehler, die uebrige Sicherung ist dann trotzdem vollstaendig. Das Backup-Verzeichnis gehoert verschluesselt (z. B.
 `age`/`gpg` oder verschluesseltes Volume) und getrennt vom Produktivsystem
 abgelegt; die Uebertragung erfolgt z. B. per `rsync`/`restic`.
 
@@ -158,13 +162,26 @@ Alle Befehle im Repo-Root; `C` steht fuer
    ```
 6. **Schema auf den Codestand bringen:** `C run --rm app alembic upgrade head`
    (ohne Aenderung, wenn Backup und Code zusammenpassen).
-7. **Starten und pruefen:** `C up -d`, dann
+7. **Documenso einspielen** (nur wenn `documenso.dump` vorliegt; `C` dann mit
+   `-f docker-compose.documenso.yml`). In der `.env` muessen dieselben `DOCUMENSO_*`-Schluessel
+   stehen wie bei der Sicherung, dazu das Zertifikat und als `DOCUMENSO_VERSION` der Stand aus
+   `documenso_image` in `meta.txt`:
+   ```bash
+   C stop documenso && C up -d --wait documenso-db
+   C exec -T documenso-db psql -U documenso -d postgres \
+     -c 'DROP DATABASE IF EXISTS documenso;' \
+     -c 'CREATE DATABASE documenso OWNER documenso;'
+   C exec -T documenso-db pg_restore -U documenso -d documenso \
+     --no-owner --exit-on-error < B/documenso.dump
+   ```
+   Danach in OpenBuchhaltung unter Belege → Unterschriften bei offenen Vorgaengen den Stand abrufen.
+8. **Starten und pruefen:** `C up -d`, dann
    `curl -s http://127.0.0.1:8000/api/v1/health` (erwartet `"status": "ok"`,
    `schema.up_to_date: true`) und die Integritaetspruefung
    `C exec app flask --app run.py verify-integrity` (Buchungshashes, Belegdateien,
    Audit-Hashkette). Anschliessend fachlicher Smoke-Test (Anmeldung, Journal,
    Belegansicht, Bericht).
-8. **Protokoll abschliessen** (Ergebnis, Abweichungen, Dauer). Bei
+9. **Protokoll abschliessen** (Ergebnis, Abweichungen, Dauer). Bei
    Restore-**Tests** anschliessend die Testinstanz wieder entfernen
    (`C down -v` nur auf der Testinstanz!).
 
