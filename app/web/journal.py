@@ -11,6 +11,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
 from app.services.audit_log import serialize_audit_log_entry
+from app.services.booking_review import (
+    GROUP_LABELS,
+    WITHOUT_DOCUMENT,
+    BookingReviewError,
+    booking_review,
+)
 from app.services.controlling import (
     UNASSIGNED_UNIT,
     ControllingError,
@@ -64,6 +70,7 @@ from domain.models import (
     AuditLog,
     BankTransaction,
     BusinessPartner,
+    Company,
     ControllingUnit,
     FiscalYear,
     JournalEntry,
@@ -830,6 +837,30 @@ def _render_entry_detail(journal_entry_id: int):
             companies=companies,
             selected_company_id=entry.company_id,
             **context,
+        )
+
+
+@main_bp.get("/buchungspruefung")
+def booking_review_page():
+    """Auffälligkeiten eines Zeitraums: Doppelbuchungen, fehlende Belege, Ausland, Stornos."""
+    _query, date_from, date_to = search_args()
+    with get_session_factory()() as session:
+        companies, company_id = company_context(session)
+        company = session.get(Company, company_id) if company_id else None
+        review = None
+        if company is not None:
+            try:
+                review = booking_review(session, company, date_from=date_from, date_to=date_to)
+            except BookingReviewError as exc:
+                flash(str(exc), "error")
+                review = booking_review(session, company)
+        return render_template(
+            "buchungspruefung.html",
+            companies=companies,
+            selected_company_id=company_id,
+            review=review,
+            labels=GROUP_LABELS,
+            without_document=list(WITHOUT_DOCUMENT),
         )
 
 

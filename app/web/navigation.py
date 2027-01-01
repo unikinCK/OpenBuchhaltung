@@ -17,6 +17,7 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         "Buchen",
         (
             ("main.journal_page", "Buchungen"),
+            ("main.booking_review_page", "Buchungsprüfung"),
             ("main.accounts_page", "Konten"),
             ("main.partners_page", "Partner"),
             ("main.controlling_page", "Controlling"),

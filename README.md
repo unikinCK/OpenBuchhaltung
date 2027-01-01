@@ -1127,6 +1127,29 @@ API: `GET /api/v1/journal-entries` mit `account_id`, `cost_center_id` und
 `profit_center_id` (ID oder `none`); unbekannte oder fremde Einheiten/Konten ergeben
 404. MCP: `list_journal_entries` mit denselben Parametern.
 
+Lange Listen kommen seitenweise: `limit` (Standard 100, höchstens 500) und `offset`; `total` nennt alle Treffer,
+`next_offset` den Anfang der nächsten Seite (`null` am Ende). `compact=true` liefert je Buchung nur Nummer, Datum, Text,
+Konten mit Soll und Haben, Steuercode, Partner, Zahl der Belege und Storno-Bezug. Eine kompakte Seite endet, bevor die
+Ergebnisgrenze des KI-Chats erreicht ist, und kann deshalb weniger Einträge haben als `limit`.
+
+## Buchungsprüfung
+
+Unter **Buchen → Buchungsprüfung** prüft das Programm alle Buchungen eines Zeitraums (Standard: die letzten 60 Tage,
+höchstens 400). Die Treffer sind Anhaltspunkte, geändert wird nichts.
+
+- **Mögliche Doppelbuchungen:** gleicher Betrag mit gleicher Rechnungsnummer, gleichen Konten oder gleichem Partner. Ohne
+  gemeinsame Rechnungsnummer dürfen höchstens 10 Tage dazwischen liegen. Stornierte Buchungen zählen nicht.
+- **Ohne Beleg:** Buchungen, die einen Beleg brauchen. Zahlungen, Umbuchungen, Abschreibungen, Stornos und automatische
+  Buchungen stehen getrennt.
+- **Partner im Ausland:** Einkäufe ohne Steuer nach § 13b UStG bzw. innergemeinschaftlichen Erwerb oder mit deutscher
+  Vorsteuer; Verkäufe mit deutscher Umsatzsteuer, auf ein Erlöskonto ohne passende UStVA-Kennzahl oder ohne USt-IdNr. des
+  Kunden. Bei Verkäufen entscheidet das Erlöskonto (z. B. 8336 mit Kennzahl 21), ein Steuercode ist nicht nötig.
+- **Stornos:** mit der stornierten Buchung und, bei Abschreibungen, der Neubuchung zum selben Anlagegut.
+
+API: `GET /api/v1/booking-review` mit `company_id`, `date_from`, `date_to`; ohne `group` Anzahl und erste Einträge je
+Prüfung, mit `group` (z. B. `missing_documents`) die ganze Liste, seitenweise mit `limit` und `offset`. MCP:
+`get_booking_review`.
+
 ## Offene Posten (OPOS)
 
 Unter **OPOS** lassen sich debitorische und kreditorische offene Posten erfassen,
@@ -2252,6 +2275,8 @@ Basis-Endpunkte:
   `POST /api/v1/partners/<id>/bank-details`, `GET /api/v1/partners/<id>/history` —
   Geschäftspartner (Debitoren/Kreditoren)
 - `POST /api/v1/journal-entries` (mehrzeilige Buchung, Validierung mit 422-Details)
+- `GET /api/v1/journal-entries` — Filter, `limit`/`offset`, `compact=true` für die Kurzform
+- `GET /api/v1/booking-review` — Auffälligkeiten eines Zeitraums (siehe [Buchungsprüfung](#buchungsprüfung))
 - `GET /api/v1/trial-balance` — optional `date_from`/`date_to` (JJJJ-MM-TT)
 - `GET /api/v1/income-statement` — optional `date_from`/`date_to` (Zeitraum der GuV)
 - `GET /api/v1/balance-sheet` — optional `date_to` (Stichtag; Alias `as_of`)
@@ -2822,8 +2847,9 @@ Freigebenden ausgeführt. Details: [ADR-017](docs/adr/ADR-017-agenten.md).
 - **Vorschläge:** Ein neuer fertiger Lauf ersetzt die offenen Vorschläge des vorigen. Abgelehnte wiederholt der Agent nicht.
 - **Prüfung:** OpenBuchhaltung prüft jeden Vorschlag (abweichender Betrag, deutsche Vorsteuer bei ausländischen Lieferanten,
   doppelte Vorschläge und mehr). Der Agent kann nachbessern; bleibt er dabei, steht der Hinweis an der Freigabe.
-- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen
-  und Liquidität rechnet das Programm, nicht das Sprachmodell.
+- **Bericht:** Der Agent verweist auf Datensätze; Nummer, Datum, Partner, Betrag und Link setzt OpenBuchhaltung ein. Fristen,
+  Liquidität und die [Buchungsprüfung](#buchungsprüfung) rechnet das Programm, nicht das Sprachmodell.
+- **Datenbasis:** Hat der Agent eine Liste nicht vollständig gelesen, steht das mit Zahlen am Anfang des Berichts.
 - **Grenzen:** Es gilt die Sperrliste des KI-Chats, an ELSTER sendet nur der Mensch. Werkzeuge externer MCP-Server bekommen
   Agenten nicht. Obi kann Agenten weder starten noch freigeben.
 
