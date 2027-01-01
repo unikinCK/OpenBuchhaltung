@@ -8,6 +8,12 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Berichte: Schnellauswahl für den Auswertungszeitraum
+- **Neu:** Unter „Berichte“ lässt sich der Zeitraum mit einem Klick auf letzten Monat, letztes Quartal, letztes Jahr oder
+  YTD (laufendes Wirtschaftsjahr bis heute) stellen. Jahr und YTD richten sich nach dem Wirtschaftsjahr der
+  Gesellschaft, auch wenn es abweicht. Das Häkchen „inkl. Abschlussbuchungen“, der Reiter und die Sicht
+  Handels-/Steuerbilanz bleiben dabei erhalten.
+
 ### ELSTER: Voranmeldung und Lohnsteuer-Anmeldung 2027 (ADR-011)
 - **Neu:** Umsatzsteuer-Voranmeldung und Lohnsteuer-Anmeldung lassen sich auch für Zeiträume 2027 mit ERiC prüfen und
   senden. Der Datensatz der Lohnsteuer-Anmeldung ist ab 2027 amtlich anders gegliedert; Kennzahlen und Bedienung
