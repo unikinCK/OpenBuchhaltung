@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import zipfile
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import BytesIO
@@ -20,7 +21,9 @@ from app.services.payroll import (
     PayrollRunInput,
     create_payroll_employee,
     create_payroll_run,
+    delete_payroll_run,
     post_payroll_run,
+    update_payroll_run,
 )
 from app.services.payroll_pap import payroll_scope
 from domain.models import (
@@ -32,6 +35,7 @@ from domain.models import (
     JournalEntry,
     JournalEntryLine,
     PayrollRun,
+    PayrollRunLine,
     Tenant,
     User,
 )
@@ -539,3 +543,193 @@ def test_payroll_api_and_ui_distinguish_zero_from_missing_salary(tmp_path: Path)
         "/lohn/mitarbeiter", data=form | {"gross_monthly_salary": "0"}, follow_redirects=True
     )
     assert "GF-002 wurde angelegt" in page.get_data(as_text=True)
+
+
+def _draft(session: Session, company: Company, period: str, paid_on: date) -> PayrollRun:
+    return create_payroll_run(
+        session=session,
+        payload=PayrollRunInput(
+            company_id=company.id, period_label=period, payment_date=paid_on, changed_by="pytest"
+        ),
+    )
+
+
+def _audit_entries(session: Session, action: str) -> list[AuditLog]:
+    return list(
+        session.scalars(
+            select(AuditLog).where(
+                AuditLog.entity_type == "payroll_run", AuditLog.action == action
+            )
+        )
+    )
+
+
+def test_draft_payment_date_can_be_changed() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        company, _ = _seed(session)
+        create_payroll_employee(session=session, payload=_employee_input(company))
+        run = _draft(session, company, "2026-05", date(2026, 5, 1))
+        net_total = run.net_total
+
+        updated = update_payroll_run(
+            session=session,
+            payroll_run_id=run.id,
+            payment_date=date(2026, 5, 29),
+            changed_by="pytest",
+        )
+        assert updated.payment_date == date(2026, 5, 29)
+        assert updated.status == "draft" and updated.net_total == net_total
+        [entry] = _audit_entries(session, "updated")
+        assert entry.payload["changes"]["payment_date"] == {
+            "before": "2026-05-01",
+            "after": "2026-05-29",
+        }
+
+        # Dasselbe Datum noch einmal ist keine Änderung.
+        update_payroll_run(
+            session=session, payroll_run_id=run.id, payment_date=date(2026, 5, 29)
+        )
+        assert len(_audit_entries(session, "updated")) == 1
+
+
+def test_payment_date_change_must_not_change_who_is_paid() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        company, _ = _seed(session)
+        create_payroll_employee(
+            session=session,
+            payload=replace(_employee_input(company), employment_end=date(2026, 5, 20)),
+        )
+        create_payroll_employee(
+            session=session,
+            payload=replace(
+                _employee_input(company),
+                employee_number="P-002",
+                employment_start=date(2026, 5, 10),
+            ),
+        )
+        run = _draft(session, company, "2026-05", date(2026, 5, 15))
+        assert len(run.lines) == 2
+
+        for day in (date(2026, 5, 5), date(2026, 5, 29)):
+            with pytest.raises(PayrollError, match="andere Mitarbeiter"):
+                update_payroll_run(session=session, payroll_run_id=run.id, payment_date=day)
+            session.rollback()
+        update_payroll_run(
+            session=session, payroll_run_id=run.id, payment_date=date(2026, 5, 20)
+        )
+
+        delete_payroll_run(session=session, payroll_run_id=run.id)
+        early = _draft(session, company, "2026-05", date(2026, 5, 5))
+        assert len(early.lines) == 1
+        with pytest.raises(PayrollError, match="andere Mitarbeiter"):
+            update_payroll_run(
+                session=session, payroll_run_id=early.id, payment_date=date(2026, 5, 15)
+            )
+
+
+def test_payment_date_is_fixed_when_external_pap_used_it() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        company, _ = _seed(session)
+        create_payroll_employee(session=session, payload=_employee_input(company))
+        run = _draft(session, company, "2026-05", date(2026, 5, 15))
+        run.lines[0].calculation = {"tax": {"mode": "pap_command"}}
+        session.commit()
+        with pytest.raises(PayrollError, match="externe PAP"):
+            update_payroll_run(
+                session=session, payroll_run_id=run.id, payment_date=date(2026, 5, 29)
+            )
+
+
+def test_draft_can_be_deleted_and_created_again_but_posted_run_is_locked() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        company, _ = _seed(session)
+        create_payroll_employee(session=session, payload=_employee_input(company))
+        run = _draft(session, company, "2026-05", date(2026, 5, 15))
+        delete_payroll_run(session=session, payroll_run_id=run.id, changed_by="pytest")
+        assert session.scalars(select(PayrollRun)).all() == []
+        assert session.scalars(select(PayrollRunLine)).all() == []
+        [entry] = _audit_entries(session, "deleted")
+        assert entry.payload["period_label"] == "2026-05"
+        assert entry.payload["gross_total"] == "4000.00"
+
+        again = _draft(session, company, "2026-05", date(2026, 5, 29))
+        post_payroll_run(session=session, payroll_run_id=again.id, changed_by="pytest")
+        with pytest.raises(PayrollError, match="Nur Entwürfe"):
+            delete_payroll_run(session=session, payroll_run_id=again.id)
+        with pytest.raises(PayrollError, match="Nur Entwürfe"):
+            update_payroll_run(
+                session=session, payroll_run_id=again.id, payment_date=date(2026, 5, 30)
+            )
+        session.refresh(again)
+        assert again.payment_date == date(2026, 5, 29)
+
+
+def _app_with_drafts(tmp_path: Path):
+    app, company_id, _ = _create_test_app(tmp_path)
+    with app.extensions["db_session_factory"]() as session:
+        company = session.get(Company, company_id)
+        create_payroll_employee(session=session, payload=_employee_input(company))
+        draft = _draft(session, company, "2026-05", date(2026, 5, 1))
+        posted = _draft(session, company, "2026-04", date(2026, 4, 30))
+        post_payroll_run(session=session, payroll_run_id=posted.id, changed_by="pytest")
+        return app, company_id, draft.id, posted.id
+
+
+def test_draft_change_and_delete_via_api(tmp_path: Path) -> None:
+    app, _, draft_id, posted_id = _app_with_drafts(tmp_path)
+    client = app.test_client()
+    path = f"/api/v1/payroll/runs/{draft_id}"
+
+    changed = client.patch(path, json={"payment_date": "2026-05-29"})
+    assert changed.status_code == 200, changed.get_json()
+    assert changed.get_json()["payment_date"] == "2026-05-29"
+    assert client.patch(path, json={"payment_date": "29.05.2026"}).status_code == 400
+    assert client.patch(path, json={}).status_code == 400
+    unknown = {"payment_date": "2026-05-29", "gross_total": "1"}
+    assert client.patch(path, json=unknown).status_code == 422
+
+    posted = f"/api/v1/payroll/runs/{posted_id}"
+    assert client.patch(posted, json={"payment_date": "2026-04-29"}).status_code == 422
+    assert client.post(f"{posted}/delete").status_code == 422
+    assert client.post("/api/v1/payroll/runs/999/delete").status_code == 404
+
+    assert client.post(f"{path}/delete").get_json() == {"deleted": True, "id": draft_id}
+    assert client.delete(path).status_code == 404
+
+
+def test_draft_change_and_delete_via_ui(tmp_path: Path) -> None:
+    app, company_id, draft_id, posted_id = _app_with_drafts(tmp_path)
+    client = app.test_client()
+    client.post("/auth/login", data={"username": "admin", "password": "admin123"})
+
+    html = client.get("/lohn", query_string={"company_id": company_id}).get_data(as_text=True)
+    assert f"/lohn/laeufe/{draft_id}/zahlungsdatum" in html
+    assert f"/lohn/laeufe/{draft_id}/loeschen" in html
+    assert f"/lohn/laeufe/{posted_id}/loeschen" not in html
+
+    page = client.post(
+        f"/lohn/laeufe/{draft_id}/zahlungsdatum",
+        data={"payment_date": "2026-05-29"},
+        follow_redirects=True,
+    ).get_data(as_text=True)
+    assert "Zahlungsdatum des Lohnlaufs 2026-05 ist jetzt 29.05.2026." in page
+    invalid = client.post(
+        f"/lohn/laeufe/{draft_id}/zahlungsdatum", data={}, follow_redirects=True
+    ).get_data(as_text=True)
+    assert "Zahlungsdatum ist ungültig." in invalid
+
+    locked = client.post(f"/lohn/laeufe/{posted_id}/loeschen", follow_redirects=True)
+    assert "Nur Entwürfe" in locked.get_data(as_text=True)
+    deleted = client.post(f"/lohn/laeufe/{draft_id}/loeschen", follow_redirects=True)
+    assert "Lohnlauf-Entwurf 2026-05 wurde gelöscht." in deleted.get_data(as_text=True)
+    with app.extensions["db_session_factory"]() as session:
+        assert session.get(PayrollRun, draft_id) is None
+        assert session.get(PayrollRun, posted_id) is not None

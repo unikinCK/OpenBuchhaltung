@@ -125,6 +125,8 @@ EXPECTED_TOOL_NAMES = {
     "create_payroll_run",
     "list_payroll_runs",
     "post_payroll_run",
+    "update_payroll_run",
+    "delete_payroll_run",
     "download_payslip",
     "update_payroll_employee",
     "calculate_wage_tax",
@@ -1260,7 +1262,32 @@ def test_payroll_tools_forward_arguments() -> None:
             },
         }
     )
-    assert http.calls[-1] == (
+    payslip_call = http.calls[-1]
+
+    server.handle(
+        {
+            "jsonrpc": "2.0",
+            "id": 335,
+            "method": "tools/call",
+            "params": {
+                "name": "update_payroll_run",
+                "arguments": {"payroll_run_id": 11, "payment_date": "2026-05-29"},
+            },
+        }
+    )
+    assert http.calls[-1] == ("PATCH", "/payroll/runs/11", None, {"payment_date": "2026-05-29"})
+
+    server.handle(
+        {
+            "jsonrpc": "2.0",
+            "id": 336,
+            "method": "tools/call",
+            "params": {"name": "delete_payroll_run", "arguments": {"payroll_run_id": 11}},
+        }
+    )
+    assert http.calls[-1][:2] == ("POST", "/payroll/runs/11/delete")
+
+    assert payslip_call == (
         "GET",
         "/payroll/runs/11/employees/3/payslip/content",
         {"download_link": True},

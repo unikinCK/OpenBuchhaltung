@@ -26,11 +26,13 @@ from app.services.payroll import (
     create_payroll_employee,
     create_payroll_run,
     decimal_from_payload,
+    delete_payroll_run,
     list_payroll_employees,
     list_payroll_runs,
     payroll_run_notices,
     post_payroll_run,
     update_payroll_employee,
+    update_payroll_run,
 )
 from app.services.payroll_pap import (
     CHURCH_DENOMINATIONS,
@@ -389,6 +391,66 @@ def post_payroll_run_action(payroll_run_id: int):
         "success",
     )
     return redirect(url_for("main.payroll_page", company_id=company_id))
+
+
+@main_bp.post("/lohn/laeufe/<int:payroll_run_id>/zahlungsdatum")
+def update_payroll_run_action(payroll_run_id: int):
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        run = session.get(PayrollRun, payroll_run_id)
+        if run is None:
+            flash("Lohnlauf wurde nicht gefunden.", "error")
+            return redirect(url_for("main.payroll_page"))
+        require_company_access(session, run.company_id)
+        company_id = run.company_id
+        target = url_for("main.payroll_page", company_id=company_id, _anchor="lohnlaeufe")
+        try:
+            payment_date = date.fromisoformat(request.form.get("payment_date", "").strip())
+        except ValueError:
+            flash("Zahlungsdatum ist ungültig.", "error")
+            return redirect(target)
+        try:
+            updated = update_payroll_run(
+                session=session,
+                payroll_run_id=payroll_run_id,
+                payment_date=payment_date,
+                changed_by=changed_by(),
+            )
+        except PayrollError as exc:
+            session.rollback()
+            flash(str(exc), "error")
+            return redirect(target)
+        period_label = updated.period_label
+
+    flash(
+        f"Zahlungsdatum des Lohnlaufs {period_label} ist jetzt {payment_date:%d.%m.%Y}.",
+        "success",
+    )
+    return redirect(target)
+
+
+@main_bp.post("/lohn/laeufe/<int:payroll_run_id>/loeschen")
+def delete_payroll_run_action(payroll_run_id: int):
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        run = session.get(PayrollRun, payroll_run_id)
+        if run is None:
+            flash("Lohnlauf wurde nicht gefunden.", "error")
+            return redirect(url_for("main.payroll_page"))
+        require_company_access(session, run.company_id)
+        company_id, period_label = run.company_id, run.period_label
+        target = url_for("main.payroll_page", company_id=company_id, _anchor="lohnlaeufe")
+        try:
+            delete_payroll_run(
+                session=session, payroll_run_id=payroll_run_id, changed_by=changed_by()
+            )
+        except PayrollError as exc:
+            session.rollback()
+            flash(str(exc), "error")
+            return redirect(target)
+
+    flash(f"Lohnlauf-Entwurf {period_label} wurde gelöscht.", "success")
+    return redirect(target)
 
 
 @main_bp.get("/lohn/laeufe/<int:payroll_run_id>/mitarbeiter/<int:employee_id>/abrechnung")
