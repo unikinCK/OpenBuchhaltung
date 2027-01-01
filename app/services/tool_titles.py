@@ -96,6 +96,7 @@ TOOL_TITLES: dict[str, str] = {
     "create_journal_entry": "Buchung erfassen",
     "amend_journal_entry": "Buchung ergänzen",
     "list_journal_entries": "Buchungen durchsuchen",
+    "get_booking_review": "Buchungen prüfen",
     "list_journal_templates": "Buchungsvorlagen auflisten",
     "create_journal_template": "Buchungsvorlage anlegen",
     "set_journal_template_active": "Buchungsvorlage aktivieren/deaktivieren",

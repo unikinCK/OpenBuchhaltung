@@ -78,6 +78,7 @@ from app.services.receipt_ocr import (
     extract_document_text,
     sanitize_text,
 )
+from app.services.result_pages import ResultView, view_result
 from app.services.tool_titles import tool_title
 from domain.models import ChatConversation, ChatMessage, Company
 
@@ -574,11 +575,12 @@ def compact_json_text(text: str) -> str:
     return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
 
 
-def truncate_tool_result(text: str, limit: int) -> str:
+def truncate_tool_result(text: str, limit: int, *, note: str = "") -> str:
     """Kürzt ein Tool-Ergebnis mit unmissverständlichem Hinweis für das Modell.
 
     Ein knappes „gekürzt“ reichte nicht: Das Modell schloss aus einer
-    abgeschnittenen Kontenliste, dass ein Konto nicht existiert.
+    abgeschnittenen Kontenliste, dass ein Konto nicht existiert. ``note`` nennt,
+    wie viel einer Liste noch zu sehen ist.
     """
     if len(text) <= limit:
         return text
@@ -586,7 +588,7 @@ def truncate_tool_result(text: str, limit: int) -> str:
     total = f"{len(text):,}".replace(",", ".")
     return (
         text[:limit]
-        + f"\n… [{TRUNCATION_MARKER}: nur die ersten {shown} von {total} Zeichen. "
+        + f"\n… [{TRUNCATION_MARKER}: nur die ersten {shown} von {total} Zeichen. {note}"
         "Das Ergebnis ist UNVOLLSTÄNDIG – was hier fehlt, kann trotzdem existieren. "
         "Abfrage mit Filtern eingrenzen (z. B. code/q, account_code, Zeitraum, "
         "limit/offset) statt aus dem Fehlen zu schließen.]"
@@ -600,6 +602,7 @@ def build_tool_executor(
     external: ExternalTools = NO_EXTERNAL_TOOLS,
     tool_definitions: list[dict[str, Any]] | None = None,
     extra_tools: Collection[str] = (),
+    on_result: Callable[[str, dict[str, Any], ResultView], None] | None = None,
 ):
     """Erzeugt den ``execute_tool``-Callback für :func:`run_chat_turn`.
 
@@ -607,6 +610,7 @@ def build_tool_executor(
     wie die der eigenen Tools gekürzt und als Fremddaten gekennzeichnet.
     ``tool_definitions`` ist die Liste der Tool-Schleife, die ``load_tools`` ergänzt.
     ``extra_tools`` gibt einzelne im Chat gesperrte Werkzeuge frei (lesende für Agenten).
+    ``on_result`` erfährt von jedem gelungenen Aufruf, was davon beim Modell ankommt.
     """
     server = MCPServer(
         http=InProcessApiClient(
@@ -652,10 +656,13 @@ def build_tool_executor(
             for block in result.get("content", [])
             if isinstance(block, dict)
         ]
-        text = truncate_tool_result(
-            compact_json_text(sanitize_text("\n".join(parts))), TOOL_RESULT_LLM_LIMIT
-        )
-        return mark_untrusted(f"Tool-Ergebnis {name}", text), bool(result.get("isError"))
+        full_text = compact_json_text(sanitize_text("\n".join(parts)))
+        is_error = bool(result.get("isError"))
+        view = view_result(full_text, TOOL_RESULT_LLM_LIMIT)
+        if on_result is not None and not is_error:
+            on_result(name, arguments, view)
+        text = truncate_tool_result(full_text, TOOL_RESULT_LLM_LIMIT, note=view.note())
+        return mark_untrusted(f"Tool-Ergebnis {name}", text), is_error
 
     return execute_tool
 

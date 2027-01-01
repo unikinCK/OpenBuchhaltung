@@ -72,6 +72,7 @@ EXPECTED_TOOL_NAMES = {
     "create_journal_entry",
     "amend_journal_entry",
     "list_journal_entries",
+    "get_booking_review",
     "finalize_journal_entry",
     "finalize_journal_entries_until",
     "reverse_journal_entry",
