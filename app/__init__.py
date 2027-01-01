@@ -187,6 +187,11 @@ def create_app(test_config: dict | None = None) -> Flask:
         FINTS_PRODUCT_ID=os.environ.get("FINTS_PRODUCT_ID"),
         # Uhrzeit (Europe/Berlin), ab der `flask bank-auto-sync --loop` täglich abruft.
         BANK_AUTO_SYNC_TIME=os.environ.get("BANK_AUTO_SYNC_TIME", "06:00"),
+        # Belegpostfach (ADR-018): Abstand der automatischen Abrufe durch
+        # `flask document-mailbox-fetch --loop` und Mailserver, die intern oder auf einem
+        # anderen Port als 993/143 erreichbar sein dürfen.
+        DOCUMENT_MAILBOX_INTERVAL_MINUTES=os.environ.get("DOCUMENT_MAILBOX_INTERVAL_MINUTES", "60"),
+        DOCUMENT_MAILBOX_ALLOWED_HOSTS=os.environ.get("DOCUMENT_MAILBOX_ALLOWED_HOSTS", ""),
         # Open Banking (PSD2) über Enable Banking für Banken ohne FinTS: ID und
         # privater Schlüssel der dort registrierten Anwendung; die Redirect-URL
         # muss in der Anwendung hinterlegt sein (Default: Callback dieser Instanz).

@@ -22,6 +22,7 @@ from app.web import (  # noqa: F401
     controlling,
     corporate_tax,
     dashboard,
+    document_mailbox,
     document_signatures,
     documents,
     dunning,

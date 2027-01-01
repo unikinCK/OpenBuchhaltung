@@ -8,6 +8,21 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Belegpostfach: Belege aus E-Mails übernehmen (ADR-018)
+- **Neu:** Unter „Belegpostfach“ (Belege) richtet ein Administrator je Gesellschaft einen IMAP-Ordner ein. PDF-, JPG- und
+  PNG-Anhänge sowie XML-Rechnungen daraus werden Belege ohne Buchung, von Hand abgerufen oder automatisch. „Verbindung
+  prüfen“ zeigt die Ordner zur Auswahl, gespeichert wird erst nach gelungener Anmeldung.
+- **Neu:** Zu jedem Beleg aus einer E-Mail stehen Absender, Betreff, Datum und Message-ID im Protokoll des
+  Belegpostfachs, dort auch jeder nicht übernommene Anhang mit Grund. Dieselbe E-Mail und dieselbe Datei werden nur
+  einmal übernommen.
+- **Sicherheit:** Der Abruf liest nur und lässt E-Mails ungelesen. TLS ist Pflicht, das Passwort liegt verschlüsselt und
+  wird nie ausgegeben. Links in E-Mails werden nicht abgerufen; Obi sieht weder Absender noch Betreff.
+- **Neu:** REST `/api/v1/companies/<id>/document-mailbox` (mit `/check`, `/auto-fetch`, `/fetch`, `/messages`, `/delete`)
+  und sieben MCP-Werkzeuge (`get_document_mailbox`, `set_document_mailbox` …). Belege tragen `capture_source` `email`.
+- **Betrieb:** Migration 0091. Neuer Compose-Dienst `document-mailbox` (`flask document-mailbox-fetch --loop`), neue
+  Variablen `DOCUMENT_MAILBOX_INTERVAL_MINUTES` (Standard 60) und `DOCUMENT_MAILBOX_ALLOWED_HOSTS` (Mailserver mit interner
+  Adresse oder anderem Port).
+
 ### Berichte: Schnellauswahl für den Auswertungszeitraum
 - **Neu:** Unter „Berichte“ lässt sich der Zeitraum mit einem Klick auf letzten Monat, letztes Quartal, letztes Jahr oder
   YTD (laufendes Wirtschaftsjahr bis heute) stellen. Jahr und YTD richten sich nach dem Wirtschaftsjahr der

@@ -121,6 +121,8 @@ _DEMO_BLOCKED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^/api/v1/bank-auto-syncs(/|$)", "Bankverbindungen"),
         (r"^/bank/automatik(/|$)", "Bankverbindungen"),
         (r"^/verwaltung/fints-bankenliste$", "Bankverbindungen"),
+        (r"^/api/v1/companies/\d+/document-mailbox(/|$)", "Belegpostfach"),
+        (r"^/belegpostfach(/|$)", "Belegpostfach"),
         (r"^/api/v1/mcp-servers(/|$)", "Externe MCP-Server"),
         (r"^/(verwaltung/mcp-server|obi-verbindungen)(/|$)", "Externe MCP-Server"),
         (r"^/api/v1/agents/[^/]+/schedule$", "Zeitpläne für Agenten"),

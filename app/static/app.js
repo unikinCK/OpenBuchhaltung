@@ -85,6 +85,7 @@
     if (autoFollow) window.location.assign(autoFollow.href);
 
     document.querySelectorAll("[data-fints-lookup]").forEach(setupFintsLookup);
+    document.querySelectorAll("[data-mailbox-form]").forEach(setupMailboxCheck);
 
     document.querySelectorAll("table").forEach(setupTableSort);
   });
@@ -531,6 +532,73 @@
     input.addEventListener("change", lookup);
     input.addEventListener("input", function () {
       if (input.value.replace(/\s+/g, "").length === 8) lookup();
+    });
+  }
+
+  // Belegpostfach: prüft die Anmeldung, ohne zu speichern, und bietet die Ordner zur Auswahl an.
+  // <form data-mailbox-form="/belegpostfach/pruefen"> mit [data-mailbox-check] (Knopf),
+  // [data-mailbox-result] (Meldung) und <select data-mailbox-folders>.
+  function setupMailboxCheck(form) {
+    var button = form.querySelector("[data-mailbox-check]");
+    var result = form.querySelector("[data-mailbox-result]");
+    var folders = form.querySelector("[data-mailbox-folders]");
+    var folder = form.elements.folder;
+    if (!button || !result || !folders || !folder) return;
+
+    function show(text, failed) {
+      result.textContent = text;
+      result.className = failed ? "negative" : "";
+    }
+
+    function option(value, label) {
+      var element = document.createElement("option");
+      element.value = value;
+      element.textContent = label;
+      return element;
+    }
+
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      button.disabled = true;
+      show("Verbindung wird geprüft …");
+      fetch(form.dataset.mailboxForm, {
+        method: "POST",
+        body: new FormData(form),
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      })
+        .then(function (response) {
+          return response.json();
+        })
+        .then(function (data) {
+          if (data.error) {
+            show(data.error, true);
+            return;
+          }
+          folders.textContent = "";
+          folders.appendChild(option("", "Ordner wählen …"));
+          data.folders.forEach(function (name) {
+            folders.appendChild(option(name, name));
+          });
+          if (data.folder_exists) folders.value = data.folder;
+          folders.hidden = false;
+          if (data.folder && !data.folder_exists) {
+            show("Anmeldung gelungen, aber den Ordner „" + data.folder + "“ gibt es nicht.", true);
+          } else if (data.folder) {
+            show("Anmeldung gelungen. E-Mails im Ordner: " + data.messages + ".");
+          } else {
+            show("Anmeldung gelungen. Bitte unten den Ordner wählen.");
+          }
+        })
+        .catch(function () {
+          show("Die Prüfung ist fehlgeschlagen. Bitte die Seite neu laden.", true);
+        })
+        .then(function () {
+          button.disabled = false;
+        });
+    });
+    folders.addEventListener("change", function () {
+      if (folders.value) folder.value = folders.value;
     });
   }
 

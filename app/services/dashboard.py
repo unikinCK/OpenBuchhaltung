@@ -14,6 +14,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.services.account_chart_check import detect_company_chart
+from app.services.document_mailbox import mailbox_failing
 from app.services.elster_postbox import unseen_postbox_count
 from app.services.elster_postbox_auto import auto_fetch_failing
 from app.services.journal_entries import SOURCE_CARRYFORWARD
@@ -97,6 +98,8 @@ def open_task_counts(session: Session, company_id: int) -> dict[str, int]:
         "elster_new_documents": unseen_postbox_count(session, company_id),
         # 1: Der tägliche Abruf des ELSTER-Postfachs ist eingeschaltet, läuft aber nicht.
         "elster_auto_fetch_failing": int(auto_fetch_failing(session, company_id)),
+        # 1: Der automatische Abruf des Belegpostfachs ist eingeschaltet, läuft aber nicht.
+        "document_mailbox_failing": int(mailbox_failing(session, company_id)),
     }
 
 

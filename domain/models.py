@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -715,7 +716,7 @@ class Document(Base):
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
-    # Erfassungsweg (web, api, einvoice, mobile_scan, mobile_share; leer = vor Einführung
+    # Erfassungsweg (web, api, einvoice, mobile_scan, mobile_share, email …; leer = vor Einführung
     # erfasst), Aufnahmezeitpunkt auf dem Gerät und Gerätebezeichnung bei mobiler Erfassung.
     capture_source: Mapped[str | None] = mapped_column(String(30))
     captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -1836,6 +1837,133 @@ class ElsterPostboxRun(Base):
     stored: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     noted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     unconfirmed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class DocumentMailbox(Base):
+    """IMAP-Ordner, aus dem eine Gesellschaft Belege übernimmt (ADR-018).
+
+    Höchstens einer je Gesellschaft. Das Passwort steht nur verschlüsselt hier und wird nie
+    ausgegeben. ``paused_reason``: Der Mailserver hat die Anmeldung abgelehnt; der automatische
+    Abruf ruht, bis der Zugang geprüft ist, damit Fehlversuche das Konto nicht sperren.
+    """
+
+    __tablename__ = "document_mailbox"
+    __table_args__ = (
+        UniqueConstraint("company_id", name="uq_document_mailbox_company"),
+        CheckConstraint("security IN ('ssl', 'starttls')", name="ck_document_mailbox_security"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    host: Mapped[str] = mapped_column(String(255), nullable=False)
+    port: Mapped[int] = mapped_column(Integer, nullable=False)
+    security: Mapped[str] = mapped_column(String(10), nullable=False)
+    username: Mapped[str] = mapped_column(String(255), nullable=False)
+    password_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    folder: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Nur Mails, die ab diesem Tag beim Mailserver eingingen; leer = alle.
+    fetch_since: Mapped[date | None] = mapped_column(Date)
+    auto_fetch: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    paused_reason: Mapped[str | None] = mapped_column(String(30))
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(20))
+    last_message: Mapped[str | None] = mapped_column(Text)
+    changed_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class DocumentMailboxMessage(Base):
+    """Verarbeitete E-Mail aus dem Belegpostfach mit ihrer Herkunft (ADR-018).
+
+    Im Postfach ändert der Abruf nichts; was verarbeitet ist, steht nur hier. ``source_key``
+    steht für Server, Benutzer und Ordner: Nur darin ist eine UID eindeutig. ``message_key``
+    erkennt dieselbe Mail unter neuer UID wieder, etwa nach dem Verschieben. Absender und Betreff
+    sind Angaben Fremder. Die Einträge bleiben, wenn der Zugang entfernt wird.
+    """
+
+    __tablename__ = "document_mailbox_message"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id",
+            "source_key",
+            "uid_validity",
+            "uid",
+            name="uq_document_mailbox_message_uid",
+        ),
+        CheckConstraint(
+            "status IN ('stored', 'duplicate', 'rejected', 'empty')",
+            name="ck_document_mailbox_message_status",
+        ),
+        Index("ix_document_mailbox_message_key", "company_id", "message_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("company.id", ondelete="CASCADE"), nullable=False
+    )
+    source_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    folder: Mapped[str] = mapped_column(String(255), nullable=False)
+    # UIDs sind vorzeichenlose 32-Bit-Zahlen (RFC 9051).
+    uid_validity: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    uid: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    message_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    message_id: Mapped[str | None] = mapped_column(String(500))
+    sender: Mapped[str | None] = mapped_column(String(320))
+    subject: Mapped[str | None] = mapped_column(String(500))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    fetched_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    attachments: Mapped[list[DocumentMailboxAttachment]] = relationship(
+        back_populates="message",
+        cascade="all, delete-orphan",
+        order_by="DocumentMailboxAttachment.id",
+    )
+
+
+class DocumentMailboxAttachment(Base):
+    """Anhang einer verarbeiteten E-Mail: neuer Beleg, schon vorhanden oder abgewiesen."""
+
+    __tablename__ = "document_mailbox_attachment"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('stored', 'duplicate', 'rejected')",
+            name="ck_document_mailbox_attachment_status",
+        ),
+        Index("ix_document_mailbox_attachment_message", "message_id"),
+        Index("ix_document_mailbox_attachment_document", "document_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[int] = mapped_column(
+        ForeignKey("document_mailbox_message.id", ondelete="CASCADE"), nullable=False
+    )
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("document.id", ondelete="SET NULL")
+    )
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_sha256: Mapped[str | None] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(300))
+
+    message: Mapped[DocumentMailboxMessage] = relationship(back_populates="attachments")
 
 
 class ElsterTaxAccountQuery(Base):

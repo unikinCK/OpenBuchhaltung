@@ -134,6 +134,15 @@ CHAT_BLOCKED_TOOL_NAMES = {
     "import_company_knowledge",
     "upload_company_knowledge_document",
     "retry_company_knowledge_upload",
+    # Belegpostfach (ADR-018): Zugangsdaten, und im Protokoll stehen Absender und Betreff
+    # Fremder, die Obi nicht als Anweisung lesen soll.
+    "get_document_mailbox",
+    "check_document_mailbox",
+    "set_document_mailbox",
+    "delete_document_mailbox",
+    "set_document_mailbox_auto_fetch",
+    "fetch_document_mailbox",
+    "list_document_mailbox_messages",
 }
 
 # POST-Tools ohne Schreibwirkung, die wie lesende Tools sofort laufen dürfen.
