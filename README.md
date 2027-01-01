@@ -277,7 +277,8 @@ Anschließend `./redeploy.sh` und `verify-integrity` (prüft u. a., dass alle
 Belegdateien vorhanden sind).
 
 `backup.sh` schreibt `pg_dump` (Custom-Format), ein Archiv der Belegablage,
-Metadaten (Commit, Alembic-Revision, Image) und Prüfsummen nach `./backups/`
+mit dem Documenso-Overlay auch dessen Datenbank, dazu Metadaten (Commit,
+Alembic-Revision, Image) und Prüfsummen nach `./backups/`
 (`BACKUP_DIR`; Aufbewahrung `BACKUP_KEEP`, Default 14). Das Restore-Runbook, die
 systemd-Timer für tägliches Backup und `verify-integrity` (`deploy/systemd/`) sowie
 die Betriebsanforderungen stehen in
@@ -416,7 +417,7 @@ ein anderes Modell nachgeladen. Ist keines geladen, schlägt der Aufruf fehl.
 | `CHAT_LLM_API_KEY` | – | **Entfernt** – wird ignoriert (Warnung beim Start); API-Keys je Benutzer in der Verwaltung hinterlegen. |
 | `CHAT_LLM_MAX_TOOL_CALLS` | `15` | Tool-Aufrufe je Chat-Nachricht. |
 | `AGENT_MAX_TOOL_CALLS` | `40` | Werkzeugaufrufe je Agentenlauf. |
-| `CHAT_LLM_MAX_REASONING_TOKENS` | `16000` | Reasoning-Schranke je Modellaufruf: Denkt das Modell länger (getypte Reasoning-Ereignisse oder `<think>`-Text im Stream), bricht der Chat ab („Obi hat zu lange nachgedacht …“). Die gesamte Ausgabe je Aufruf ist auf diesen Wert + 8000 Token begrenzt, clientseitig und als `max_output_tokens` für Anbieter mit verdecktem Reasoning. `0` schaltet beides ab. |
+| `CHAT_LLM_MAX_REASONING_TOKENS` | `16000` | Reasoning-Schranke je Modellaufruf: Denkt das Modell länger (getypte Reasoning-Ereignisse oder `<think>`-Text im Stream), bricht der Chat ab („Obi hat zu lange nachgedacht …“). Die gesamte Ausgabe je Aufruf ist auf diesen Wert + 8000 Token begrenzt, clientseitig und als `max_output_tokens` für Anbieter mit verdecktem Reasoning. Nach Werkzeugaufrufen gehen die Überlegungen des Modells mit zurück, wenn der KI-Server sie im Klartext liefert (LM Studio), zusammen höchstens etwa dieses Budget. `0` schaltet alle Grenzen ab. |
 | `CHAT_LLM_IDLE_TIMEOUT_SECONDS` | `600` | Leerlauf-Timeout je Modellaufruf: Abbruch, wenn das Chat-LLM so lange keine Daten liefert. Großzügig, weil Prompt-Verarbeitung und Warteschlange lokaler Server minutenlang still sein können. Eine Höchstdauer je Chat-Nachricht gibt es nicht mehr. |
 | `KNOWLEDGE_LLM_ENDPOINT_URL`, `KNOWLEDGE_LLM_MODEL` | `CHAT_LLM_*`, dann `DOCUMENT_LLM_*` | Zusammenfassung hochgeladener Unterlagen fürs Firmenwissen. |
 | `KNOWLEDGE_EXTRA_DIR` | – | Zusätzliches Verzeichnis mit eigenen Wissensdateien (`*.md`, Aufbau wie `data/wissen/`) für Obi: `kompakt*.md` darin gehen in den Systemprompt, alle anderen in die Suche von `search_knowledge`. |
@@ -1412,9 +1413,10 @@ Zweifel bitte rechtlich prüfen lassen.
    `document.completed`, `document.rejected` und `document.cancelled`. Liegt Documenso woanders, gilt die öffentliche Adresse der App.
 6. `DOCUMENSO_URL=http://documenso:3000` setzen und die App neu starten.
 
-`backup.sh` sichert die Datenbank von Documenso nicht. Die unterschriebenen PDFs liegen nach dem
-Abschluss in OpenBuchhaltung; für offene Vorgänge und das Protokoll dort `documenso-db` gesondert
-sichern. Alle Mandanten einer Installation nutzen dasselbe Documenso-Team: Wer dort ein Konto hat, sieht
+`backup.sh` sichert mit diesem Overlay auch die Datenbank von Documenso (`documenso.dump`: offene Vorgänge,
+Konten, Protokoll). Nicht enthalten sind die `.env` mit den `DOCUMENSO_*`-Schlüsseln und das Zertifikat unter
+`secrets/documenso`; beides getrennt sichern, zum Zurückspielen wird es gebraucht
+([Runbook](docs/compliance/produktionsbetrieb.md), Abschnitt 6.2). Alle Mandanten einer Installation nutzen dasselbe Documenso-Team: Wer dort ein Konto hat, sieht
 alle versandten Dokumente.
 
 API: `GET`/`POST /api/v1/document-signatures` (`document_id`, `recipients` mit `name` und `email`, optional

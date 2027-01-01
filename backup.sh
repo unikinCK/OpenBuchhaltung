@@ -7,8 +7,13 @@
 #
 #   db.dump           pg_dump der PostgreSQL-Datenbank (Custom-Format, komprimiert)
 #   instance.tar.gz   Belegablage und Laufzeitdaten (/app/instance aus dem app_data-Volume)
+#   documenso.dump    pg_dump der Documenso-Datenbank, nur mit dem Overlay
+#                     docker-compose.documenso.yml (offene Unterschriften, Konten, Protokoll)
 #   meta.txt          Zeitpunkt, Git-Commit/-Tag, Alembic-Revision, Image, Compose-Datei
 #   SHA256SUMS        Prüfsummen aller Dateien
+#
+# Documenso: Läuft documenso-db nicht, warnt das Skript und sichert den Rest. Schlägt der Dump
+# fehl, wird die übrige Sicherung noch abgeschlossen, das Skript endet aber mit Fehler.
 #
 # Aufbewahrung: die letzten BACKUP_KEEP (Default 14) Sicherungen bleiben erhalten.
 # Voraussetzung: der db-Container des Stacks läuft. Das Ergebnis gehört verschlüsselt
@@ -55,7 +60,8 @@ DB_NAME="${POSTGRES_DB:-openbuchhaltung}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 TARGET="${BACKUP_ROOT}/openbuchhaltung-${STAMP}"
 
-if ! "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx db; then
+RUNNING_SERVICES="$("${COMPOSE[@]}" ps --status running --services 2>/dev/null || true)"
+if ! grep -qx db <<< "$RUNNING_SERVICES"; then
   echo "Fehler: der db-Container läuft nicht (${COMPOSE[*]} ps)." >&2
   exit 1
 fi
@@ -76,6 +82,34 @@ echo ">>> Belegablage /app/instance → instance.tar.gz"
 "${COMPOSE[@]}" run --rm --no-deps -T app tar -C /app -czf - instance \
   > "${TARGET}/instance.tar.gz"
 
+FILES=(db.dump instance.tar.gz)
+FAILED=0
+DOCUMENSO_STATUS="nicht eingerichtet"
+DOCUMENSO_IMAGE=""
+if grep -qx documenso-db <<< "$("${COMPOSE[@]}" config --services 2>/dev/null || true)"; then
+  if ! grep -qx documenso-db <<< "$RUNNING_SERVICES"; then
+    DOCUMENSO_STATUS="nicht gesichert (documenso-db läuft nicht)"
+    echo "Warnung: documenso-db läuft nicht, die Datenbank von Documenso wird NICHT gesichert." >&2
+  else
+    echo ">>> pg_dump documenso → documenso.dump"
+    # Benutzer und Datenbank stehen fest in docker-compose.documenso.yml.
+    if "${COMPOSE[@]}" exec -T documenso-db pg_dump -U documenso -d documenso \
+      --format=custom --compress=6 > "${TARGET}/documenso.dump"; then
+      DOCUMENSO_STATUS="gesichert"
+      FILES+=(documenso.dump)
+      # Zum Zurückspielen gehört dieselbe Version von Documenso.
+      DOCUMENSO_CONTAINER="$("${COMPOSE[@]}" ps -a -q documenso 2>/dev/null || true)"
+      if [[ -n "$DOCUMENSO_CONTAINER" ]]; then
+        DOCUMENSO_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$DOCUMENSO_CONTAINER" 2>/dev/null || true)"
+      fi
+    else
+      rm -f "${TARGET}/documenso.dump"
+      DOCUMENSO_STATUS="fehlgeschlagen"
+      FAILED=1
+    fi
+  fi
+fi
+
 APP_CONTAINER="$("${COMPOSE[@]}" ps -q app 2>/dev/null || true)"
 APP_IMAGE="unbekannt"
 if [[ -n "$APP_CONTAINER" ]]; then
@@ -92,14 +126,17 @@ alembic_revision=${ALEMBIC_REVISION}
 postgres_version=${POSTGRES_VERSION}
 database=${DB_NAME}
 app_image=${APP_IMAGE}
+documenso=${DOCUMENSO_STATUS}
+documenso_image=${DOCUMENSO_IMAGE:-unbekannt}
 META
+FILES+=(meta.txt)
 
 (
   cd "$TARGET"
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum db.dump instance.tar.gz meta.txt > SHA256SUMS
+    sha256sum "${FILES[@]}" > SHA256SUMS
   else
-    shasum -a 256 db.dump instance.tar.gz meta.txt > SHA256SUMS
+    shasum -a 256 "${FILES[@]}" > SHA256SUMS
   fi
 )
 
@@ -122,4 +159,8 @@ if [[ "$KEEP" =~ ^[0-9]+$ ]] && [[ "$KEEP" -gt 0 ]]; then
   fi
 fi
 
+if (( FAILED )); then
+  echo "Fehler: Die Datenbank von Documenso konnte nicht gesichert werden; die übrige Sicherung liegt in ${TARGET}." >&2
+  exit 1
+fi
 echo ">>> Backup abgeschlossen: ${TARGET}"
