@@ -8,6 +8,15 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### KI-Chat: Überlegungen bleiben beim Nachschlagen erhalten
+- **Geändert:** Schlägt Obi für eine Frage etwas nach, bekommt das Modell danach auch seine eigenen Überlegungen wieder.
+  Bisher sah es nur das Ergebnis und überlegte nach jedem Werkzeugaufruf von vorn. Das gilt für Chat und Agenten,
+  solange die Frage bearbeitet wird; gespeichert oder angezeigt werden die Überlegungen nicht.
+- Die Rückgabe greift nur, wenn der KI-Server die Überlegungen im Klartext liefert (LM Studio). Lehnt ein Server sie ab,
+  läuft die Frage ohne sie weiter. Ihr Umfang ist auf etwa ein Reasoning-Budget (`CHAT_LLM_MAX_REASONING_TOKENS`) begrenzt.
+- **Neu:** `tools/fachpruefung.py` lässt ein Modell eine Fachprüfung schreiben, wahlweise ohne Hilfe, mit Obis Wissen
+  oder zusätzlich mit einer eigenen Gesetzessammlung. Klausuren und Lösungen gehören nicht ins Repo.
+
 ### ELSTER: Voranmeldung und Lohnsteuer-Anmeldung 2027 (ADR-011)
 - **Neu:** Umsatzsteuer-Voranmeldung und Lohnsteuer-Anmeldung lassen sich auch für Zeiträume 2027 mit ERiC prüfen und
   senden. Der Datensatz der Lohnsteuer-Anmeldung ist ab 2027 amtlich anders gegliedert; Kennzahlen und Bedienung
