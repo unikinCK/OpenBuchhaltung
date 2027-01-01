@@ -8,6 +8,20 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Documenso in der Verwaltung einrichten (ADR-014)
+- **Neu:** Unter **Verwaltung → Documenso** trägt der globale Administrator interne und öffentliche Adresse, API-Token
+  und Webhook-Geheimnis ein, prüft die Verbindung und entfernt die Anbindung wieder. Die Seite zeigt die fertige
+  Webhook-Adresse und die Ereignisse zum Übernehmen in Documenso. Änderungen gelten sofort, ohne Neustart.
+- **Neu:** Das Webhook-Geheimnis lässt sich erzeugen und wird genau einmal angezeigt. Token und Geheimnis liegen
+  verschlüsselt in der Datenbank und werden nie wieder ausgegeben; eine andere interne Adresse verlangt den Token neu.
+- **Neu:** REST `GET`/`PATCH /api/v1/documenso-settings`, `POST …/check`, `POST …/delete`; MCP
+  `get_documenso_settings`, `update_documenso_settings`, `check_documenso_connection`, `clear_documenso_settings`. Im
+  KI-Chat und in der Demo-Instanz sind sie gesperrt. Änderungen stehen ohne Geheimnisse im Audit-Log jedes Mandanten.
+- **Unverändert:** Gesetzte `DOCUMENSO_*`-Umgebungsvariablen gehen vor; die Seite zeigt die betroffenen Felder gesperrt
+  an. `DOCUMENSO_API_TOKEN` zählt wie bisher nur zusammen mit `DOCUMENSO_URL`.
+- **Behoben:** Externe MCP-Server unter `localhost` wurden abgelehnt, wenn der Name auf die IPv6-Adresse `::1` zeigt.
+- **Betrieb:** Migration 0090 (`documenso_settings`).
+
 ### Berichte: Schnellauswahl für den Auswertungszeitraum
 - **Neu:** Unter „Berichte“ lässt sich der Zeitraum mit einem Klick auf letzten Monat, letztes Quartal, letztes Jahr oder
   YTD (laufendes Wirtschaftsjahr bis heute) stellen. Jahr und YTD richten sich nach dem Wirtschaftsjahr der

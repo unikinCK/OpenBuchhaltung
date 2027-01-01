@@ -136,6 +136,8 @@ _DEMO_BLOCKED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ),
         (r"^/api/v1/document-signatures(/|$)", "Versand zur Unterschrift"),
         (r"^/belege/(\d+/unterschrift|unterschriften)(/|$)", "Versand zur Unterschrift"),
+        (r"^/api/v1/documenso-settings(/|$)", "Anbindung an Documenso"),
+        (r"^/verwaltung/documenso(/|$)", "Anbindung an Documenso"),
         (r"^/api/v1/companies/\d+/elster-certificate(/|$)", "ELSTER-Zertifikat"),
         (r"^/verwaltung/firmendaten/elster-zertifikat(/|$)", "ELSTER-Zertifikat"),
     )

@@ -1879,6 +1879,86 @@ TOOLS: list[ToolSpec] = [
         timeout=60.0,
     ),
     ToolSpec(
+        name="get_documenso_settings",
+        description=(
+            "Zeigt die Anbindung an Documenso (elektronische Unterschriften): Adressen, ob "
+            "API-Token und Webhook-Geheimnis hinterlegt sind, Herkunft (Umgebungsvariable oder "
+            "Datenbank), Webhook-Adresse und Ereignisse. Nur globale Administratoren; "
+            "Geheimnisse werden nie ausgegeben."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="GET",
+        path="/documenso-settings",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="update_documenso_settings",
+        description=(
+            "Ändert die Anbindung an Documenso für die ganze Installation (nur globale "
+            "Administratoren). Nicht genannte Felder bleiben, null entfernt einen Wert. Eine "
+            "andere base_url verlangt den api_token neu. Durch DOCUMENSO_*-Umgebungsvariablen "
+            "vorgegebene Felder lassen sich nicht ändern. Danach check_documenso_connection."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "base_url": {
+                    "type": ["string", "null"],
+                    "description": (
+                        "Adresse, unter der OpenBuchhaltung Documenso erreicht, z. B. "
+                        "http://documenso:3000. Außerhalb des eigenen Netzes nur HTTPS."
+                    ),
+                },
+                "public_url": {
+                    "type": ["string", "null"],
+                    "description": "Adresse von Documenso im Browser; leer = wie base_url.",
+                },
+                "api_token": {
+                    "type": ["string", "null"],
+                    "description": "API-Token des Documenso-Teams.",
+                },
+                "webhook_secret": {
+                    "type": ["string", "null"],
+                    "description": "Eigenes Webhook-Geheimnis (mindestens 16 Zeichen).",
+                },
+                "generate_webhook_secret": {
+                    "type": "boolean",
+                    "description": (
+                        "Neues Webhook-Geheimnis erzeugen; die Antwort enthält es einmalig als "
+                        "generated_webhook_secret. Es ersetzt das bisherige."
+                    ),
+                },
+            },
+            "additionalProperties": False,
+        },
+        http_method="PATCH",
+        path="/documenso-settings",
+        arg_location="json",
+    ),
+    ToolSpec(
+        name="check_documenso_connection",
+        description=(
+            "Prüft Adresse und API-Token von Documenso mit einem rein lesenden Aufruf (nur "
+            "globale Administratoren)."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="POST",
+        path="/documenso-settings/check",
+        arg_location="none",
+    ),
+    ToolSpec(
+        name="clear_documenso_settings",
+        description=(
+            "Entfernt Adressen, API-Token und Webhook-Geheimnis der Documenso-Anbindung aus der "
+            "Datenbank (nur globale Administratoren). Umgebungsvariablen gelten weiter; ohne sie "
+            "sind Unterschriften danach ausgeschaltet."
+        ),
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        http_method="POST",
+        path="/documenso-settings/delete",
+        arg_location="none",
+    ),
+    ToolSpec(
         name="unlock_user_login",
         description=(
             "Hebt die Login-Sperre eines Benutzers auf (Rate-Limit nach zu vielen "

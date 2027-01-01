@@ -16,7 +16,7 @@ Nachweisprotokoll, Versiegelung) wäre ein eigenes Produkt mit eigener Angriffsf
 ## Entscheidung
 1. **Documenso als eigener Container.** Anbindung nur über REST-API v2 und Webhook; Code von Documenso
    (AGPL-3.0) kommt nicht in dieses Repo. Overlay `docker-compose.documenso.yml` mit eigener Datenbank und
-   fester Version. Ohne `DOCUMENSO_URL` und `DOCUMENSO_API_TOKEN` ist die Funktion aus und unsichtbar.
+   fester Version. Ohne Adresse und API-Token ist die Funktion aus und unsichtbar.
 2. **Der Beleg bleibt führend.** Versandt wird die aktuelle Belegversion (PDF, Hash vorher geprüft). Das
    unterschriebene PDF wird eine **neue Version** des Belegs (`capture_source=signature`), das Original
    bleibt unverändert. Solange eine Anforderung offen ist, lässt sich der Beleg nicht ersetzen, und es gibt
@@ -39,6 +39,23 @@ Nachweisprotokoll, Versiegelung) wäre ein eigenes Produkt mit eigener Angriffsf
    `/api/v1/document-signatures`, MCP-Tools `request_/list_/get_/refresh_/cancel_document_signature`; für Obi
    als Werkzeuggruppe „unterschriften“, Versand erst nach Bestätigung. Audit:
    `document_signature/requested|completed|rejected|cancelled|failed` und `document/replaced`.
+
+### Nachtrag 2027-01-01: Einstellungen in der Verwaltung
+8. **Eine Zeile für die Installation.** Adressen, API-Token und Webhook-Geheimnis stehen in
+   `documenso_settings`, Token und Geheimnis Fernet-verschlüsselt. Alle Mandanten teilen sich ein
+   Documenso-Team; wer die Adresse ändert, lenkt die Belege aller um. Deshalb ändern sie nur globale
+   Administratoren, und die Änderung steht im Audit-Log jedes Mandanten (`documenso_settings/updated|cleared`).
+9. **Umgebungsvariablen gehen je Feld vor** und sperren das Feld in der Oberfläche. So laufen bestehende
+   Installationen unverändert, und das Overlay, das `DOCUMENSO_PUBLIC_URL` immer verlangt, sperrt nicht den
+   Rest. Ausnahme: `DOCUMENSO_API_TOKEN` zählt nur mit `DOCUMENSO_URL`, sonst ginge ein Token des Betreibers
+   an eine in der Oberfläche eingetragene Adresse. Aus demselben Grund verlangt eine neue Adresse auch den
+   gespeicherten Token neu.
+10. **Kein Zwischenspeicher.** Die Einstellungen werden je Anfrage gelesen; Änderungen gelten damit sofort in
+    allen Gunicorn-Workern. Der Preis ist eine kleine Abfrage je Seite.
+11. **Interne Ziele sind erlaubt**, weil Documenso üblicherweise im selben Netz läuft. Gesperrt bleiben
+    Cloud-Metadaten und ähnliche Adressen, auch bei jeder Verwendung; außerhalb des eigenen Netzes ist HTTPS nötig.
+12. **Kein Zugriff auf Docker.** Container, Mailversand und Zertifikat richtet weiterhin der Betreiber über
+    Compose ein. Obi und die Demo-Instanz können die Anbindung nicht ändern.
 
 ## Konsequenzen
 - Positiv: Original, unterschriebene Fassung und Verlauf hängen am selben Beleg. Das PDF enthält die

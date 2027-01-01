@@ -4184,6 +4184,28 @@ class DocumentSignature(Base):
     signed_document: Mapped[Document | None] = relationship(foreign_keys=[signed_document_id])
 
 
+class DocumensoSettings(Base):
+    """Anbindung an Documenso, vom Administrator in der Verwaltung gepflegt (ADR-014).
+
+    Genau eine Zeile für die ganze Installation. Gesetzte ``DOCUMENSO_*``-Umgebungsvariablen
+    gehen vor; die Rangfolge steht in :mod:`app.services.documenso_settings`. API-Token und
+    Webhook-Geheimnis liegen nur Fernet-verschlüsselt vor.
+    """
+
+    __tablename__ = "documenso_settings"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_documenso_settings_single_row"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    base_url: Mapped[str | None] = mapped_column(String(500))
+    public_url: Mapped[str | None] = mapped_column(String(500))
+    api_token_encrypted: Mapped[str | None] = mapped_column(Text)
+    webhook_secret_encrypted: Mapped[str | None] = mapped_column(Text)
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class Agent(Base):
     """Agent einer Gesellschaft: ein Auftrag, den die KI eigenständig abarbeitet (ADR-017).
 

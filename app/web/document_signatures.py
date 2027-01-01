@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 
-from app.services.documenso import signing_enabled
+from app.services.documenso_settings import signing_enabled
 from app.services.document_signatures import (
     MAX_MESSAGE_LENGTH,
     MAX_RECIPIENTS,
@@ -95,7 +95,7 @@ def _render_document_page(session, document: Document, form: dict, status_code: 
             signatures=signatures,
             block_reason=None if is_open else signature_block_reason(document),
             is_open=is_open,
-            enabled=signing_enabled(current_app.config),
+            enabled=signing_enabled(session, current_app.config),
             form=form,
             recipients=recipients,
             visible_rows=max(VISIBLE_RECIPIENT_ROWS, len(form.get("recipients") or [])),

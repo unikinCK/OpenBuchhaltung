@@ -5,7 +5,7 @@ from __future__ import annotations
 from flask import current_app, jsonify, request, url_for
 from sqlalchemy import or_
 
-from app.services.documenso import signing_enabled
+from app.services.documenso_settings import signing_enabled
 from app.services.scoping import scoped_select
 from app.web.blueprint import main_bp
 from app.web.helpers import company_context, get_session_factory
@@ -90,35 +90,35 @@ ADMIN_ITEMS: tuple[tuple[str, str], ...] = (
     ("main.admin_page", "Verwaltung"),
     ("main.company_master_data_page", "Firmendaten"),
     ("main.mcp_servers_page", "MCP-Server"),
+    ("main.documenso_settings_page", "Documenso"),
     ("main.audit_log_page", "Audit"),
 )
 # Seiten ohne Gesellschaft in der Adresse.
 _GLOBAL_PAGES = frozenset({"main.audit_log_page"})
-_OPTIONAL_PAGES = {"main.document_signatures_page": signing_enabled}
+_SIGNATURES_PAGE = "main.document_signatures_page"
 
 MIN_QUERY = 2
 MAX_PER_KIND = 6
 
 
-def nav_groups() -> list[tuple[str, list[tuple[str, str]]]]:
+def nav_groups(*, signing: bool) -> list[tuple[str, list[tuple[str, str]]]]:
     """Die Gruppen ohne Seiten, die in dieser Installation ausgeschaltet sind."""
-    config = current_app.config
     return [
-        (
-            label,
-            [
-                item
-                for item in items
-                if item[0] not in _OPTIONAL_PAGES or _OPTIONAL_PAGES[item[0]](config)
-            ],
-        )
+        (label, [item for item in items if signing or item[0] != _SIGNATURES_PAGE])
         for label, items in NAV_GROUPS
     ]
 
 
 @main_bp.app_context_processor
 def _inject_navigation():
-    return {"nav_groups": nav_groups(), "admin_items": list(ADMIN_ITEMS)}
+    # Je Seite neu gelesen: Einstellungen aus der Verwaltung gelten sofort in allen Workern.
+    with get_session_factory()() as session:
+        signing = signing_enabled(session, current_app.config)
+    return {
+        "nav_groups": nav_groups(signing=signing),
+        "admin_items": list(ADMIN_ITEMS),
+        "document_signing_enabled": signing,
+    }
 
 
 def _page_url(endpoint: str, company_id: int | None) -> str:
@@ -127,8 +127,9 @@ def _page_url(endpoint: str, company_id: int | None) -> str:
     return url_for(endpoint, company_id=company_id)
 
 
-def _pages(query: str, company_id: int | None) -> list[dict[str, str]]:
-    groups = [("", [("main.index", "Dashboard")]), *nav_groups(), ("Verwaltung", ADMIN_ITEMS)]
+def _pages(query: str, company_id: int | None, *, signing: bool) -> list[dict[str, str]]:
+    groups = [("", [("main.index", "Dashboard")]), *nav_groups(signing=signing)]
+    groups.append(("Verwaltung", ADMIN_ITEMS))
     needle = query.casefold()
     return [
         {"kind": "Seite", "label": label, "detail": group, "url": _page_url(endpoint, company_id)}
@@ -222,7 +223,8 @@ def quick_search():
     query = (request.args.get("q") or "").strip()[:80]
     with get_session_factory()() as session:
         _, company_id = company_context(session)
-        results = _pages(query, company_id) if query else []
+        signing = signing_enabled(session, current_app.config)
+        results = _pages(query, company_id, signing=signing) if query else []
         if company_id and len(query) >= MIN_QUERY:
             results += _records(session, company_id, query)
     return jsonify({"query": query, "results": results})

@@ -368,6 +368,10 @@ EXPECTED_TOOL_NAMES = {
     "set_mcp_server_token",
     "clear_mcp_server_credential",
     "start_mcp_server_oauth",
+    "get_documenso_settings",
+    "update_documenso_settings",
+    "check_documenso_connection",
+    "clear_documenso_settings",
 }
 
 

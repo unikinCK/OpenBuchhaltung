@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -20,6 +19,7 @@ from uuid import uuid4
 logger = logging.getLogger(__name__)
 
 HTTP_TIMEOUT_SECONDS = 30
+CHECK_TIMEOUT_SECONDS = 10
 MAX_JSON_BYTES = 5 * 1024 * 1024
 MAX_PDF_BYTES = 100 * 1024 * 1024
 
@@ -39,33 +39,18 @@ class DocumensoConfig:
     api_token: str
 
 
-def signing_enabled(app_config: Mapping[str, Any]) -> bool:
-    return bool(
-        str(app_config.get("DOCUMENSO_URL") or "").strip()
-        and str(app_config.get("DOCUMENSO_API_TOKEN") or "").strip()
-    )
-
-
-def _base_url(raw: object, variable: str) -> str:
+def checked_base_url(raw: object, label: str) -> str:
+    """Basisadresse ohne Schrägstrich am Ende; ``label`` nennt die Herkunft in der Meldung."""
     url = str(raw or "").strip().rstrip("/")
-    parts = urlsplit(url)
-    if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username:
-        raise DocumensoError(f"{variable} muss eine http(s)-Adresse ohne Zugangsdaten sein.")
+    try:
+        parts = urlsplit(url)
+        valid = parts.scheme in {"http", "https"} and parts.hostname and not parts.username
+        _ = parts.port  # wirft bei einem ungültigen Port
+    except ValueError:
+        valid = False
+    if not valid:
+        raise DocumensoError(f"{label} muss eine http(s)-Adresse ohne Zugangsdaten sein.")
     return url
-
-
-def load_documenso_config(app_config: Mapping[str, Any]) -> DocumensoConfig:
-    if not signing_enabled(app_config):
-        raise DocumensoError(
-            "Unterschriften sind nicht eingerichtet: DOCUMENSO_URL und DOCUMENSO_API_TOKEN setzen."
-        )
-    base_url = _base_url(app_config.get("DOCUMENSO_URL"), "DOCUMENSO_URL")
-    public = app_config.get("DOCUMENSO_PUBLIC_URL")
-    return DocumensoConfig(
-        base_url=base_url,
-        public_url=_base_url(public, "DOCUMENSO_PUBLIC_URL") if public else base_url,
-        api_token=str(app_config["DOCUMENSO_API_TOKEN"]).strip(),
-    )
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -81,6 +66,12 @@ class DocumensoClient:
         self.config = config
 
     # --- Aufrufe ---------------------------------------------------------------------
+
+    def check(self) -> None:
+        """Prüft Adresse und API-Token mit einem rein lesenden Aufruf (Dokumentliste)."""
+        raw = self._request("GET", "/envelope?page=1&perPage=1", timeout=CHECK_TIMEOUT_SECONDS)
+        if not isinstance(_json_object(raw).get("data"), list):
+            raise DocumensoError("Unter dieser Adresse antwortet keine Documenso-API v2.")
 
     def create_envelope(self, payload: dict[str, Any], *, file_name: str, content: bytes) -> str:
         """Legt einen Entwurf mit einer PDF-Datei an und liefert die Envelope-ID."""
@@ -145,14 +136,7 @@ class DocumensoClient:
     def _json(
         self, method: str, path: str, *, data: bytes | None = None, content_type: str | None = None
     ) -> dict[str, Any]:
-        raw = self._request(method, path, data=data, content_type=content_type)
-        try:
-            result = json.loads(raw or b"{}")
-        except ValueError as exc:
-            raise DocumensoError("Documenso lieferte keine gültige JSON-Antwort.") from exc
-        if not isinstance(result, dict):
-            raise DocumensoError("Documenso lieferte eine unerwartete Antwort.")
-        return result
+        return _json_object(self._request(method, path, data=data, content_type=content_type))
 
     def _request(
         self,
@@ -163,6 +147,7 @@ class DocumensoClient:
         content_type: str | None = None,
         accept: str = "application/json",
         max_bytes: int = MAX_JSON_BYTES,
+        timeout: float = HTTP_TIMEOUT_SECONDS,
     ) -> bytes:
         request = Request(f"{self.config.base_url}/api/v2{path}", data=data, method=method)
         request.add_header("Authorization", f"Bearer {self.config.api_token}")
@@ -170,7 +155,7 @@ class DocumensoClient:
         if content_type:
             request.add_header("Content-Type", content_type)
         try:
-            with _OPENER.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
+            with _OPENER.open(request, timeout=timeout) as response:
                 raw = response.read(max_bytes + 1)
         except HTTPError as exc:
             raise _http_error(exc) from exc
@@ -180,6 +165,16 @@ class DocumensoClient:
         if len(raw) > max_bytes:
             raise DocumensoError("Die Antwort von Documenso ist zu groß.")
         return raw
+
+
+def _json_object(raw: bytes) -> dict[str, Any]:
+    try:
+        result = json.loads(raw or b"{}")
+    except ValueError as exc:
+        raise DocumensoError("Documenso lieferte keine gültige JSON-Antwort.") from exc
+    if not isinstance(result, dict):
+        raise DocumensoError("Documenso lieferte eine unerwartete Antwort.")
+    return result
 
 
 def _http_error(exc: HTTPError) -> DocumensoError:
@@ -192,12 +187,15 @@ def _http_error(exc: HTTPError) -> DocumensoError:
         pass
     logger.warning("Documenso HTTP %s: %s", exc.code, detail)
     if exc.code == 401:
-        message = "Documenso lehnt den API-Token ab (DOCUMENSO_API_TOKEN prüfen)"
+        message = (
+            "Documenso lehnt den API-Token ab (Verwaltung → Documenso oder "
+            "DOCUMENSO_API_TOKEN prüfen)"
+        )
     else:
         message = f"Documenso meldet HTTP {exc.code}"
     return DocumensoError(f"{message}: {detail}" if detail else f"{message}.", status=exc.code)
 
 
-def build_client(app_config: Mapping[str, Any]) -> DocumensoClient:
+def build_client(config: DocumensoConfig) -> DocumensoClient:
     """Erzeugt den Client; in Tests durch einen Fake ersetzt."""
-    return DocumensoClient(load_documenso_config(app_config))
+    return DocumensoClient(config)
