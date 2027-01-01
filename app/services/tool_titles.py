@@ -344,6 +344,7 @@ TOOL_TITLES: dict[str, str] = {
     "create_payroll_run": "Lohnlauf erstellen",
     "list_payroll_runs": "Lohnläufe auflisten",
     "post_payroll_run": "Lohnlauf buchen",
+    "download_payslip": "Gehaltsabrechnung herunterladen",
     "update_payroll_employee": "Mitarbeiter ändern",
     "calculate_wage_tax": "Lohnsteuer berechnen",
     "preview_wage_tax_return": "LSt-Anmeldung berechnen",

@@ -441,7 +441,12 @@ def test_payroll_scope_reports_builtin_pap_and_external_duties() -> None:
     assert [item["year"] for item in scope["pap_transitions"]] == [2027]
 
     covered = _scope_items(scope, "covered")
-    assert list(covered) == ["wage_tax", "wage_tax_return", "social_security_contributions"]
+    assert list(covered) == [
+        "wage_tax",
+        "wage_tax_return",
+        "social_security_contributions",
+        "payslip",
+    ]
     assert "(PAP) 2026" in covered["wage_tax"]["detail"]
     assert covered["wage_tax"]["status"] == [
         {"level": "warning", "text": "2027 übergangsweise nach PAP 2026"}

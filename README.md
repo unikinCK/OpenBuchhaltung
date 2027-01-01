@@ -67,8 +67,8 @@ können, was gebucht, exportiert und protokolliert wird.
 - **Lohnbuchhaltung:** Mitarbeiterstamm, Lohnsteuer, Solidaritätszuschlag und
   Kirchensteuer nach dem amtlichen Programmablaufplan (PAP) des BMF oder nach
   Raten, Lohnläufe mit automatischer FiBu-Buchung von Brutto, Netto,
-  Lohnsteuer- und Sozialversicherungsverbindlichkeiten, Lohnsteuer-Rechner und
-  Lohnsteuer-Anmeldung (Kennzahlen, Fälligkeit, Abgleich, Berichtigung,
+  Lohnsteuer- und Sozialversicherungsverbindlichkeiten, Gehaltsabrechnung als PDF,
+  Lohnsteuer-Rechner und Lohnsteuer-Anmeldung (Kennzahlen, Fälligkeit, Abgleich, Berichtigung,
   Übermittlung über ELSTER).
 - **Auswertungen & Exporte:** Summen-/Saldenliste, GuV, Bilanz,
   Journalexporte, DATEV-kompatibler Buchungsstapel und Prüferexport-Paket
@@ -128,7 +128,8 @@ Wichtig zur Einordnung:
   nach dem amtlichen PAP (aus dem BMF-XML erzeugt, ADR-013, derzeit 2026; Lohnmonate 2027
   übergangsweise nach dem PAP 2026 laut BMF-Schreiben vom 04.12.2026, mit Hinweis); sonstige
   Bezüge, Versorgungsbezüge und Pauschalsteuer sind nicht abgebildet.
-  Sozialversicherungsbeiträge laufen über Raten. Die Lohnsteuer-Anmeldung wird
+  Sozialversicherungsbeiträge laufen über Raten und stehen auf der Gehaltsabrechnung in einer Summe,
+  nicht nach Zweigen; eine Entgeltbescheinigung nach der EBV ist sie nicht. Die Lohnsteuer-Anmeldung wird
   berechnet, festgehalten und über ELSTER übermittelt; Fälle, die OpenBuchhaltung
   nicht berechnet, nennt [der eigene Abschnitt](#lohnsteuer-anmeldung-über-elster). ELStAM-Abruf,
   Lohnsteuerbescheinigung und DEÜV-Meldungen fehlen noch. Ein lokaler

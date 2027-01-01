@@ -211,6 +211,7 @@
                   <th class="num">AN-SV</th>
                   <th class="num">Netto</th>
                   <th class="num">AG gesamt</th>
+                  <th>Abrechnung</th>
                 </tr>
               </thead>
               <tbody>
@@ -224,6 +225,7 @@
                     <td class="num">{{ line.employee_social_security | betrag }}</td>
                     <td class="num">{{ line.net_pay | betrag }}</td>
                     <td class="num">{{ line.employer_total | betrag }}</td>
+                    <td><a href="{{ url_for('main.download_payslip', payroll_run_id=run.id, employee_id=line.employee_id) }}" aria-label="Gehaltsabrechnung {{ run.period_label }} für {{ line.employee.first_name }} {{ line.employee.last_name }} herunterladen">PDF{% if run.status != 'posted' %} (Entwurf){% endif %}</a></td>
                   </tr>
                 {% endfor %}
               </tbody>

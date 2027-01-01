@@ -125,6 +125,13 @@ def payroll_scope(config: Mapping[str, object], *, eric_available: bool) -> dict
                 "Bitte jährlich prüfen.",
                 "status": [],
             },
+            {
+                "id": "payslip",
+                "label": "Gehaltsabrechnung",
+                "detail": "Als PDF je Mitarbeiter und Lohnmonat mit Jahressummen, unter "
+                "„Lohnläufe“.",
+                "status": [],
+            },
         ],
         "external": [
             {
