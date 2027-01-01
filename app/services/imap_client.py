@@ -311,7 +311,8 @@ class ImapSession:
         access, connection = self._access, self._connection
         try:
             if access.username.isascii() and access.password.isascii():
-                connection.login(access.username, access.password)
+                # imaplib setzt nur das Passwort in Anführungszeichen, nicht den Benutzer.
+                connection.login(_quote(access.username), access.password)
             else:
                 credentials = f"\0{access.username}\0{access.password}".encode()
                 connection.authenticate("PLAIN", lambda _challenge: credentials)

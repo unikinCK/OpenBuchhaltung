@@ -101,7 +101,7 @@ class _Handler(socketserver.StreamRequestHandler):
             elif command in {"LOGIN", "AUTHENTICATE"}:
                 if command == "LOGIN":
                     user, password = (
-                        re.sub(r"\\(.)", r"\1", part.strip('"'))
+                        re.sub(r"\\(.)", r"\1", part[1:-1] if part[0] == '"' else part)
                         for part in re.findall(r'"(?:\\.|[^"\\])*"|\S+', rest)[1:]
                     )
                 else:

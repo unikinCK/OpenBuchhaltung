@@ -176,6 +176,13 @@ def test_check_lists_folders_and_saves_nothing(box) -> None:
     assert box.status()["configured"] is False
 
 
+@pytest.mark.parametrize("username", ["Belege Einkauf", 'FIRMA\\belege "neu"'])
+def test_username_with_special_characters(box, username) -> None:
+    box.state.username = username
+    box.save()
+    assert box.status()["username"] == username
+
+
 def test_password_is_encrypted_and_never_returned(box) -> None:
     box.save()
     with box.session() as db:
