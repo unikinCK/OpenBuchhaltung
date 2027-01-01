@@ -13,7 +13,7 @@
           <tr>
             <td class="nowrap">{{ entry_link(entry) }}</td>
             <td class="nowrap">{{ entry.entry_date | datum }}</td>
-            <td>{{ entry.description }}</td>
+            <td>{{ entry.description }}{% if entry.document_entry %}<br /><span class="muted small">Beleg bei {{ entry_link(entry.document_entry) }}</span>{% endif %}</td>
             <td>{{ entry.partner or '–' }}</td>
             <td class="num">{{ entry.amount | betrag }} {{ currency }}</td>
           </tr>
@@ -83,6 +83,25 @@
           </table>
         </div>
       {% else %}<p class="muted">Nichts zu prüfen.</p>{% endif %}
+      {% if groups.foreign_partners_caught_up %}
+        <h3>{{ labels.foreign_partners_caught_up }} <span class="count">{{ groups.foreign_partners_caught_up | length }}</span></h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Buchung</th><th>Datum</th><th>Partner</th><th class="num">Betrag</th><th>Nachgeholt</th></tr></thead>
+            <tbody>
+              {% for item in groups.foreign_partners_caught_up %}
+                <tr>
+                  <td class="nowrap">{{ entry_link(item.entry) }}</td>
+                  <td class="nowrap">{{ item.entry.entry_date | datum }}</td>
+                  <td>{{ item.sign }}</td>
+                  <td class="num">{{ item.entry.amount | betrag }} {{ currency }}</td>
+                  <td>durch {{ entry_link(item.caught_up_by) }} nachgeholt, {{ item.caught_up_by.entry_date | datum }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
       <p class="muted small">Unauffällig: {{ fine.purchase }} {{ 'Einkauf' if fine.purchase == 1 else 'Einkäufe' }}, {{ fine.sale }} {{ 'Verkauf' if fine.sale == 1 else 'Verkäufe' }}.</p>
     </section>
 
@@ -94,14 +113,15 @@
             <thead><tr><th>Storno</th><th>Datum</th><th>Storniert</th><th>Anlagegut</th><th>Neu gebucht</th><th class="num">Betrag Storno</th><th class="num">Betrag neu</th></tr></thead>
             <tbody>
               {% for item in groups.reversals %}
+                {% set rebooking = item.successor_asset.rebooking if item.successor_asset else item.rebooking %}
                 <tr>
                   <td class="nowrap">{{ entry_link(item.reversal) }}</td>
                   <td class="nowrap">{{ item.reversal.entry_date | datum }}</td>
                   <td>{% if item.original %}{{ entry_link(item.original) }}{% else %}–{% endif %}</td>
-                  <td>{% if item.asset %}{{ item.asset.number }} {{ item.asset.name }}{% else %}–{% endif %}</td>
-                  <td>{% if item.rebooking %}{{ entry_link(item.rebooking) }}{% else %}–{% endif %}</td>
+                  <td>{% if item.asset %}{{ item.asset.number }} {{ item.asset.name }}{% if item.successor_asset %}<br /><span class="muted small">neu angelegt als {{ item.successor_asset.number }}</span>{% endif %}{% else %}–{% endif %}</td>
+                  <td>{% if rebooking %}{{ entry_link(rebooking) }}{% else %}–{% endif %}</td>
                   <td class="num">{{ item.reversal.amount | betrag }} {{ currency }}</td>
-                  <td class="num">{% if item.rebooking %}{{ item.rebooking.amount | betrag }} {{ currency }}{% else %}–{% endif %}</td>
+                  <td class="num">{% if rebooking %}{{ rebooking.amount | betrag }} {{ currency }}{% else %}–{% endif %}</td>
                 </tr>
               {% endfor %}
             </tbody>

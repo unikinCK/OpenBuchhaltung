@@ -56,6 +56,15 @@ trotzdem über den ganzen Zeitraum. Deshalb:
 - **Buchungsprüfung im Programm** (`app/services/booking_review.py`). Doppelbuchungen, fehlende Belege, Partner im Ausland
   und Stornos sind Vergleiche über alle Buchungen und damit Rechenarbeit. Auch dafür gibt es Seite, REST und MCP; im Bericht
   des Agenten `buchungspruefung` stehen die Ergebnisse immer.
+- **Erledigtes nur bei hartem Bezug** (`app/services/booking_review.py`). Ein Treffer gilt nur als erledigt, wenn eine
+  Buchung die andere mit ihrer Nummer nennt und Konten und Beträge passen: § 13b gesammelt nachgeholt, Umbuchung zwischen
+  Anlagekonten mit Beleg an der Zugangsbuchung. Ähnliche Beträge oder Texte reichen nicht. Nachgeholte Einkäufe bleiben in
+  einer eigenen Liste sichtbar, denn das Programm prüft weder den Voranmeldungszeitraum noch die Rechnung. Aus demselben
+  Grund nennt es den Nachfolger eines stornierten Anlageguts nur, wenn es genau einen gibt.
+- **Steuerhinweise behaupten nur, was aus den Daten folgt.** Ob deutsche Vorsteuer eines ausländischen Anbieters abziehbar
+  ist, hängt an der Rechnung (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 UStAE) und daran, ob die Lieferung
+  überhaupt ein Fernverkauf an einen Erwerber nach § 3c Abs. 1 Satz 3 UStG war. Die Prüfung sagt deshalb, worauf zu achten
+  ist, und spricht kein Abzugsverbot aus.
 
 **Zeitplan im eigenen Dienst.** `flask agents --loop` (Compose-Dienst `agents`) prüft jede Minute, was fällig ist. Ein
 geplanter Lauf nutzt den KI-Zugang des Benutzers, der den Zeitplan eingestellt hat. Verliert dieser Benutzer das

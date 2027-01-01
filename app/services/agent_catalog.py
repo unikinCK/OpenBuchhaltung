@@ -182,7 +182,8 @@ Achte beim Lesen auf:
 
 Erlöse an Unternehmer in der EU auf einem Konto mit eigener UStVA-Kennzahl (etwa 8336 oder 4336) \
 sind ohne Steuerschlüssel richtig gebucht; § 13b betrifft nur Einkäufe. Storno und Neubuchung zum \
-selben Anlagegut gehören zusammen und sind ein Fund, nicht zwei.
+selben Anlagegut oder zu dessen Nachfolger gehören zusammen und sind ein Fund, nicht zwei. \
+Einkäufe, deren Steuer eine spätere Buchung nachgeholt hat, sind erledigt und kein Fund.
 
 Nenne je Fund, warum er auffällt und was zu tun ist. Ordne nach Bedeutung. Sage ausdrücklich, \
 was du geprüft hast und was nicht. Ein Verdacht ist kein Fehler: \

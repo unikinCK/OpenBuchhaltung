@@ -207,7 +207,10 @@ def _booking_review_overview(session: Session, company: Company) -> str:
         text = f"{detail(row['reversal'])}: storniert {entry(row['original'])}"
         if "asset" in row:
             text += f", Anlagegut {_escape(row['asset']['number'])}"
-            new = row["rebooking"]
+            successor = row["successor_asset"]
+            if successor:
+                text += f", neu angelegt als {_escape(successor['number'])}"
+            new = (successor or row)["rebooking"]
             text += (
                 f", neu gebucht mit {entry(new)} über {format_amount(new['amount'])} {unit}"
                 if new
@@ -228,6 +231,10 @@ def _booking_review_overview(session: Session, company: Company) -> str:
             f"{len(groups['foreign_partners'])} (unauffällig: {fine['purchase']} Einkäufe, "
             f"{fine['sale']} Verkäufe)",
         ),
+        (
+            GROUP_LABELS["foreign_partners_caught_up"],
+            str(len(groups["foreign_partners_caught_up"])),
+        ),
         (GROUP_LABELS["reversals"], str(len(groups["reversals"]))),
     ]
     count = review["entries_checked"]
@@ -247,6 +254,10 @@ def _booking_review_overview(session: Session, company: Company) -> str:
             lambda row: f"{'; '.join(detail(item) for item in row['entries'])} ({row['reason']})",
         ),
         ("foreign_partners", lambda row: f"{detail(row['entry'])}: {_escape(row['problem'])}"),
+        (
+            "foreign_partners_caught_up",
+            lambda row: f"{detail(row['entry'])}: durch {entry(row['caught_up_by'])} nachgeholt",
+        ),
         ("reversals", reversal),
     )
     for name, show in sections:
