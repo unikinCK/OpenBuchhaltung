@@ -111,4 +111,14 @@
     {% endif %}
     <p><a class="button" href="{{ url_for('main.new_payroll_benefit', employee_id=employee.id) }}">Sachbezug anlegen</a></p>
   </section>
+
+  <section class="card" id="lohnsteuerbescheinigung">
+    <h2>Lohnsteuerbescheinigung</h2>
+    <p class="muted">Werte eines Jahres aus den gebuchten Lohnläufen in der Reihenfolge des amtlichen Musters. Übermittelt wird nichts: Das machen Sie bis Ende Februar des Folgejahres in Mein ELSTER. Die Bescheinigung eines einzelnen Monats steht auf der Seite „Lohn“ beim Lohnlauf.</p>
+    {% if certificate_years %}
+      <p>{% for year in certificate_years %}<a class="button" href="{{ url_for('main.download_wage_tax_certificate', employee_id=employee.id, period=year) }}">{{ year }} als PDF</a> {% endfor %}</p>
+    {% else %}
+      <p class="muted">Noch kein Lohnlauf gebucht.</p>
+    {% endif %}
+  </section>
 {% endblock %}

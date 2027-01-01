@@ -220,7 +220,7 @@
                   <th class="num">AN-SV</th>
                   <th class="num">Auszahlung</th>
                   <th class="num">AG gesamt</th>
-                  <th>Abrechnung</th>
+                  <th>PDF</th>
                 </tr>
               </thead>
               <tbody>
@@ -234,7 +234,8 @@
                     <td class="num">{{ line.employee_social_security | betrag }}</td>
                     <td class="num">{{ line.net_pay | betrag }}</td>
                     <td class="num">{{ line.employer_total | betrag }}</td>
-                    <td><a href="{{ url_for('main.download_payslip', payroll_run_id=run.id, employee_id=line.employee_id) }}" aria-label="Gehaltsabrechnung {{ run.period_label }} für {{ line.employee.first_name }} {{ line.employee.last_name }} herunterladen">PDF{% if run.status != 'posted' %} (Entwurf){% endif %}</a></td>
+                    <td><a href="{{ url_for('main.download_payslip', payroll_run_id=run.id, employee_id=line.employee_id) }}" aria-label="Gehaltsabrechnung {{ run.period_label }} für {{ line.employee.first_name }} {{ line.employee.last_name }} herunterladen">Abrechnung</a>,
+                      <a href="{{ url_for('main.download_wage_tax_certificate', employee_id=line.employee_id, period=run.period_label) }}" aria-label="Lohnsteuerbescheinigung {{ run.period_label }} für {{ line.employee.first_name }} {{ line.employee.last_name }} herunterladen">Lohnsteuerbescheinigung</a>{% if run.status != 'posted' %} <span class="muted">(Entwurf)</span>{% endif %}</td>
                   </tr>
                 {% endfor %}
               </tbody>

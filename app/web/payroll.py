@@ -41,8 +41,14 @@ from app.services.payroll_pap import (
     FEDERAL_STATES,
     payroll_scope,
 )
-from app.services.payslip import PDF_MIME_TYPE, build_payslip_pdf, load_payslip
+from app.services.payroll_pdf import PDF_MIME_TYPE
+from app.services.payslip import build_payslip_pdf, load_payslip
 from app.services.scoping import scoped_select
+from app.services.wage_tax_certificate import (
+    build_wage_tax_certificate_pdf,
+    certificate_years,
+    load_wage_tax_certificate,
+)
 from app.services.wage_tax_returns import (
     WageTaxReturnError,
     compute_wage_tax_return,
@@ -477,6 +483,27 @@ def download_payslip(payroll_run_id: int, employee_id: int):
         )
 
 
+@main_bp.get("/lohn/mitarbeiter/<int:employee_id>/lohnsteuerbescheinigung/<period>")
+def download_wage_tax_certificate(employee_id: int, period: str):
+    with get_session_factory()() as session:
+        employee = session.get(PayrollEmployee, employee_id)
+        if employee is None:
+            abort(404)
+        require_company_access(session, employee.company_id)
+        try:
+            certificate = load_wage_tax_certificate(
+                session=session, employee=employee, period=period, config=current_app.config
+            )
+        except PayrollError:
+            abort(404)
+        return send_file(
+            BytesIO(build_wage_tax_certificate_pdf(certificate)),
+            mimetype=PDF_MIME_TYPE,
+            as_attachment=True,
+            download_name=certificate.file_name,
+        )
+
+
 @main_bp.get("/lohn/mitarbeiter/<int:employee_id>")
 def payroll_employee_page(employee_id: int):
     session_factory = get_session_factory()
@@ -508,9 +535,11 @@ def payroll_employee_page(employee_id: int):
             (item, benefit_value(item))
             for item in list_payroll_benefits(session=session, employee_id=employee.id)
         ]
+        years = certificate_years(session=session, employee_id=employee.id)
         session.expunge_all()
     return render_template(
         "lohn_mitarbeiter.html",
+        certificate_years=years,
         employee=employee,
         benefits=benefits,
         benefit_kinds=BENEFIT_KINDS,

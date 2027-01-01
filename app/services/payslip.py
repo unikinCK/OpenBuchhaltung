@@ -12,17 +12,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
-from io import BytesIO
-from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_RIGHT
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Spacer, Table, TableStyle
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from werkzeug.utils import secure_filename
@@ -30,27 +24,25 @@ from werkzeug.utils import secure_filename
 from app.services.company_master_data import SellerData, resolve_seller
 from app.services.payroll import PayrollError
 from app.services.payroll_pap import CHURCH_DENOMINATIONS, pap_transition_notices
-from app.services.sales_invoice_pdf import pdf_text
+from app.services.payroll_pdf import (
+    ALERT,
+    BOLD,
+    BOLD_RIGHT,
+    CELL,
+    CONTENT_WIDTH,
+    RIGHT,
+    SMALL,
+    TEXT,
+    TITLE,
+    date_text,
+    facts_table,
+    month_text,
+    paragraph,
+    render_pdf,
+)
 from domain.formatting import format_amount, format_rate
 from domain.models import PayrollRun, PayrollRunLine
 
-PDF_MIME_TYPE = "application/pdf"
-MARGIN = 20 * mm
-FRAME_PADDING = 6  # Innenabstand des Rahmens von SimpleDocTemplate
-MONTHS = (
-    "Januar",
-    "Februar",
-    "März",
-    "April",
-    "Mai",
-    "Juni",
-    "Juli",
-    "August",
-    "September",
-    "Oktober",
-    "November",
-    "Dezember",
-)
 AMOUNT_FIELDS = (
     "gross_pay",
     "benefits_in_kind",
@@ -61,18 +53,6 @@ AMOUNT_FIELDS = (
     "net_pay",
     "employer_social_security",
 )
-
-_TEXT = ParagraphStyle("text", fontName="Helvetica", fontSize=9.5, leading=12.5)
-_SMALL = ParagraphStyle("small", parent=_TEXT, fontSize=8, leading=10.5, textColor=colors.grey)
-_TITLE = ParagraphStyle(
-    "title", parent=_TEXT, fontName="Helvetica-Bold", fontSize=14, leading=18, spaceAfter=4
-)
-_DRAFT = ParagraphStyle("draft", parent=_TEXT, fontName="Helvetica-Bold", textColor=colors.red)
-_LABEL = ParagraphStyle("label", parent=_TEXT, fontSize=8.5, leading=11, textColor=colors.grey)
-_CELL = ParagraphStyle("cell", parent=_TEXT, fontSize=9, leading=12)
-_BOLD = ParagraphStyle("bold", parent=_CELL, fontName="Helvetica-Bold")
-_RIGHT = ParagraphStyle("right", parent=_CELL, alignment=TA_RIGHT)
-_BOLD_RIGHT = ParagraphStyle("bold_right", parent=_BOLD, alignment=TA_RIGHT)
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,8 +73,7 @@ class Payslip:
 
     @property
     def period_text(self) -> str:
-        year, month = self.run.period_label.split("-", 1)
-        return f"{MONTHS[int(month) - 1]} {year}"
+        return month_text(self.run.period_label)
 
     @property
     def file_name(self) -> str:
@@ -193,56 +172,29 @@ def benefit_notes(line: PayrollRunLine) -> list[str]:
     return notes
 
 
-def _paragraph(value: object, style: ParagraphStyle) -> Paragraph:
-    return Paragraph(escape(pdf_text(value)), style)
-
-
-def _date_text(value: date) -> str:
-    return value.strftime("%d.%m.%Y")
-
-
 def _percent(rate: object) -> str:
     return f"{format_rate(Decimal(str(rate)) * 100)} %"
 
 
-def _facts_table(payslip: Payslip, width: float) -> Table:
+def _facts_table(payslip: Payslip) -> Table:
     employee = payslip.line.employee
     left = {
         "Personalnummer": employee.employee_number,
-        "Geburtsdatum": _date_text(employee.birth_date) if employee.birth_date else "",
-        "Eintritt": _date_text(employee.employment_start),
-        "Austritt": _date_text(employee.employment_end) if employee.employment_end else "",
+        "Geburtsdatum": date_text(employee.birth_date) if employee.birth_date else "",
+        "Eintritt": date_text(employee.employment_start),
+        "Austritt": date_text(employee.employment_end) if employee.employment_end else "",
         "Steuer-ID": employee.tax_id or "",
         "SV-Nummer": employee.social_security_number or "",
     }
     right = {
         "Abrechnungszeitraum": payslip.period_text,
-        "Zahlungsdatum": _date_text(payslip.run.payment_date),
+        "Zahlungsdatum": date_text(payslip.run.payment_date),
         **tax_features(payslip.line),
     }
-    columns = [[(k, v) for k, v in side.items() if v] for side in (left, right)]
-    rows = []
-    for index in range(max(len(column) for column in columns)):
-        row = []
-        for column in columns:
-            label, value = column[index] if index < len(column) else ("", "")
-            row += [_paragraph(label, _LABEL), _paragraph(value, _CELL)]
-        rows.append(row)
-    table = Table(rows, colWidths=[30 * mm, width / 2 - 30 * mm, 42 * mm, width / 2 - 42 * mm])
-    table.setStyle(
-        TableStyle(
-            [
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 1),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-            ]
-        )
-    )
-    return table
+    return facts_table(left, right)
 
 
-def _amounts_table(payslip: Payslip, width: float) -> Table:
+def _amounts_table(payslip: Payslip) -> Table:
     line = payslip.line
     month = {field: Decimal(getattr(line, field)) for field in AMOUNT_FIELDS}
     year = payslip.year_totals
@@ -258,18 +210,18 @@ def _amounts_table(payslip: Payslip, width: float) -> Table:
 
     rows = [
         [
-            _paragraph("Bezeichnung", _BOLD),
-            _paragraph(f"{payslip.period_text} (EUR)", _BOLD_RIGHT),
-            _paragraph(f"Jahr {payslip.run.period_label[:4]} (EUR)", _BOLD_RIGHT),
+            paragraph("Bezeichnung", BOLD),
+            paragraph(f"{payslip.period_text} (EUR)", BOLD_RIGHT),
+            paragraph(f"Jahr {payslip.run.period_label[:4]} (EUR)", BOLD_RIGHT),
         ]
     ]
 
     def add(label: str, month_value: Decimal, year_value: Decimal, *, bold: bool = False) -> None:
         rows.append(
             [
-                _paragraph(label, _BOLD if bold else _CELL),
-                _paragraph(format_amount(month_value), _BOLD_RIGHT if bold else _RIGHT),
-                _paragraph(format_amount(year_value), _BOLD_RIGHT if bold else _RIGHT),
+                paragraph(label, BOLD if bold else CELL),
+                paragraph(format_amount(month_value), BOLD_RIGHT if bold else RIGHT),
+                paragraph(format_amount(year_value), BOLD_RIGHT if bold else RIGHT),
             ]
         )
 
@@ -320,7 +272,7 @@ def _amounts_table(payslip: Payslip, width: float) -> Table:
         year["employer_social_security"],
     )
 
-    table = Table(rows, colWidths=[width - 76 * mm, 42 * mm, 34 * mm])
+    table = Table(rows, colWidths=[CONTENT_WIDTH - 76 * mm, 42 * mm, 34 * mm])
     table.setStyle(
         TableStyle(
             [
@@ -343,37 +295,23 @@ def _amounts_table(payslip: Payslip, width: float) -> Table:
 
 def build_payslip_pdf(payslip: Payslip) -> bytes:
     """Gehaltsabrechnung als PDF; gleiche Daten ergeben dieselbe Datei."""
-    buffer = BytesIO()
-    width = A4[0] - 2 * (MARGIN + FRAME_PADDING)
     employee = payslip.line.employee
-    document = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        leftMargin=MARGIN,
-        rightMargin=MARGIN,
-        topMargin=MARGIN,
-        bottomMargin=MARGIN,
-        title=pdf_text(f"Gehaltsabrechnung {payslip.period_text}"),
-        author=pdf_text(payslip.employer.name),
-        creator="OpenBuchhaltung",
-        invariant=1,
-    )
     story: list = [
-        _paragraph(payslip.employer.sender_line, _SMALL),
+        paragraph(payslip.employer.sender_line, SMALL),
         Spacer(1, 10 * mm),
-        _paragraph(f"Gehaltsabrechnung {payslip.period_text}", _TITLE),
-        _paragraph(f"für {employee.first_name} {employee.last_name}", _TEXT),
+        paragraph(f"Gehaltsabrechnung {payslip.period_text}", TITLE),
+        paragraph(f"für {employee.first_name} {employee.last_name}", TEXT),
         Spacer(1, 4 * mm),
     ]
     if payslip.is_draft:
         story += [
-            _paragraph("ENTWURF – der Lohnlauf ist noch nicht gebucht.", _DRAFT),
+            paragraph("ENTWURF – der Lohnlauf ist noch nicht gebucht.", ALERT),
             Spacer(1, 4 * mm),
         ]
     story += [
-        _facts_table(payslip, width),
+        _facts_table(payslip),
         Spacer(1, 8 * mm),
-        _amounts_table(payslip, width),
+        _amounts_table(payslip),
         Spacer(1, 6 * mm),
     ]
     months = "1 Lohnmonat" if payslip.year_months == 1 else f"{payslip.year_months} Lohnmonate"
@@ -386,6 +324,7 @@ def build_payslip_pdf(payslip: Payslip) -> bytes:
         "Lohnsteuerbescheinigung.",
     ]
     for note in notes:
-        story += [_paragraph(note, _SMALL), Spacer(1, 1.5 * mm)]
-    document.build(story)
-    return buffer.getvalue()
+        story += [paragraph(note, SMALL), Spacer(1, 1.5 * mm)]
+    return render_pdf(
+        story, title=f"Gehaltsabrechnung {payslip.period_text}", author=payslip.employer.name
+    )

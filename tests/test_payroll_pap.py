@@ -447,13 +447,18 @@ def test_payroll_scope_reports_builtin_pap_and_external_duties() -> None:
         "benefits_in_kind",
         "social_security_contributions",
         "payslip",
+        "wage_tax_certificate",
     ]
     assert "(PAP) 2026" in covered["wage_tax"]["detail"]
     assert covered["wage_tax"]["status"] == [
         {"level": "warning", "text": "2027 übergangsweise nach PAP 2026"}
     ]
     assert covered["wage_tax_return"]["status"] == [{"level": "ok", "text": "ERiC eingerichtet"}]
-    assert list(_scope_items(scope, "external")) == ["elstam", "deuev", "wage_tax_certificate"]
+    assert list(_scope_items(scope, "external")) == [
+        "elstam",
+        "deuev",
+        "wage_tax_certificate_transmission",
+    ]
 
 
 def test_payroll_scope_warns_without_eric_and_with_missing_pap_command(tmp_path: Path) -> None:
