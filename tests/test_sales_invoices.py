@@ -2108,7 +2108,7 @@ def test_ui_smoke(tmp_path: Path) -> None:
 
     cancelled = client.post(
         f"/rechnungen/{invoice_id}/stornieren",
-        data={"reason": "Fehler"},
+        data={"reason": "Fehler", "cancellation_date": "2026-04-01"},
         follow_redirects=True,
     )
     assert cancelled.status_code == 200

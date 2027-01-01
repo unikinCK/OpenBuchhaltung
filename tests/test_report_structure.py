@@ -289,7 +289,7 @@ def test_reports_page_tabs_and_basis_switch(app) -> None:
         )
         db.commit()
     anna = _login(app, "anna")
-    scope = {"company_id": world["company_id"]}
+    scope = {"company_id": world["company_id"], "date_to": "2026-12-31"}
 
     page = _page(anna.get("/berichte", query_string=scope))
     for label in ("Bilanz", "GuV", "Summen und Salden", "Exporte"):
