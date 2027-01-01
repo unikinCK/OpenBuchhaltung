@@ -171,8 +171,9 @@ Wichtig zur Einordnung:
 Tests und Linting:
 ```bash
 ruff check .
-pytest
+pytest -n auto
 ```
+`-n auto` verteilt die Tests auf alle Kerne; ohne die Angabe laufen sie nacheinander.
 
 Optional mit Containern:
 ```bash

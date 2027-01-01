@@ -8,6 +8,13 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Entwicklung: schnellere CI
+- **Geändert:** Die Testsuite spielt die Migrationen nicht mehr für jeden Test neu ein, sondern einmal je Testprozess, und
+  kopiert danach die fertige Datenbank (`tests/conftest.py`). Tests, die den Migrationsweg selbst prüfen, tragen den
+  Marker `real_migrations`. Die CI verteilt die Tests auf alle Kerne (`pytest -n auto`, neu: `pytest-xdist`).
+- **Geändert:** Die CI läuft je Pull Request und auf `main`, nicht mehr zusätzlich bei jedem Push auf einen Branch. Ein
+  neuer Commit im Pull Request bricht den überholten Lauf ab.
+
 ### Backup: Datenbank von Documenso
 - **Neu:** `backup.sh` sichert mit dem Overlay `docker-compose.documenso.yml` auch die Datenbank von Documenso
   (`documenso.dump`), also offene Unterschriften, Konten und Protokoll. `meta.txt` nennt den Stand und die Version von
