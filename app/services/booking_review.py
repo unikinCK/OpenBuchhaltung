@@ -7,11 +7,15 @@ sie, statt Doppelbuchungen in einer langen Liste selbst zu suchen.
 * **Mögliche Doppelbuchungen:** gleicher Betrag und gleiche Richtung, dazu dieselbe
   Rechnungsnummer oder ein nahes Datum mit gleichen Konten oder gleichem Partner.
 * **Buchungen ohne Beleg:** getrennt danach, ob ein Beleg zu erwarten ist. Zahlungen belegt der
-  Kontoauszug; Umbuchungen, AfA, Stornos und automatische Buchungen stehen für sich.
+  Kontoauszug; Umbuchungen, AfA, Stornos und automatische Buchungen stehen für sich. Zu den
+  Umbuchungen zählt auch die zwischen Anlagekonten, wenn ihr Text die Zugangsbuchung mit Beleg
+  nennt.
 * **Partner im Ausland:** Eingangsleistungen brauchen die Steuer nach § 13b UStG oder den
   innergemeinschaftlichen Erwerb. Ausgangsleistungen brauchen keinen Steuercode, sondern ein
-  Erlöskonto mit der passenden UStVA-Kennzahl (etwa 8336/4336 mit Kz 21).
-* **Stornos:** mit der stornierten Buchung und, bei Anlagegütern, der Buchung, die folgte.
+  Erlöskonto mit der passenden UStVA-Kennzahl (etwa 8336/4336 mit Kz 21). Holt eine spätere
+  Buchung § 13b nach und nennt sie die Nummer des Einkaufs, steht er getrennt als nachgeholt.
+* **Stornos:** mit der stornierten Buchung und, bei Anlagegütern, der Buchung, die folgte, auch
+  wenn das Anlagegut unter neuer Nummer angelegt wurde.
 
 Es sind Anhaltspunkte, keine Fehler. Eine Prüfung sagt dazu, was sie nicht sehen kann.
 """
@@ -31,6 +35,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.services.account_chart_check import detect_company_chart
 from app.services.dashboard import money_account_ids
+from app.services.datev_account_functions import datev_account_function
 from app.services.journal_entries import (
     CARRYFORWARD_SOURCES,
     SOURCE_FX_DIFFERENCE,
@@ -61,6 +66,7 @@ from domain.models import (
 )
 
 ZERO = Decimal("0.00")
+HALF_CENT = Decimal("0.005")
 DEFAULT_DAYS = 60
 MAX_DAYS = 400
 # Gleiche Beträge in diesem Abstand sind verdächtig; monatliche Zahlungen liegen darüber.
@@ -84,12 +90,19 @@ WITHOUT_DOCUMENT = {
     for kind in (KIND_PAYMENT, KIND_TRANSFER, KIND_DEPRECIATION, KIND_REVERSAL, KIND_AUTOMATIC)
 }
 # Listen, die in der Übersicht mit ihren Einträgen stehen
-MAIN_GROUPS = ("duplicates", "missing_documents", "foreign_partners", "reversals")
+MAIN_GROUPS = (
+    "duplicates",
+    "missing_documents",
+    "foreign_partners",
+    "foreign_partners_caught_up",
+    "reversals",
+)
 GROUPS = (*MAIN_GROUPS, *WITHOUT_DOCUMENT)
 GROUP_LABELS = {
     "duplicates": "Mögliche Doppelbuchungen",
     "missing_documents": "Ohne Beleg, Beleg zu erwarten",
     "foreign_partners": "Partner im Ausland, Steuer prüfen",
+    "foreign_partners_caught_up": "Partner im Ausland, § 13b nachgeholt",
     "reversals": "Stornos",
     "without_document_payments": "Ohne Beleg: Zahlungen",
     "without_document_transfers": "Ohne Beleg: Umbuchungen",
@@ -118,6 +131,28 @@ _REVENUE_TYPES = frozenset({"income", "revenue"})
 _EU_KENNZAHLEN = frozenset({"21", "41", "42"})
 _ONLY_EU_KENNZAHLEN = frozenset({"21", "41", "42", "44"})
 _NOT_EU_KENNZAHLEN = frozenset({"43", "45"})
+# Bemessungsgrundlage für Leistungen nach § 13b UStG, etwa 3123/5923 und 3125/5925
+_REVERSE_CHARGE_KENNZAHLEN = frozenset({"46", "84"})
+_REVERSE_CHARGE = "reverse_charge"
+# § 13b-Konten ohne Satz in der Bezeichnung (1785/3835) führen den ermäßigten.
+_REDUCED_RATE = Decimal("7")
+
+_PROBLEM_NO_TAX = (
+    "Keine Steuer nach § 13b UStG und kein innergemeinschaftlicher Erwerb gebucht. Ausnahmen "
+    "sind steuerfreie Leistungen, etwa Versicherung und Zahlungsverkehr."
+)
+# § 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 UStAE: Abziehbar ist nur die gesetzlich
+# geschuldete Steuer. Erwerber nach § 3c Abs. 1 Satz 3 UStG sind Nichtunternehmer und die Fälle
+# des § 1a Abs. 3 Nr. 1, nicht der Unternehmer mit vollem Vorsteuerabzug. Lag die Ware schon im
+# Inland, kann die Steuer trotzdem stimmen. Deshalb nur ein Hinweis, kein Abzugsverbot.
+_PROBLEM_GERMAN_INPUT_TAX = (
+    "Deutsche Vorsteuer gebucht. Das stimmt nur, wenn die Rechnung deutsche Umsatzsteuer "
+    "ausweist und der Anbieter sie gesetzlich schuldet (§ 15 Abs. 1 Satz 1 Nr. 1 UStG); sonst "
+    "schuldet meist der Empfänger die Steuer (§ 13b UStG, bei Waren innergemeinschaftlicher "
+    "Erwerb). Bitte prüfen, ob die eigene USt-IdNr. auf der Rechnung steht. Fehlt sie, kann der "
+    "Anbieter oder Marktplatz wie an Privatkunden abgerechnet haben (§ 3c UStG, One-Stop-Shop). "
+    "Dann ist der Abzug unsicher, bis geklärt ist, ob die Steuer geschuldet war."
+)
 
 # Nummer hinter „Rechnung“, „RE-Nr.“, „Invoice“ … Kunden- und Vertragsnummern zählen nicht,
 # denn sie wiederholen sich jeden Monat.
@@ -131,6 +166,10 @@ _REFERENCE = re.compile(
 _PERIOD = re.compile(
     r"(?:\d{1,2}[./-])?(?:\d{1,2}[./-])?(?:19|20)\d{2}|(?:19|20)\d{2}[./-]\d{1,2}(?:[./-]\d{1,2})?"
     r"|\d{1,2}\.\d{1,2}\.\d{2}"
+)
+# Buchungsnummer „2026-0012“, „2026/2027-0012“ oder „2026-Rumpf-0012“; nicht „RE-2026-0012“
+_POSTING_NUMBER = re.compile(
+    r"(?<![\w-])[0-9A-Za-z]+(?:/[0-9A-Za-z]+|-[A-Za-z]+)*-\d{4,}(?!\w|-\w)"
 )
 _ASSET_LINE = re.compile(r"^(?:Abschreibung|Wertminderung) (.+)$")
 
@@ -147,6 +186,15 @@ def invoice_references(text: str | None) -> set[str]:
         if len(value) >= 3 and not _PERIOD.fullmatch(value):
             found.add(_normalized(value))
     return found
+
+
+def posting_numbers(*texts: str | None) -> set[str]:
+    """Buchungsnummern, die in Buchungs- oder Zeilentexten stehen."""
+    return {number for text in texts for number in _POSTING_NUMBER.findall(text or "")}
+
+
+def _named_entries(row: JournalEntry) -> set[str]:
+    return posting_numbers(row.description, *(line.description for line in row.lines))
 
 
 def _normalized(reference: str) -> str:
@@ -167,6 +215,8 @@ class _Booking:
     references: set[str] = field(default_factory=set)
     documents: int = 0
     bank_transactions: int = 0
+    # Umbuchung zwischen Anlagekonten: die Zugangsbuchung, an der der Beleg hängt
+    document_entry: JournalEntry | None = None
 
     def brief(self) -> dict[str, Any]:
         values = {
@@ -178,6 +228,11 @@ class _Booking:
         }
         if self.partner is not None:
             values["partner"] = self.partner.name
+        if self.document_entry is not None:
+            values["document_entry"] = {
+                "id": self.document_entry.id,
+                "posting_number": self.document_entry.posting_number,
+            }
         return values
 
 
@@ -201,6 +256,28 @@ class _Books:
             and len(account.code) == 4
             and account.code.startswith("0")
         )
+
+    def costs(self, row: JournalEntry) -> dict[int, Decimal]:
+        """Aufwand und Anschaffungen einer Buchung je Konto."""
+        found: dict[int, Decimal] = defaultdict(lambda: ZERO)
+        for line in row.lines:
+            if line.account.account_type == "expense" or self.is_fixed_asset(line.account):
+                found[line.account_id] += line.debit_amount - line.credit_amount
+        return {account_id: amount for account_id, amount in found.items() if amount}
+
+    def is_reverse_charge_cost(self, account: Account) -> bool:
+        return (
+            account.account_type == "expense"
+            and datev_account_function(self.chart, account.code).kennzahl
+            in _REVERSE_CHARGE_KENNZAHLEN
+        )
+
+    def reverse_charge_accounts(self, kind: str) -> dict[int, Any]:
+        return {
+            account_id: account
+            for account_id, account in self.special_tax_accounts.items()
+            if account.category == _REVERSE_CHARGE and account.kind == kind
+        }
 
 
 def _books(session: Session, company_id: int) -> _Books:
@@ -347,6 +424,78 @@ def _load(
     return bookings
 
 
+def _not_reversed():
+    """Bedingung: weder Storno noch storniert."""
+    return (
+        JournalEntry.reversal_of_id.is_(None),
+        JournalEntry.id.not_in(
+            select(JournalEntry.reversal_of_id).where(JournalEntry.reversal_of_id.is_not(None))
+        ),
+    )
+
+
+def _entries_by_number(
+    session: Session, company_id: int, numbers: set[str], *conditions
+) -> dict[str, JournalEntry]:
+    """Nicht stornierte Buchungen der Gesellschaft zu diesen Nummern."""
+    if not numbers:
+        return {}
+    rows = session.execute(
+        select(JournalEntry)
+        .where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.posting_number.in_(numbers),
+            *_not_reversed(),
+            *conditions,
+        )
+        .options(selectinload(JournalEntry.lines).selectinload(JournalEntryLine.account))
+    ).scalars()
+    return {row.posting_number: row for row in rows}
+
+
+def _mark_asset_transfers(
+    session: Session, company_id: int, bookings: list[_Booking], books: _Books
+) -> None:
+    """Umbuchungen zwischen Anlagekonten, deren Text die Zugangsbuchung mit Beleg nennt.
+
+    Die Zugangsbuchung muss das abgebende Konto mindestens in dieser Höhe im Soll haben. Ohne
+    diesen Bezug bleibt die Umbuchung unter den fehlenden Belegen.
+    """
+    transfers = {
+        booking.row.id: _named_entries(booking.row)
+        for booking in bookings
+        if booking.kind == KIND_BOOKING
+        and all(books.is_fixed_asset(line.account) for line in booking.row.lines)
+        and _net(booking.row.lines) == ZERO
+    }
+    sources = _entries_by_number(
+        session,
+        company_id,
+        set().union(*transfers.values()),
+        JournalEntry.id.in_(
+            select(Document.journal_entry_id).where(
+                Document.company_id == company_id,
+                Document.is_current.is_(True),
+                Document.journal_entry_id.is_not(None),
+            )
+        ),
+    )
+    for booking in bookings:
+        named = [
+            sources[number]
+            for number in sorted(transfers.get(booking.row.id, ()))
+            if number in sources and sources[number].id < booking.row.id
+        ]
+        taken = {key: -net for key, net in books.costs(booking.row).items() if net < 0}
+        acquired = [(row, books.costs(row)) for row in named]
+        if taken and all(
+            sum((costs.get(account_id, ZERO) for _row, costs in acquired), ZERO) >= amount
+            for account_id, amount in taken.items()
+        ):
+            booking.kind = KIND_TRANSFER
+            booking.document_entry = next(row for row, costs in acquired if costs.keys() & taken)
+
+
 # --- Doppelbuchungen -----------------------------------------------------------------------
 
 
@@ -418,6 +567,15 @@ def _duplicates(bookings: list[_Booking], date_from: date) -> tuple[list[dict[st
     return [item for _order, item in sorted(groups, key=lambda entry: entry[0])], told_apart
 
 
+def _row_brief(row: JournalEntry) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "posting_number": row.posting_number,
+        "entry_date": row.entry_date.isoformat(),
+        "amount": str(sum((line.debit_amount for line in row.lines), ZERO)),
+    }
+
+
 # --- Partner im Ausland --------------------------------------------------------------------
 
 
@@ -439,14 +597,121 @@ def _purchase_problem(booking: _Booking, books: _Books) -> str | None:
         account.kind == TAX_KIND_INPUT and account_id in accounts
         for account_id, account in books.tax_accounts.items()
     ):
-        return (
-            "Deutsche Vorsteuer gebucht. Das stimmt nur, wenn die Rechnung deutsche Umsatzsteuer "
-            "ausweist; sonst schuldet meist der Empfänger die Steuer (§ 13b UStG)."
-        )
-    return (
-        "Keine Steuer nach § 13b UStG und kein innergemeinschaftlicher Erwerb gebucht. Ausnahmen "
-        "sind steuerfreie Leistungen, etwa Versicherung und Zahlungsverkehr."
+        return _PROBLEM_GERMAN_INPUT_TAX
+    return _PROBLEM_NO_TAX
+
+
+def _is_rebooked(
+    entry: JournalEntry,
+    purchase: JournalEntry,
+    account_id: int,
+    costs: dict[str, dict[int, Decimal]],
+) -> bool:
+    """Nimmt ``entry`` den Aufwand des Einkaufs genau in seiner Höhe von diesem Konto?"""
+
+    def cost(numbers: Iterable[str]) -> Decimal:
+        return sum((costs[number].get(account_id, ZERO) for number in numbers), ZERO)
+
+    lines = [line for line in entry.lines if line.account_id == account_id]
+    names = {line.id: posting_numbers(line.description) & costs.keys() for line in lines}
+    own = [line for line in lines if purchase.posting_number in names[line.id]]
+    if own:
+        return -_net(own) == cost(set().union(*(names[line.id] for line in own)))
+    if -_net(lines) == cost(costs):
+        return True
+    # Je Einkauf eine Zeile ohne eigene Nummer, daneben anderes auf demselben Konto
+    amount = cost([purchase.posting_number])
+    same = sum(1 for values in costs.values() if values.get(account_id) == amount)
+    return same <= sum(1 for line in lines if not names[line.id] and -_net([line]) == amount)
+
+
+def _caught_up(
+    entry: JournalEntry, purchases: dict[str, JournalEntry], books: _Books
+) -> set[int]:
+    """Einkäufe, deren Steuer nach § 13b UStG diese Buchung nachholt.
+
+    ``purchases`` sind die in ihrem Text genannten Buchungen. Der Aufwand muss genau in Höhe des
+    Einkaufs auf ein § 13b-Konto umgebucht sein oder dort stehen bleiben, wo er war. Die
+    Umsatzsteuer der Buchung muss zur Summe passen. Passt etwas nicht, gilt nichts als nachgeholt.
+    """
+    costs = {number: books.costs(row) for number, row in purchases.items()}
+    accounts = {line.account_id: line.account for line in entry.lines}
+    base = _net(line for line in entry.lines if books.is_reverse_charge_cost(line.account))
+    covered = set()
+    for number, purchase in purchases.items():
+        complete = bool(costs[number])
+        for account_id, amount in costs[number].items():
+            account = accounts.get(account_id)
+            if account is None or books.is_reverse_charge_cost(account):
+                base += amount
+            else:
+                complete &= _is_rebooked(entry, purchase, account_id, costs)
+        if complete:
+            covered.add(purchase.id)
+
+    def tax(kind: str) -> dict[int, tuple[Decimal, Decimal]]:
+        return {
+            account_id: (
+                _net(line for line in entry.lines if line.account_id == account_id),
+                (account.rate or _REDUCED_RATE) / 100,
+            )
+            for account_id, account in books.reverse_charge_accounts(kind).items()
+            if account_id in accounts
+        }
+
+    output, deducted = tax(TAX_KIND_OUTPUT), tax(TAX_KIND_INPUT)
+    owed = -sum((amount for amount, _rate in output.values()), ZERO)
+    input_tax = sum((amount for amount, _rate in deducted.values()), ZERO)
+    if not output or owed <= 0 or not ZERO <= input_tax <= owed:
+        return set()
+    taxed = -sum((amount / rate for amount, rate in output.values()), ZERO)
+    # Jeder Einkauf kann für sich gerundet sein.
+    tolerance = HALF_CENT * (len(purchases) + 1) / min(rate for _amount, rate in output.values())
+    return covered if abs(taxed - base) <= tolerance else set()
+
+
+def _catch_ups(
+    session: Session, company_id: int, open_purchases: dict[int, _Booking], books: _Books
+) -> dict[int, list[JournalEntry]]:
+    """Einkauf → spätere Buchungen, die § 13b nachholen und seine Nummer nennen.
+
+    Gesucht wird bis heute, nicht nur bis zum Ende des Zeitraums: Die Sammelbuchung folgt oft erst
+    am Ende des Quartals.
+    """
+    tax_accounts = books.reverse_charge_accounts(TAX_KIND_OUTPUT)
+    if not open_purchases or not tax_accounts:
+        return {}
+    rows = list(
+        session.execute(
+            select(JournalEntry)
+            .where(
+                JournalEntry.company_id == company_id,
+                JournalEntry.id > min(open_purchases),
+                JournalEntry.id.in_(
+                    select(JournalEntryLine.journal_entry_id).where(
+                        JournalEntryLine.account_id.in_(tax_accounts)
+                    )
+                ),
+                *_not_reversed(),
+            )
+            .options(selectinload(JournalEntry.lines).selectinload(JournalEntryLine.account))
+            .order_by(JournalEntry.id)
+        ).scalars()
     )
+    named = {row.id: _named_entries(row) for row in rows}
+    entries = _entries_by_number(session, company_id, set().union(*named.values()))
+    found: dict[int, list[JournalEntry]] = defaultdict(list)
+    for row in rows:
+        purchases = {
+            number: entries[number]
+            for number in named[row.id]
+            if number in entries
+            and entries[number].id < row.id
+            and not any(line.account_id in tax_accounts for line in entries[number].lines)
+        }
+        for entry_id in _caught_up(row, purchases, books) & open_purchases.keys():
+            found[entry_id].append(row)
+    return found
 
 
 def _sale_problem(booking: _Booking, books: _Books, country: str | None) -> str | None:
@@ -489,9 +754,12 @@ def _sale_problem(booking: _Booking, books: _Books, country: str | None) -> str 
 
 
 def _foreign_partners(
-    bookings: list[_Booking], books: _Books, *, small_business: bool
-) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    session: Session, company: Company, bookings: list[_Booking], books: _Books
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
+    """Offene Treffer, nachgeholte Einkäufe und die Zahl der unauffälligen Buchungen."""
+    small_business = bool(company.is_small_business)
     items: list[dict[str, Any]] = []
+    without_tax: dict[int, _Booking] = {}
     fine = {"purchase": 0, "sale": 0}
     for booking in bookings:
         partner = booking.partner
@@ -521,6 +789,8 @@ def _foreign_partners(
         if problem is None:
             fine[direction] += 1
             continue
+        if problem == _PROBLEM_NO_TAX:
+            without_tax[booking.row.id] = booking
         items.append(
             {
                 "direction": direction,
@@ -530,7 +800,44 @@ def _foreign_partners(
                 "entry": booking.brief(),
             }
         )
-    return items, fine
+    catch_ups = _catch_ups(session, company.id, without_tax, books)
+    still_open, caught_up = [], []
+    for item in items:
+        rows = catch_ups.get(item["entry"]["id"], [])
+        if len(rows) != 1:
+            if rows:
+                listed = ", ".join(row.posting_number for row in rows)
+                item["problem"] = (
+                    f"Mehrere Buchungen holen die Steuer nach § 13b UStG nach: {listed}. Bitte "
+                    "prüfen, ob sie doppelt gebucht ist."
+                )
+            still_open.append(item)
+            continue
+        (row,) = rows
+        del item["problem"]
+        item["note"] = f"durch {row.posting_number} nachgeholt"
+        item["caught_up_by"] = _row_brief(row)
+        caught_up.append(item)
+    return still_open, caught_up, fine
+
+
+def _successors(assets: Iterable[FixedAsset]) -> dict[int, FixedAsset]:
+    """Storniertes Anlagegut → das eine, das unter neuer Nummer an seine Stelle trat.
+
+    Bezeichnung, Anschaffungskosten und Anschaffungsdatum müssen übereinstimmen. Gibt es mehrere
+    gleiche, etwa zwei gleiche Stühle, bleibt die Zuordnung offen.
+    """
+    alike: dict[tuple, list[FixedAsset]] = defaultdict(list)
+    for asset in assets:
+        name = " ".join(asset.name.split()).casefold()
+        alike[(name, asset.acquisition_cost, asset.acquisition_date)].append(asset)
+    found = {}
+    for group in alike.values():
+        if len(group) == 2:
+            old, new = sorted(group, key=lambda asset: asset.id)
+            if old.status == "cancelled" and new.status != "cancelled":
+                found[old.id] = new
+    return found
 
 
 # --- Stornos -------------------------------------------------------------------------------
@@ -549,6 +856,7 @@ def _reversals(
             select(FixedAsset).where(FixedAsset.company_id == company_id)
         ).scalars()
     }
+    successors = _successors(assets.values())
     by_number = {asset.asset_number: asset.id for asset in assets.values()}
 
     def asset_of(row: JournalEntry) -> int | None:
@@ -576,9 +884,10 @@ def _reversals(
         original = related.get(booking.row.reversal_of_id)
         known = books.assets_by_entry.get(booking.row.reversal_of_id)
         asset_id = known[0] if known else asset_of(booking.row)
+        successor = successors.get(asset_id)
         later = [
             entry_id
-            for entry_id, day in entries_by_asset.get(asset_id, [])
+            for entry_id, day in entries_by_asset.get(successor.id if successor else asset_id, [])
             if entry_id > booking.row.id
             and original is not None
             and abs((day - original.entry_date).days) <= SAME_YEAR_DAYS
@@ -588,23 +897,23 @@ def _reversals(
 
     def brief(entry_id: int | None) -> dict[str, Any] | None:
         row = related.get(entry_id)
-        if row is None:
-            return None
-        return {
-            "id": row.id,
-            "posting_number": row.posting_number,
-            "entry_date": row.entry_date.isoformat(),
-            "amount": str(sum((line.debit_amount for line in row.lines), ZERO)),
-        }
+        return None if row is None else _row_brief(row)
+
+    def asset_brief(asset: FixedAsset) -> dict[str, Any]:
+        return {"id": asset.id, "number": asset.asset_number, "name": asset.name}
 
     items = []
     for booking in reversals:
         asset_id, new_id = wanted[booking.row.id]
         item = {"reversal": booking.brief(), "original": brief(booking.row.reversal_of_id)}
         if asset_id in assets:
-            asset = assets[asset_id]
-            item["asset"] = {"id": asset.id, "number": asset.asset_number, "name": asset.name}
-            item["rebooking"] = brief(new_id)
+            successor = successors.get(asset_id)
+            item["asset"] = asset_brief(assets[asset_id])
+            # ``rebooking`` gehört immer zu ``asset``, die AfA des Nachfolgers steht bei ihm.
+            item["rebooking"] = None if successor else brief(new_id)
+            item["successor_asset"] = (
+                {**asset_brief(successor), "rebooking": brief(new_id)} if successor else None
+            )
         items.append(item)
     return items
 
@@ -636,11 +945,10 @@ def booking_review(
     date_from, date_to = review_period(date_from, date_to)
     books = _books(session, company.id)
     loaded = _load(session, company.id, date_from, date_to, books)
+    _mark_asset_transfers(session, company.id, loaded, books)
     current = [booking for booking in loaded if booking.row.entry_date >= date_from]
     duplicates, told_apart = _duplicates(loaded, date_from)
-    foreign, fine = _foreign_partners(
-        current, books, small_business=bool(company.is_small_business)
-    )
+    foreign, caught_up, fine = _foreign_partners(session, company, current, books)
     undocumented = [booking for booking in reversed(current) if not booking.documents]
     groups: dict[str, list[dict[str, Any]]] = {
         "duplicates": duplicates,
@@ -648,6 +956,7 @@ def booking_review(
             booking.brief() for booking in undocumented if booking.kind == KIND_BOOKING
         ],
         "foreign_partners": foreign,
+        "foreign_partners_caught_up": caught_up,
         "reversals": _reversals(session, company.id, current, books),
     }
     for group, kind in WITHOUT_DOCUMENT.items():
@@ -658,8 +967,20 @@ def booking_review(
         f"Rechnungsnummer in den {REFERENCE_LOOKBACK_DAYS} Tagen vor dem Zeitraum. Stornierte "
         "Buchungen zählen nicht.",
         "Zahlungen belegt der Kontoauszug; zu Umbuchungen, Abschreibungen, Stornos und "
-        "automatischen Buchungen ist kein eigener Beleg nötig.",
+        "automatischen Buchungen ist kein eigener Beleg nötig. Umbuchungen zwischen Anlagekonten "
+        "zählen dazu, wenn ihr Text die Nummer der Zugangsbuchung mit Beleg nennt.",
     ]
+    if caught_up:
+        notes.append(
+            "§ 13b nachgeholt: Die spätere Buchung nennt die Nummer des Einkaufs, Aufwand und "
+            "Umsatzsteuer passen. Ob sie im richtigen Voranmeldungszeitraum liegt, ist nicht "
+            "geprüft."
+        )
+    if any(item.get("successor_asset") for item in groups["reversals"]):
+        notes.append(
+            "Nachfolger eines stornierten Anlageguts: das einzige mit gleicher Bezeichnung, "
+            "gleichen Anschaffungskosten und gleichem Anschaffungsdatum."
+        )
     if told_apart:
         notes.append(
             f"Nicht aufgeführt, weil die Rechnungsnummern verschieden sind: {told_apart} "

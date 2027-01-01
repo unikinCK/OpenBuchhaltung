@@ -8,6 +8,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.services import agent_reports
 from app.services import agents as service
 from app.services import booking_review as review_module
 from app.services.agent_coverage import ReadCoverage
@@ -17,6 +18,7 @@ from app.services.booking_review import (
     BookingReviewError,
     booking_review,
     invoice_references,
+    posting_numbers,
     review_page,
     review_period,
 )
@@ -42,6 +44,7 @@ from tests.test_agents import FakeModel, Plain, api, app, browser, db, run  # no
 DAY = date(2026, 11, 20)
 ACCOUNTS = (
     ("0420", "Büroeinrichtung", "asset"),
+    ("0480", "Geringwertige Wirtschaftsgüter", "asset"),
     ("1360", "Geldtransit", "asset"),
     ("1400", "Forderungen aus Lieferungen und Leistungen", "asset"),
     ("1576", "Abziehbare Vorsteuer 19 %", "asset"),
@@ -51,8 +54,10 @@ ACCOUNTS = (
     ("1787", "Umsatzsteuer nach § 13b UStG 19 %", "liability"),
     ("2650", "Zinserträge", "revenue"),
     ("3123", "Sonstige Leistungen EU 19 % Vorsteuer 19 % Umsatzsteuer", "expense"),
+    ("3125", "Leistungen Ausland 19 % Vorsteuer 19 % Umsatzsteuer", "expense"),
     ("4830", "Abschreibungen auf Sachanlagen", "expense"),
     ("4930", "Bürobedarf", "expense"),
+    ("4964", "Lizenzen", "expense"),
     ("8125", "Steuerfreie innergemeinschaftliche Lieferungen", "revenue"),
     ("8336", "Erlöse aus sonstigen Leistungen EU", "revenue"),
     ("8338", "Erlöse aus im Drittland steuerbaren Leistungen", "revenue"),
@@ -139,6 +144,16 @@ class Books:
 def books(app):  # noqa: F811
     with app.app_context(), db(app) as session:
         yield Books(session)
+
+
+def report(books, monkeypatch):
+    """Übersicht im Bericht des Agenten für feste Tage statt für die letzten 60."""
+    monkeypatch.setattr(
+        agent_reports, "booking_review", lambda _session, _company: books.review()
+    )
+    return render_report(
+        books.db, 1, {"summary": "Fertig."}, proposals=[], overviews=["buchungspruefung"]
+    )
 
 
 def numbers(items):
@@ -351,6 +366,35 @@ def test_missing_documents_are_separated_by_kind(books):
     assert found("without_document_automatic") == {payroll.id}
 
 
+def test_asset_transfer_names_the_acquisition_with_its_document(books):
+    acquired = books.book(("0420", 900), ("1600", -900), text="Schrank", beleg=True)
+    number = acquired.posting_number
+    transfer = books.book(("0480", 300), ("0420", -300), text=f"Umbuchung zu {number}")
+    by_line = books.book(("0480", 200), ("0420", -200), line_text=f"aus {number}")
+    bare = books.book(("0420", 700), ("1600", -700), text="Regal")
+    withdrawn = books.book(("0420", 600), ("1600", -600), text="Tisch", beleg=True)
+    books.book(("1600", 600), ("0420", -600), reversal_of=withdrawn, source="storno")
+    # Gegenproben: ohne Bezug, Zugang ohne Beleg, storniert, zu hoch, falsches Konto, mit Aufwand
+    missing = [
+        books.book(("0480", 300), ("0420", -300), text="Umbuchung"),
+        books.book(("0480", 300), ("0420", -300), text=f"Umbuchung zu {bare.posting_number}"),
+        books.book(("0480", 300), ("0420", -300), text=f"Aus {withdrawn.posting_number}"),
+        books.book(("0480", 950), ("0420", -950), text=f"Umbuchung zu {number}"),
+        books.book(("0420", 300), ("0480", -300), text=f"Umbuchung zu {number}"),
+        books.book(("4930", 300), ("0420", -300), text=f"Umbuchung zu {number}"),
+    ]
+    groups = books.groups()
+    found = {item["id"]: item for item in groups["without_document_transfers"]}
+    assert found.keys() == {transfer.id, by_line.id}
+    assert all(
+        item["document_entry"] == {"id": acquired.id, "posting_number": number}
+        for item in found.values()
+    )
+    assert {item["id"] for item in groups["missing_documents"]} == {
+        bare.id, *(row.id for row in missing),
+    }
+
+
 # --- Partner im Ausland --------------------------------------------------------------------
 
 
@@ -402,6 +446,166 @@ def test_foreign_payment_and_legal_form(books):
     books.book(("4930", 100), ("1600", -100), partner=books.partner("Sample Cloud Ltd"))
     (item,) = books.groups()["foreign_partners"]
     assert "ausländische Rechtsform" in item["sign"]
+
+
+def test_german_input_tax_hint_is_careful(books):
+    books.book(
+        ("4930", 100), ("1576", 19), ("1600", -119), partner=books.partner("Fremder Shop", "LU")
+    )
+    (item,) = books.groups()["foreign_partners"]
+    for part in ("gesetzlich schuldet", "eigene USt-IdNr.", "One-Stop-Shop", "unsicher"):
+        assert part in item["problem"]
+    assert "verboten" not in item["problem"] and "nicht abziehbar" not in item["problem"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("§ 13b zu 2026-0012, 2026-0013/2026-0014", {"2026-0012", "2026-0013", "2026-0014"}),
+        ("zu 2026/2027-0012 und 2026-Rumpf-0003.", {"2026/2027-0012", "2026-Rumpf-0003"}),
+        ("Rechnung RE-2026-0012, Datum 2026-11-20", set()),
+        ("2026-00121", {"2026-00121"}),
+        (None, set()),
+    ],
+)
+def test_posting_numbers(text, expected):
+    assert posting_numbers(text) == expected
+
+
+QUARTER_END = date(2026, 12, 31)
+
+
+def foreign_purchases(books):
+    """Drei Einkäufe im Ausland ohne Steuer, zwei davon auf demselben Konto."""
+    eu, us = books.partner("Fremde Firma", "IE", "IE1234567X"), books.partner("Andere", "US")
+    return [
+        books.book(("4964", 100), ("1600", -100), partner=eu, text="Lizenz"),
+        books.book(("4964", Decimal("50.10")), ("1600", Decimal("-50.10")), partner=us),
+        books.book(("4930", 30), ("1600", -30), partner=us),
+    ]
+
+
+def catch_up(books, purchases, **changes):
+    """Sammelbuchung am Quartalsende; ``changes`` ersetzt Beträge je Konto."""
+    amounts = {
+        "3123": "100", "3125": "80.10", "4964": "-150.10", "4930": "-30", "1577": "34.22",
+        "1787": "-34.22", **changes,
+    }
+    numbers_ = ", ".join(row.posting_number for row in purchases)
+    lines = [(code, Decimal(value)) for code, value in amounts.items() if Decimal(value)]
+    return books.book(*lines, day=QUARTER_END, text=f"§ 13b nachgebucht zu {numbers_}")
+
+
+def open_and_caught_up(books, **values):
+    groups = books.groups(**values)
+    return (
+        {item["entry"]["id"] for item in groups["foreign_partners"]},
+        {
+            item["entry"]["id"]: item["caught_up_by"]["id"]
+            for item in groups["foreign_partners_caught_up"]
+        },
+    )
+
+
+def test_reverse_charge_caught_up_by_a_collective_entry(books, monkeypatch):
+    purchases = foreign_purchases(books)
+    ids = {row.id for row in purchases}
+    assert open_and_caught_up(books) == (ids, {})
+    entry = catch_up(books, purchases)
+    assert open_and_caught_up(books) == (set(), dict.fromkeys(ids, entry.id))
+    # Die Sammelbuchung liegt nach dem Zeitraum und wird trotzdem gefunden.
+    assert open_and_caught_up(books, date_to=DAY) == (set(), dict.fromkeys(ids, entry.id))
+    review = books.review()
+    item = review["groups"]["foreign_partners_caught_up"][0]
+    assert item["note"] == f"durch {entry.posting_number} nachgeholt" and "problem" not in item
+    assert review["foreign_partners_fine"] == {"purchase": 0, "sale": 0}
+    assert any("Voranmeldungszeitraum" in note for note in review["notes"])
+    text = report(books, monkeypatch)
+    assert "| Partner im Ausland, Steuer prüfen | 0 (" in text
+    assert "| Partner im Ausland, § 13b nachgeholt | 3 |" in text
+    assert text.count(f"durch [{entry.posting_number}](") == 3
+
+
+def test_catch_up_with_one_line_per_purchase(books):
+    first, second, third = foreign_purchases(books)
+    entry = books.book(
+        ("3123", 100), ("4964", -100), ("3125", Decimal("80.10")), ("4964", Decimal("-50.10")),
+        ("4930", -30), ("1577", Decimal("34.22")), ("1787", Decimal("-34.22")),
+        day=QUARTER_END, text="§ 13b 4. Quartal",
+    )
+    for line, row in zip(entry.lines[:5], (first, first, second, second, third), strict=True):
+        line.description = f"§ 13b zu {row.posting_number}"
+    books.db.flush()
+    assert open_and_caught_up(books)[1] == dict.fromkeys(
+        (first.id, second.id, third.id), entry.id
+    )
+    # Eine Zeile nennt den falschen Einkauf: Nur der unberührte bleibt nachgeholt.
+    entry.lines[1].description = f"§ 13b zu {second.posting_number}"
+    entry.lines[3].description = f"§ 13b zu {first.posting_number}"
+    books.db.flush()
+    assert open_and_caught_up(books) == ({first.id, second.id}, {third.id: entry.id})
+
+
+def test_catch_up_of_the_tax_alone(books):
+    """Der Aufwand steht schon richtig, nur die Steuer fehlte."""
+    partner = books.partner("Fremde Firma", "IE", "IE1234567X")
+    row = books.book(("3123", 100), ("1600", -100), partner=partner)
+    entry = books.book(
+        ("1577", 19), ("1787", -19), day=QUARTER_END, text=f"§ 13b zu {row.posting_number}"
+    )
+    assert open_and_caught_up(books) == (set(), {row.id: entry.id})
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"1577": "0", "1787": "0", "1576": "34.22", "1776": "-34.22"},  # keine § 13b-Konten
+        {"1577": "20", "1787": "-20"},  # Steuer passt nicht zum Aufwand
+        {"1577": "40", "1787": "-34.22", "1600": "-5.78"},  # mehr Vorsteuer als Umsatzsteuer
+        {"3123": "0", "4900": "100"},  # Aufwand nicht auf ein § 13b-Konto umgebucht
+        {"1577": "-34.22", "1787": "34.22"},  # falsche Richtung
+    ],
+)
+def test_entry_that_does_not_fit_is_no_catch_up(books, changes):
+    if "4900" in changes:
+        books.accounts["4900"] = books.add(
+            Account, code="4900", name="Sonstiger Aufwand", account_type="expense"
+        )
+    purchases = foreign_purchases(books)
+    catch_up(books, purchases, **changes)
+    assert open_and_caught_up(books) == ({row.id for row in purchases}, {})
+
+
+def test_catch_up_needs_the_number_and_the_amount(books):
+    purchases = foreign_purchases(books)
+    ids = {row.id for row in purchases}
+    books.db.flush()
+    silent = catch_up(books, purchases)
+    silent.description = "§ 13b 4. Quartal"
+    assert open_and_caught_up(books) == (ids, {})
+    # Nur zwei der drei genannt: Auf 4964 passt der Betrag, der dritte bleibt offen.
+    silent.description = "§ 13b zu " + ", ".join(row.posting_number for row in purchases[:2])
+    assert open_and_caught_up(books) == (
+        {purchases[2].id}, dict.fromkeys((purchases[0].id, purchases[1].id), silent.id)
+    )
+    # Ein Einkauf fehlt im Text, sein Betrag steckt aber in derselben Summe.
+    silent.description = f"§ 13b zu {purchases[0].posting_number}, {purchases[2].posting_number}"
+    assert open_and_caught_up(books) == (
+        {purchases[0].id, purchases[1].id}, {purchases[2].id: silent.id}
+    )
+
+
+def test_reversed_or_repeated_catch_up_stays_open(books):
+    purchases = foreign_purchases(books)
+    ids = {row.id for row in purchases}
+    first, second = catch_up(books, purchases), catch_up(books, purchases)
+    assert open_and_caught_up(books) == (ids, {})
+    problem = books.groups()["foreign_partners"][0]["problem"]
+    assert f"{first.posting_number}, {second.posting_number}" in problem and "doppelt" in problem
+    books.book(("1787", 1), ("1577", -1), reversal_of=first, source="storno")
+    assert open_and_caught_up(books) == (set(), dict.fromkeys(ids, second.id))
+    books.book(("1787", 1), ("1577", -1), reversal_of=second, source="storno")
+    assert open_and_caught_up(books) == (ids, {})
 
 
 # --- Stornos -------------------------------------------------------------------------------
@@ -468,7 +672,112 @@ def test_next_years_depreciation_is_no_rebooking(books):
     assert item["asset"]["number"] == "A-8" and item["rebooking"] is None
 
 
+def replaced_asset(books):
+    """Storniertes Anlagegut A-7 mit stornierter AfA; gibt das Anlagegut zurück."""
+    asset = books.add(FixedAsset, asset_number="A-7", **asset_values(books), status="cancelled")
+    old = books.book(("4830", 200), ("0420", -200), line_text="Abschreibung A-7")
+    books.book(
+        ("0420", 200), ("4830", -200), reversal_of=old, source="storno",
+        line_text="Abschreibung A-7",
+    )
+    return asset
+
+
+def asset_values(books, **changes):
+    return {
+        "name": "Regal", "acquisition_date": date(2026, 1, 5), "in_service_date": DAY,
+        "acquisition_cost": Decimal(900), "method": "linear", "useful_life_months": 36,
+        "asset_account_id": books.accounts["0420"].id,
+        "depreciation_account_id": books.accounts["4830"].id, **changes,
+    }
+
+
+def test_successor_of_a_cancelled_asset(app, books, monkeypatch):  # noqa: F811
+    replaced_asset(books)
+    new = books.add(FixedAsset, asset_number="B-1", **asset_values(books, name="regal "))
+    (item,) = books.groups()["reversals"]
+    successor = {"id": new.id, "number": "B-1", "name": "regal "}
+    assert item["asset"]["number"] == "A-7" and item["rebooking"] is None
+    assert item["successor_asset"] == {**successor, "rebooking": None}
+    assert "neu angelegt als B-1, noch nicht neu gebucht" in report(books, monkeypatch)
+    entry = books.book(("4830", 300), ("0420", -300))
+    books.add(
+        DepreciationEntry, fixed_asset_id=new.id, journal_entry_id=entry.id, fiscal_year=2026,
+        depreciation_date=DAY, amount=Decimal(300), book_value_before=Decimal(900),
+        book_value_after=Decimal(600),
+    )
+    (item,) = books.groups()["reversals"]
+    assert item["rebooking"] is None
+    assert item["successor_asset"]["rebooking"]["id"] == entry.id
+    assert f"als B-1, neu gebucht mit [{entry.posting_number}]" in report(books, monkeypatch)
+    books.db.commit()
+    html = browser(app).get(
+        "/buchungspruefung?company_id=1&date_from=2026-11-01&date_to=2026-12-31"
+    ).get_data(as_text=True)
+    assert "neu angelegt als B-1" in html and entry.posting_number in html
+
+
+@pytest.mark.parametrize(
+    "others",
+    [
+        [],
+        [{"name": "Regal groß"}],
+        [{"acquisition_cost": Decimal(901)}],
+        [{"acquisition_date": date(2026, 1, 6)}],
+        [{"status": "cancelled"}],
+        [{}, {}],  # zwei gleiche: nicht eindeutig
+    ],
+)
+def test_no_successor_without_a_clear_match(books, others):
+    replaced_asset(books)
+    for number, changes in enumerate(others):
+        books.add(FixedAsset, asset_number=f"B-{number}", **asset_values(books, **changes))
+    (item,) = books.groups()["reversals"]
+    assert item["rebooking"] is None and item["successor_asset"] is None
+
+
+def test_older_or_uncancelled_twin_is_no_successor(books):
+    books.add(FixedAsset, asset_number="A-1", **asset_values(books))
+    asset = replaced_asset(books)
+    assert books.groups()["reversals"][0]["successor_asset"] is None
+    asset.status = "active"
+    asset.name = "Anderes Regal"
+    books.add(FixedAsset, asset_number="B-1", **asset_values(books, name="Anderes Regal"))
+    assert books.groups()["reversals"][0]["successor_asset"] is None
+
+
 # --- Zeitraum, REST, MCP, Seite ------------------------------------------------------------
+
+
+def test_caught_up_purchases_over_page_rest_and_mcp(app, books):  # noqa: F811
+    purchases = foreign_purchases(books)
+    entry = catch_up(books, purchases)
+    acquired = books.book(("0420", 900), ("1600", -900), text="Schrank", beleg=True)
+    books.book(("0480", 9), ("0420", -9), text=f"Umbuchung zu {acquired.posting_number}")
+    books.db.commit()
+    expected = json.loads(json.dumps(books.groups()["foreign_partners_caught_up"]))
+    period = {"date_from": "2026-11-01", "date_to": "2026-12-31"}
+    query = "company_id=1&" + "&".join(f"{key}={value}" for key, value in period.items())
+    page = api(app, "GET", f"/booking-review?{query}").get_json()
+    assert page["foreign_partners_caught_up"] == expected and page["foreign_partners"] == []
+    assert page["totals"]["foreign_partners_caught_up"] == 3
+    response = api(
+        app, "POST", "/mcp/call",
+        json={
+            "method": "tools/call",
+            "params": {
+                "name": "get_booking_review",
+                "arguments": {
+                    "company_id": 1, **period, "group": "foreign_partners_caught_up",
+                },
+            },
+        },
+    )
+    result = json.loads(response.get_json()["result"]["content"][0]["text"])
+    assert result["items"] == expected and result["total"] == 3
+    html = browser(app).get(f"/buchungspruefung?{query}").get_data(as_text=True)
+    assert "§ 13b nachgeholt" in html and f"{entry.posting_number}</a> nachgeholt" in html
+    assert "Beleg bei <a" in html
 
 
 def test_review_period():
