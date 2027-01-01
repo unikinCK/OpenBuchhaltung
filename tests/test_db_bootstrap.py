@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from alembic import command
 from sqlalchemy import create_engine, inspect, text
 
 from app.db import _alembic_config, _alembic_head_revision, create_session_factory
+
+# Hier geht es um den Migrationsweg selbst, also ohne die Vorlage aus conftest.py.
+pytestmark = pytest.mark.real_migrations
 
 
 def _alembic_version(db_path: Path) -> str | None:
