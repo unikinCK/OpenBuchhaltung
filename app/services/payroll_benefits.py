@@ -31,7 +31,7 @@ BENEFIT_FIELDS = (
     "valid_to",
     "monthly_value",
     "list_price",
-    "acquisition_date",
+    "first_provided_on",
     "drive_type",
     "commute_km",
     "expense_account_id",
@@ -39,7 +39,7 @@ BENEFIT_FIELDS = (
     "taxed_offset_account_id",
     "tax_code_id",
 )
-_CAR_FIELDS = ("list_price", "acquisition_date", "drive_type")
+_CAR_FIELDS = ("list_price", "first_provided_on", "drive_type")
 _ACCOUNT_FIELDS = {
     "expense_account_id": "Aufwandskonto",
     "offset_account_id": "Gegenkonto ohne Umsatzsteuer",
@@ -213,6 +213,8 @@ def _validate(session: Session, benefit: PayrollBenefit) -> None:
             raise PayrollError(f"Antrieb muss einer von {', '.join(DRIVE_TYPES)} sein.")
         if not 0 <= benefit.commute_km <= 1000:
             raise PayrollError("Entfernungskilometer müssen zwischen 0 und 1.000 liegen.")
+        if benefit.first_provided_on and benefit.first_provided_on > benefit.valid_from:
+            raise PayrollError("Die erste Überlassung darf nicht nach Gültig ab liegen.")
     else:
         _amount(benefit, "monthly_value", "Monatswert")
     try:

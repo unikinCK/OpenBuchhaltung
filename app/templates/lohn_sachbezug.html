@@ -35,7 +35,7 @@
         <label>Bezeichnung <input name="description" maxlength="200" value="{{ field_value('description') }}" placeholder="z. B. Modell oder Jobticket" required /></label>
         <label>Gültig ab <input name="valid_from" type="date" value="{{ field_value('valid_from') }}" required /></label>
         <label>Gültig bis <input name="valid_to" type="date" value="{{ field_value('valid_to') }}" />
-          <small class="muted">Leer: unbefristet. Ein angebrochener Monat zählt voll.</small></label>
+          <small class="muted">Leer: unbefristet. Ein angebrochener Monat zählt voll. Wechselt der Firmenwagen im Monat, zählt nur der länger überlassene.</small></label>
       </div>
 
       <div data-toggle-of="sachbezug" data-toggle-values="company_car">
@@ -48,8 +48,8 @@
               {% for code, label in drive_types.items() %}<option value="{{ code }}" {% if values["drive_type"] == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
           </label>
-          <label>Angeschafft oder geleast am <input name="acquisition_date" type="date" value="{{ field_value('acquisition_date') }}" />
-            <small class="muted">Pflicht bei Elektro und Hybrid, davon hängt die Ermäßigung ab.</small></label>
+          <label>Erstmals einem Mitarbeiter überlassen am <input name="first_provided_on" type="date" value="{{ field_value('first_provided_on') }}" />
+            <small class="muted">Pflicht bei Elektro und Hybrid, davon hängt die Ermäßigung ab. Es zählt der erste Tag, an dem irgendein Mitarbeiter den Wagen privat nutzen durfte, nicht der Kauf.</small></label>
           <label>Entfernung zur ersten Tätigkeitsstätte in km <input name="commute_km" type="number" min="0" max="1000" value="{{ field_value('commute_km', 0) }}" />
             <small class="muted">Volle Kilometer, einfache Strecke. 0, wenn es keine erste Tätigkeitsstätte gibt.</small></label>
         </div>

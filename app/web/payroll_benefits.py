@@ -38,7 +38,7 @@ def _form_values() -> dict[str, object]:
         "valid_to": day("valid_to"),
         "monthly_value": amount("monthly_value"),
         "list_price": amount("list_price"),
-        "acquisition_date": day("acquisition_date"),
+        "first_provided_on": day("first_provided_on"),
         "drive_type": text("drive_type"),
         "commute_km": int(text("commute_km") or 0),
         "expense_account_id": request.form.get("expense_account_id", type=int),

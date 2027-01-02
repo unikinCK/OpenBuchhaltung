@@ -157,9 +157,10 @@ def _payroll_benefit_fields() -> dict[str, Any]:
         },
         "list_price": {"type": "string", "description": "Bruttolistenpreis des Firmenwagens."},
         "drive_type": {"type": "string", "enum": ["combustion", "electric", "hybrid"]},
-        "acquisition_date": {
+        "first_provided_on": {
             "type": "string",
-            "description": "Anschaffung des Fahrzeugs, Pflicht bei electric und hybrid.",
+            "description": "Tag, an dem das Fahrzeug erstmals einem Arbeitnehmer zur privaten "
+            "Nutzung überlassen wurde (nicht die Anschaffung); Pflicht bei electric und hybrid.",
         },
         "commute_km": {
             "type": "integer",

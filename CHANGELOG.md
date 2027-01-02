@@ -8,6 +8,18 @@ Versionierung [SemVer](https://semver.org/lang/de/). Releases tragen den Git-Tag
 
 ## [Unreleased]
 
+### Lohn: Korrekturen beim Firmenwagen
+- **Behoben:** Ob ein Elektrofahrzeug mit einem Viertel oder der Hälfte zählt, richtet sich jetzt nach der ersten
+  Überlassung an einen Arbeitnehmer statt nach der Anschaffung (BMF-Schreiben vom 05.11.2021, Rn. 22).
+- **Behoben:** Wechselt der Firmenwagen im Monat, wird nur der länger überlassene versteuert, bisher beide
+  (BMF-Schreiben vom 03.03.2022, Rn. 15). Gleichzeitig überlassene Wagen zählen weiterhin alle.
+- **Behoben:** Die Umsatzsteuer-Voranmeldung meldet die Ausgleichszeile eines besteuerten Elektrofahrzeugs nicht mehr als
+  „Ertragszeile ohne Umsatzsteuer“. Die Kennzahlen ändern sich nicht.
+- **Geändert (API/MCP):** Das Feld `acquisition_date` der Sachbezüge heißt `first_provided_on` und darf nicht nach
+  `valid_from` liegen.
+- **Betrieb:** Migration 0093 benennt das Feld um. Steht dort schon ein Anschaffungsdatum, bitte prüfen, ob es auch der Tag
+  der ersten Überlassung ist.
+
 ### Lohn: Lohnsteuerbescheinigung als PDF
 - **Neu:** Zu jedem Mitarbeiter gibt es die Lohnsteuerbescheinigung als PDF, für ein Jahr aus den gebuchten Lohnläufen
   („Lohn → Mitarbeiter“) und für einen Lohnmonat mit den Jahreswerten daneben („Lohnläufe“). Die Zeilen folgen dem

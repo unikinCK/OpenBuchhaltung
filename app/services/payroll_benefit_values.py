@@ -43,7 +43,8 @@ _PRIVATE_RATE = Decimal("0.01")
 _COMMUTE_RATE = Decimal("0.0003")
 _REDUCED_FROM = date(2019, 1, 1)
 _REDUCED_UNTIL = date(2030, 12, 31)
-# Höchster Listenpreis für den Ansatz mit einem Viertel, nach Anschaffung (ab Datum).
+# Höchster Listenpreis für den Ansatz mit einem Viertel. Bei Arbeitnehmern zählt nicht die
+# Anschaffung, sondern die erste Überlassung zur privaten Nutzung (BMF 05.11.2021, Rn. 22).
 _QUARTER_LIMITS = (
     (date(2025, 7, 1), Decimal("100000")),
     (date(2024, 1, 1), Decimal("70000")),
@@ -67,24 +68,25 @@ class BenefitValue:
 
 
 def list_price_divisor(
-    *, drive_type: str, acquisition_date: date | None, list_price: Decimal
+    *, drive_type: str, first_provided_on: date | None, list_price: Decimal
 ) -> int:
     """Durch wie viel der Listenpreis geteilt wird: 4, 2 oder 1."""
     if drive_type == "combustion":
         return 1
-    if acquisition_date is None:
+    if first_provided_on is None:
         raise BenefitValueError(
-            "Für Elektro- und Hybridfahrzeuge ist das Anschaffungsdatum Pflicht."
+            "Für Elektro- und Hybridfahrzeuge ist der Tag der ersten Überlassung Pflicht."
         )
-    if acquisition_date < _REDUCED_FROM:
+    if first_provided_on < _REDUCED_FROM:
         raise BenefitValueError(
-            "Elektro- und Hybridfahrzeuge mit Anschaffung vor 2019 werden nicht unterstützt."
+            "Elektro- und Hybridfahrzeuge mit erster Überlassung vor 2019 werden nicht "
+            "unterstützt."
         )
-    if acquisition_date > _REDUCED_UNTIL:
+    if first_provided_on > _REDUCED_UNTIL:
         return 1
     if drive_type == "hybrid":
         return 2
-    limit = next(limit for start, limit in _QUARTER_LIMITS if acquisition_date >= start)
+    limit = next(limit for start, limit in _QUARTER_LIMITS if first_provided_on >= start)
     return 4 if list_price <= limit else 2
 
 
@@ -92,12 +94,12 @@ def company_car_value(
     *,
     list_price: Decimal,
     drive_type: str,
-    acquisition_date: date | None,
+    first_provided_on: date | None,
     commute_km: int,
 ) -> BenefitValue:
     """Monatlicher Nutzungswert eines Firmenwagens nach der 1-%-Regelung."""
     divisor = list_price_divisor(
-        drive_type=drive_type, acquisition_date=acquisition_date, list_price=list_price
+        drive_type=drive_type, first_provided_on=first_provided_on, list_price=list_price
     )
     base = _full_hundreds(list_price / divisor)
     explanation = (
@@ -123,7 +125,7 @@ def benefit_value(benefit: PayrollBenefit) -> BenefitValue:
         return company_car_value(
             list_price=Decimal(benefit.list_price or 0),
             drive_type=benefit.drive_type or "combustion",
-            acquisition_date=benefit.acquisition_date,
+            first_provided_on=benefit.first_provided_on,
             commute_km=int(benefit.commute_km or 0),
         )
     value = _money(Decimal(benefit.monthly_value or 0))
@@ -131,18 +133,46 @@ def benefit_value(benefit: PayrollBenefit) -> BenefitValue:
 
 
 def active_benefits(benefits: Iterable[PayrollBenefit], period_label: str) -> list[PayrollBenefit]:
-    """Sachbezüge, die im Lohnmonat ``JJJJ-MM`` mindestens einen Tag gelten.
+    """Sachbezüge, die im Lohnmonat ``JJJJ-MM`` zählen.
 
     Die Monatswerte gelten auch dann voll, wenn das Fahrzeug nur zeitweise zur Verfügung stand
-    (R 8.1 Abs. 9 Nr. 1 Satz 4 LStR).
+    (R 8.1 Abs. 9 Nr. 1 Satz 4 LStR). Wechselt der Firmenwagen im Monat, zählt nur der
+    überwiegend überlassene (BMF 03.03.2022, Rn. 15).
     """
     year, month = (int(part) for part in period_label.split("-", 1))
     first, last = date(year, month, 1), date(year, month, monthrange(year, month)[1])
-    return [
+    active = [
         benefit
         for benefit in benefits
         if benefit.valid_from <= last and (benefit.valid_to is None or benefit.valid_to >= first)
     ]
+    cars = [benefit for benefit in active if benefit.kind == COMPANY_CAR]
+    return [
+        benefit
+        for benefit in active
+        if benefit.kind != COMPANY_CAR
+        or not any(_outweighs(other, benefit, first, last) for other in cars)
+    ]
+
+
+def _outweighs(other: PayrollBenefit, car: PayrollBenefit, first: date, last: date) -> bool:
+    """Löst ``other`` den Wagen im Monat ab oder umgekehrt, und wurde er länger überlassen?
+
+    Gleichzeitig überlassene Wagen zählen alle; ein gemeinsamer Übergabetag ist noch ein Wechsel.
+    Bei gleich vielen Tagen zählt der neue Wagen.
+    """
+    if other is car:
+        return False
+    if other.valid_from < (car.valid_to or date.max) and car.valid_from < (
+        other.valid_to or date.max
+    ):
+        return False
+
+    def weight(item: PayrollBenefit) -> tuple[int, date]:
+        days = min(item.valid_to or last, last) - max(item.valid_from, first)
+        return days.days, item.valid_from
+
+    return weight(other) > weight(car)
 
 
 def month_benefits(

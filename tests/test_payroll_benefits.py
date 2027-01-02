@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import create_app
 from app.auth import hash_password
+from app.services.journal_entries import reverse_journal_entry
 from app.services.payroll import (
     PayrollEmployeeInput,
     PayrollError,
@@ -23,7 +25,11 @@ from app.services.payroll import (
     post_payroll_run,
     update_payroll_employee,
 )
-from app.services.payroll_benefit_values import BenefitValueError, company_car_value
+from app.services.payroll_benefit_values import (
+    BenefitValueError,
+    active_benefits,
+    company_car_value,
+)
 from app.services.payroll_benefits import (
     create_payroll_benefit,
     delete_payroll_benefit,
@@ -31,6 +37,7 @@ from app.services.payroll_benefits import (
     update_payroll_benefit,
 )
 from app.services.payslip import build_payslip_pdf, load_payslip
+from app.services.vat_returns import compute_vat_return_details
 from domain.models import (
     Account,
     AuditLog,
@@ -56,14 +63,14 @@ ACCOUNTS = {
     "8611": ("Verrechnete sonstige Sachbezüge aus Fahrzeug-Gestellung 19 % USt", "revenue"),
     "8614": ("Verrechnete sonstige Sachbezüge ohne Umsatzsteuer", "revenue"),
 }
-# Listenpreis 45.680 €, angeschafft 2025-08: ein Viertel, abgerundet 11.400 €.
+# Listenpreis 45.680 €, erstmals überlassen 2025-08: ein Viertel, abgerundet 11.400 €.
 ELECTRIC_CAR = {
     "kind": "company_car",
     "description": "Muster E1",
     "valid_from": date(2026, 2, 15),
     "list_price": Decimal("45680"),
     "drive_type": "electric",
-    "acquisition_date": date(2025, 8, 1),
+    "first_provided_on": date(2025, 8, 1),
     "commute_km": 10,
 }
 
@@ -183,7 +190,7 @@ def session():
         ("30000", "combustion", None, 10, "390.00"),
         # BMF-Beispiel: erst vierteln, dann abrunden (35.326 / 4 = 8.831,50 → 8.800).
         ("35326", "electric", date(2020, 1, 1), 0, "88.00"),
-        # Obergrenze für das Viertel je nach Anschaffung, darüber die Hälfte.
+        # Obergrenze für das Viertel je nach erster Überlassung, darüber die Hälfte.
         ("60000", "electric", date(2023, 12, 31), 0, "150.00"),
         ("60001", "electric", date(2023, 12, 31), 0, "300.00"),
         ("70000", "electric", date(2024, 1, 1), 0, "175.00"),
@@ -191,7 +198,7 @@ def session():
         ("100000", "electric", date(2025, 7, 1), 0, "250.00"),
         ("100001", "electric", date(2025, 7, 1), 0, "500.00"),
         ("40000", "hybrid", date(2025, 7, 1), 0, "200.00"),
-        # Nach 2030 angeschafft: keine Ermäßigung mehr.
+        # Nach 2030 erstmals überlassen: keine Ermäßigung mehr.
         ("40000", "electric", date(2031, 1, 1), 0, "400.00"),
     ],
 )
@@ -201,19 +208,19 @@ def test_company_car_value(
     result = company_car_value(
         list_price=Decimal(list_price),
         drive_type=drive_type,
-        acquisition_date=acquired,
+        first_provided_on=acquired,
         commute_km=km,
     )
     assert result.value == Decimal(expected)
 
 
 @pytest.mark.parametrize("acquired", [None, date(2018, 12, 31)])
-def test_reduced_car_needs_supported_acquisition_date(acquired: date | None) -> None:
-    with pytest.raises(BenefitValueError, match="Anschaffung"):
+def test_reduced_car_needs_supported_first_use(acquired: date | None) -> None:
+    with pytest.raises(BenefitValueError, match="erste[rn] Überlassung"):
         company_car_value(
             list_price=Decimal("40000"),
             drive_type="electric",
-            acquisition_date=acquired,
+            first_provided_on=acquired,
             commute_km=0,
         )
 
@@ -262,6 +269,84 @@ def test_electric_car_with_vat_in_run_booking_and_payslip(session: Session) -> N
         "0,03 % × 10 km = 34,20 EUR",
     ):
         assert expected in text, expected
+
+
+@pytest.mark.parametrize(
+    ("spans", "counted"),
+    [
+        # Wechsel: nur der länger überlassene Wagen, der Übergabetag darf beiden gehören.
+        ((("2025-06-01", "2026-03-20"), ("2026-03-21", None)), [0]),
+        ((("2025-06-01", "2026-03-10"), ("2026-03-11", None)), [1]),
+        ((("2025-06-01", "2026-03-10"), ("2026-03-10", None)), [1]),
+        ((("2025-06-01", "2026-03-30"), ("2026-03-31", None)), [0]),
+        # Gleich viele Tage (1.–15. und 17.–31.): der neue Wagen.
+        ((("2025-06-01", "2026-03-15"), ("2026-03-17", None)), [1]),
+        ((("2025-06-01", "2026-03-09"), ("2026-03-10", "2026-03-22"), ("2026-03-23", None)), [1]),
+        # Gleichzeitig überlassen: beide, auch wenn der zweite erst am Monatsletzten dazukommt.
+        ((("2025-06-01", None), ("2026-03-31", None)), [0, 1]),
+        ((("2025-06-01", "2026-03-20"), ("2026-03-10", None)), [0, 1]),
+        # Der Wechsel liegt in einem anderen Monat.
+        ((("2025-06-01", "2026-02-28"), ("2026-03-01", None)), [1]),
+    ],
+)
+def test_change_of_cars_counts_once(
+    spans: tuple[tuple[str, str | None], ...], counted: list[int]
+) -> None:
+    cars = [
+        PayrollBenefit(
+            kind="company_car",
+            valid_from=date.fromisoformat(start),
+            valid_to=date.fromisoformat(end) if end else None,
+        )
+        for start, end in spans
+    ]
+    other = PayrollBenefit(kind="other", valid_from=date(2026, 3, 31), valid_to=None)
+    assert active_benefits([*cars, other], "2026-03") == [*(cars[i] for i in counted), other]
+
+
+def _vat_return(
+    session: Session, company: Company, month: int
+) -> tuple[dict[str, Decimal], list[str], list[str]]:
+    result = compute_vat_return_details(
+        session=session,
+        company_id=company.id,
+        date_from=date(2026, month, 1),
+        date_to=date(2026, month, monthrange(2026, month)[1]),
+    )
+    return (
+        {row.kennziffer: row.amount for row in result.rows},
+        [str(item["amount"]) for item in result.unassigned],
+        result.warnings,
+    )
+
+
+def test_vat_return_ignores_the_difference_of_an_electric_car(session: Session) -> None:
+    company = _company(session)
+    employee = _employee(session, company)
+    _benefit(session, employee, **ELECTRIC_CAR, tax_code_id=_tax_code(session, company).id)
+    run = _run(session, company, "2026-02", post=True)
+    values, unassigned, warnings = _vat_return(session, company, 2)
+    assert values["81"] == Decimal("498") and values["83"] == Decimal("94.65")
+    assert unassigned == []
+    assert not any("ohne Umsatzsteuer" in warning for warning in warnings)
+
+    # Ein Sachbezug ohne Umsatzsteuer im selben Lohnlauf bleibt ein Hinweis.
+    _benefit(session, employee, monthly_value=Decimal("150.00"))
+    _run(session, company, "2026-03", post=True)
+    values, unassigned, warnings = _vat_return(session, company, 3)
+    assert values["81"] == Decimal("498")
+    assert unassigned == ["150.00"]
+    assert any("ohne Umsatzsteuer" in warning for warning in warnings)
+
+    # Das Storno der Lohnbuchung verhält sich spiegelbildlich.
+    reverse_journal_entry(
+        session=session,
+        journal_entry_id=run.journal_entry_id,
+        reversal_date=date(2026, 4, 30),
+        changed_by="pytest",
+    )
+    values, unassigned, _ = _vat_return(session, company, 4)
+    assert values["81"] == Decimal("-498") and unassigned == []
 
 
 def test_two_benefits_without_vat_and_later_changes(session: Session) -> None:
@@ -359,7 +444,8 @@ def test_validation_of_benefits(session: Session) -> None:
         ({"monthly_value": Decimal("0")}, "Monatswert"),
         ({"description": " ", "monthly_value": Decimal("10")}, "Bezeichnung"),
         ({"monthly_value": Decimal("10"), "valid_to": date(2025, 12, 31)}, "Gültig bis"),
-        ({**ELECTRIC_CAR, "acquisition_date": None}, "Anschaffungsdatum"),
+        ({**ELECTRIC_CAR, "first_provided_on": None}, "ersten Überlassung"),
+        ({**ELECTRIC_CAR, "first_provided_on": date(2026, 2, 16)}, "nicht nach Gültig ab"),
         ({**ELECTRIC_CAR, "drive_type": None}, "Antrieb"),
         ({**ELECTRIC_CAR, "list_price": None}, "Bruttolistenpreis"),
         (
