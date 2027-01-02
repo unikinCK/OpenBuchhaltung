@@ -27,7 +27,7 @@ from app.services.payroll_benefits import (
 )
 from domain.models import PayrollBenefit, PayrollEmployee
 
-_DATE_FIELDS = {"valid_from", "valid_to", "acquisition_date"}
+_DATE_FIELDS = {"valid_from", "valid_to", "first_provided_on"}
 _DECIMAL_FIELDS = {"monthly_value", "list_price"}
 _TEXT_FIELDS = {"kind", "description", "drive_type"}
 

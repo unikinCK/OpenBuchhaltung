@@ -2891,9 +2891,10 @@ class PayrollBenefit(Base):
     valid_to: Mapped[date | None] = mapped_column(Date)
     # Ortsüblicher Endpreis oder amtlicher Sachbezugswert; beim Firmenwagen leer.
     monthly_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    # Firmenwagen: Bruttolistenpreis, Anschaffung, Antrieb, Entfernung zur ersten Tätigkeitsstätte.
+    # Firmenwagen: Bruttolistenpreis, erste Überlassung an einen Arbeitnehmer, Antrieb,
+    # Entfernung zur ersten Tätigkeitsstätte.
     list_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    acquisition_date: Mapped[date | None] = mapped_column(Date)
+    first_provided_on: Mapped[date | None] = mapped_column(Date)
     drive_type: Mapped[str | None] = mapped_column(String(20))
     commute_km: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"

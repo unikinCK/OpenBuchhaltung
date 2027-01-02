@@ -342,6 +342,8 @@ class _Entry:
     rows: list = field(default_factory=list)
     # Bei Stornobuchungen: ID der stornierten Originalbuchung.
     reversal_of_id: int | None = None
+    # Lohnlauf oder dessen Storno.
+    is_payroll: bool = False
 
     def tax_point(self, rule: str) -> date:
         return tax_point(self.entry_date, self.service_date, rule)
@@ -398,6 +400,7 @@ def vat_entries(
 
 
 def _vat_lines_select():
+    original = aliased(JournalEntry)
     return (
         select(
             JournalEntryLine.journal_entry_id,
@@ -405,6 +408,7 @@ def _vat_lines_select():
             JournalEntry.entry_date,
             JournalEntry.service_date,
             JournalEntry.reversal_of_id,
+            func.coalesce(original.source, JournalEntry.source).label("origin_source"),
             JournalEntryLine.debit_amount,
             JournalEntryLine.credit_amount,
             JournalEntryLine.account_id,
@@ -422,6 +426,7 @@ def _vat_lines_select():
         )
         .join(JournalEntry, JournalEntry.id == JournalEntryLine.journal_entry_id)
         .join(Period, Period.id == JournalEntry.period_id)
+        .outerjoin(original, original.id == JournalEntry.reversal_of_id)
         .outerjoin(TaxCode, TaxCode.id == JournalEntryLine.tax_code_id)
         .join(Account, Account.id == JournalEntryLine.account_id)
         .order_by(JournalEntry.entry_date, JournalEntry.id, JournalEntryLine.line_number)
@@ -438,10 +443,24 @@ def _collect_entries(rows) -> dict[Any, _Entry]:
                 row.entry_date,
                 row.service_date,
                 reversal_of_id=row.reversal_of_id,
+                is_payroll=row.origin_source == "payroll",
             ),
         )
         entry.rows.append(row)
     return entries
+
+
+def _is_benefit_difference(entry: _Entry, amount: Decimal) -> bool:
+    """Ausgleichszeile eines besteuerten Sachbezugs im Lohnlauf, kein Umsatz.
+
+    Die Umsatzsteuer rechnet beim Elektrofahrzeug mit dem vollen Listenpreis, der Lohn mit einem
+    Teil davon. Die Differenz mindert den Ertrag; außerdem kann ein Rundungscent bleiben. Ein
+    Sachbezug ohne Umsatzsteuer erhöht ihn dagegen und bleibt im Hinweis.
+    """
+    if not entry.is_payroll:
+        return False
+    income = -amount if entry.reversal_of_id is not None else amount
+    return income <= Decimal("0.01")
 
 
 def _output_tax_of_row(row, vat_accounts: dict[int, str]) -> Decimal:
@@ -1097,6 +1116,7 @@ def compute_vat_return_details(
                     }
                     for row, amount in base_lines
                     if amount != ZERO
+                    and not (has_regular_tax and _is_benefit_difference(entry, amount))
                 )
 
         # Ig. Erwerb und § 13b als Leistungsempfänger: Bemessungsgrundlage aus den

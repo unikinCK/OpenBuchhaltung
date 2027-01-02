@@ -23,6 +23,7 @@ _FIELD_LABELS = {
     "account_type": "Kontoart",
     "acquisition_cost": "Anschaffungskosten",
     "acquisition_date": "Anschaffungsdatum",
+    "first_provided_on": "Erste Überlassung",
     "amount": "Betrag",
     "asset_id": "Anlagegut (ID)",
     "bank_account_id": "Bankkonto (ID)",

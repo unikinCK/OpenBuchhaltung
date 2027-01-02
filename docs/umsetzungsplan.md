@@ -558,7 +558,8 @@ Zertifikats-/Authentifizierungshandling, Testmerker-/Produktionsbetrieb.
 - [x] **Sachbezüge im Lohnlauf** *(2027-01-01: Firmenwagen nach der 1-%-Regelung mit
       E-Auto-Ermäßigung, Sachbezüge mit Monatswert und 50-€-Freigrenze, Buchung mit
       Umsatzsteuer, Migration 0092; UI/API/MCP; offen: Fahrtenbuch, Zuzahlungen,
-      Pauschalversteuerung)*
+      Pauschalversteuerung; 2027-01-02: Stichtag erste Überlassung, Wagenwechsel im Monat,
+      kein UStVA-Hinweis zur Ausgleichszeile, Migration 0093)*
 - [x] **Lohnsteuerbescheinigung als PDF** *(2027-01-01: Jahr und Lohnmonat in der
       Zeilenfolge des amtlichen Musters, ohne Übermittlung; UI/API/MCP)*
 - [ ] **Lohnsteuer – weitere Verfahren**: Übermittlung der LSt-Bescheinigungen
